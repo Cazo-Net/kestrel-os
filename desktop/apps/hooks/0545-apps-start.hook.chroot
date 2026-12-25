@@ -1,0 +1,4 @@
+#!/bin/sh
+# Programs in Python with Qt open sooner, see pyside-start.
+set -e
+/usr/lib/valcon-apps/pyside-start

@@ -173,17 +173,16 @@ class Window(QMainWindow):
         self.resize(960, 680)
         self.setMinimumSize(520, 400)
         self.camera, self.recorder, self.file, self.problem = None, None, "", ""
-        self.leaving = self.hidden = self.saving = False
+        self.leaving = self.hidden = self.saving = self.begun = False
         self.make()
-        self.session, self.sink = QMediaCaptureSession(), QVideoSink()
-        self.session.setVideoSink(self.sink)
-        self.sink.videoFrameChanged.connect(self.frame)
         self.late = QTimer(self, singleShot=True, interval=WAIT, timeout=self.nothing_comes)
         self.clock = QTimer(self, interval=500, timeout=self.show_time)
         self.settle = QTimer(self, singleShot=True, interval=700, timeout=lambda: self.seen(self.windowHandle().isExposed()))
-        self.devices = QMediaDevices(self)
-        self.devices.videoInputsChanged.connect(self.look)
-        self.look()
+        self.session = self.sink = self.devices = None
+        if any(Path("/dev").glob("video*")):
+            self.show_state()
+        else:
+            self.fail("No camera found", nothing_found())
 
     def make(self):
         self.picture = Picture()
@@ -202,6 +201,7 @@ class Window(QMainWindow):
         self.which.setAccessibleName("Camera")
         self.which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.which.setMinimumContentsLength(14)
+        self.which.hide()       # until there is a choice
         self.which.activated.connect(lambda _i: self.open(self.which.currentData()))
         self.kind = surface.Segments((("photo", "Photo"), ("video", "Video")), room=28)
         self.kind.setAccessibleName("What to take")
@@ -224,6 +224,15 @@ class Window(QMainWindow):
         self.setCentralWidget(page)
 
     # --- The camera
+
+    def begin(self):
+        """Load what works with cameras. That takes a moment, so the window is on the screen first."""
+        self.session, self.sink = QMediaCaptureSession(), QVideoSink()
+        self.session.setVideoSink(self.sink)
+        self.sink.videoFrameChanged.connect(self.frame)
+        self.devices = QMediaDevices(self)
+        self.devices.videoInputsChanged.connect(self.look)
+        self.look()
 
     def look(self):
         """Find the cameras. Keep the one that is open if it is still there."""
@@ -325,7 +334,7 @@ class Window(QMainWindow):
                 path.unlink(missing_ok=True)
                 raise OSError("The disk may be full.")
         except OSError as e:
-            ui.tell(self, "The photo was not saved", e.strerror or str(e))
+            ui.tell(self, "The photo was not saved", surface.reason(e))
             return
         self.picture.blink()
         self.keep(path, image, False)
@@ -338,7 +347,7 @@ class Window(QMainWindow):
         try:
             path = file_for(QStandardPaths.StandardLocation.MoviesLocation, kind.mimeType().preferredSuffix() or "mp4")
         except OSError as e:
-            ui.tell(self, "The video can't be saved", e.strerror or str(e))
+            ui.tell(self, "The video can't be saved", surface.reason(e))
             return
         # Without a microphone the video has no sound, which is better than no video
         microphone = QMediaDevices.defaultAudioInput()
@@ -437,6 +446,9 @@ class Window(QMainWindow):
         """Wayland never says that a window is minimized, only that nobody sees it any more."""
         if event.type() == QEvent.Type.Expose:
             self.settle.start()     # it says so for a moment also when the window only changes
+            if not self.begun:
+                self.begun = True
+                QTimer.singleShot(0, self, self.begin)      # after the window is drawn
         return super().eventFilter(watched, event)
 
     def seen(self, visible):

@@ -4,7 +4,7 @@
 Everything happens in a sealed container that has no network. Run it as root in Debian 13 with Valcon's scan tools,
 dnsmasq, iproute2, openssl and bubblewrap:
 
-    docker run --rm --privileged --network none -v "$PWD/../../..:/src:ro" IMAGE /src/desktop/ai/tests/tools_test.py [TOOL ...]
+    docker run --rm --privileged --network none -v "$PWD/../../..:/src:ro" IMAGE /src/desktop/ai/tests/scans_test.py [TOOL ...]
 
 Each tool runs without options, with each option, with each pair of options and with each kind of target, with and without
 the rules of a bug bounty program. The servers note every request and connection. It takes about 15 minutes. Exit status

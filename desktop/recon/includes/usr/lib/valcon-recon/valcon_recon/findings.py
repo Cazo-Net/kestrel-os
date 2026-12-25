@@ -13,7 +13,7 @@ from valcon_ai.engagement import SEVERITIES
 from valcon_ai.text import clean, line
 from valcon_apps import sandbox
 
-from .drafts import PICTURES, held, mask
+from .drafts import PICTURES, held, mask, mask_body
 
 LONGEST = 8000      # characters in one text
 LAST = "findings.last"
@@ -58,6 +58,8 @@ def put(space, number, finding):
     if at is None:
         raise ValueError("This finding is no longer there. Someone removed it.")
     before, last = found[at], max(last_number(space), *(f["id"] for f in found))
+    if finding and "from" in before:
+        finding = finding | {"from": before["from"]}      # a scan can have changed it while the form was open
     found[at:at + 1] = [finding | {"id": number}] if finding else []
     if not finding:
         (space.folder / LAST).write_text(str(last))
@@ -88,15 +90,43 @@ def by_hand(space, values):
     return {"title": title, "severity": severity, "target": target.text, "run": 0, "evidence": "", **words(values)}
 
 
+def kind(issue):
+    """What several results can have in common."""
+    return [issue["check"], issue["title"], issue["at"]]
+
+
 def origin(issue):
     """What tells the same result in a later scan. What it showed is only a digest, because it can hold a password."""
-    return [issue["check"], issue["title"], issue["at"], hashlib.sha256("\n".join(sorted(issue["shown"])).encode()).hexdigest()[:16]]
+    return [*kind(issue), hashlib.sha256("\n".join(sorted(issue["shown"])).encode()).hexdigest()[:16]]
+
+
+def alone(issue, issues):
+    """Whether it is the only result of its kind."""
+    return sum(kind(i) == kind(issue) for i in issues) == 1
+
+
+def source(origin, only):
+    """What a finding keeps about a result. only says that there was no other of its kind, so it can show something else next time."""
+    return [*origin, "alone"] if only else list(origin)
+
+
+def several(space, kind):
+    """A second result of this kind came. From now on, only what a result showed tells whether it is the confirmed one."""
+    found = space.findings()
+    kept = [f | {"from": [[*o, ""][:4] if o[:3] == kind else o for o in f["from"]]} if "from" in f else f for f in found]
+    if kept != found:
+        space.write_findings(kept)
 
 
 def results(f, issues):
-    """The issues that this finding came from. An earlier Valcon didn't write that down, so its place, evidence and title tell."""
+    """Those of a scan's issues that this finding came from. An earlier Valcon didn't write that down, so its place, evidence and title tell.
+
+    A result can show something else in each scan, such as a date. If it was and is the only one of its kind, it is still the same.
+    """
     if "from" in f:
-        return [i for i in issues if origin(i) in f["from"]]
+        near = [i for i in issues if any(kind(i) == o[:3] for o in f["from"])]      # few, because this runs for every new result
+        exact, kinds = [o[:4] for o in f["from"]], [o[:3] for o in f["from"] if len(o) != 4]
+        return [i for i in near if origin(i) in exact or kind(i) in kinds and alone(i, near)]
     if not f.get("run"):
         return []
 
@@ -120,6 +150,8 @@ def path(address):
 def first_step(issue):
     """How to see again what a check saw. A plain request is an address to open. For any other, the command says it exactly."""
     asked, at = issue.get("repeat", ""), issue["at"]
+    if asked.endswith("…"):     # it was too long to keep, and a part of it does not work
+        return ""
     plain = re.fullmatch(r"curl -X 'GET'(?: -d '')?((?: -H '[^']*')*) '[^']*'", asked)
     own = plain and [h for h in re.findall(r"-H '([^:']*)", plain[1]) if h.lower() not in ("accept", "accept-language", "user-agent", "connection")]
     dots = re.search(r"/(?:\.|%2e){1,2}(?:/|$)", path(at), re.I)      # browsers and curl shorten such an address before they send it
@@ -127,7 +159,7 @@ def first_step(issue):
         return f"1. Open {at}"
     if asked:
         asked = asked.replace("curl ", "curl --path-as-is ", 1) if dots else asked
-        return "1. Run: " + re.sub(r"'((?:'\\''|[^'])*)'", lambda part: f"'{mask(part[1])}'", asked)      # each part by itself, so that the command stays whole
+        return "1. Run: " + re.sub(r"((?:-d|--data[a-z-]*) )?'((?:'\\''|[^'])*)'", lambda m: f"{m[1] or ''}'{(mask_body if m[1] or '://' in m[2] else mask)(m[2])}'", asked)      # each part by itself, so that the command stays whole
     return ""
 
 
@@ -154,7 +186,7 @@ def doubts(f, recon):
     if shown := secrets(f):
         out.append(f"It seems to show {' and '.join(shown)}. Cover it if it is real.")
     if f.get("fixed") and recon.started and recon.started > f["fixed"] and \
-            (results(f, recon.issues) or any(origin(i)[:3] == o[:3] for i in recon.issues for o in f.get("from", []))):      # it can show something else now
+            (results(f, recon.issues) or any(kind(i) == o[:3] for i in recon.issues for o in f.get("from", []))):      # it can show something else now
         out.append("It is marked as fixed, but the last scan reported it again.")
     if f.get("pictures") and (gone := [n for n in f["pictures"] if n not in pictures(recon.space.folder)]):
         out.append("No longer there: " + ", ".join(line(n, 80) for n in gone) + ".")

@@ -1351,6 +1351,24 @@ static bool forTheStore(const QString &type)
 	return with->desktopEntryName() == QLatin1String("valcon-store") && QMimeDatabase().mimeTypeForName(type).inherits(QStringLiteral("application/x-ms-dos-executable"));
 }
 
+// A program that was taken over can write into these folders of a client's workspace, so nothing in them may be run outside
+static bool ofClient(const QString &path)
+{
+	const QDir clients(QDir::homePath() + QStringLiteral("/engagements"));
+	const QString real = QFileInfo(path).canonicalFilePath();
+	for (const QString &name : clients.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
+		if (!QFileInfo::exists(clients.filePath(name + QStringLiteral("/scope.toml"))))
+			continue;
+		for (const char *part : {"home", "work", "inbox"}) {
+			const QString folder = clients.filePath(name + QLatin1Char('/') + QLatin1String(part));
+			const QString place = QFileInfo(folder).canonicalFilePath();
+			if (path.startsWith(folder + QLatin1Char('/')) || (!place.isEmpty() && real.startsWith(place + QLatin1Char('/'))))
+				return true;
+		}
+	}
+	return false;
+}
+
 void Window::openHere(const KFileItemList &items)
 {
 	KFileItemList files;
@@ -1371,7 +1389,7 @@ void Window::openHere(const KFileItemList &items)
 		}
 		auto *job = new KIO::OpenUrlJob(item.targetUrl(), item.mimetype());
 		job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
-		job->setShowOpenOrExecuteDialog(true);
+		job->setShowOpenOrExecuteDialog(!ofClient(item.localPath()));	// without the question it is never run
 		job->start();
 	} else if (!files.isEmpty()) {
 		m_with->runPreferredApplications(files);
@@ -1549,7 +1567,20 @@ void Window::clipboard()
 
 void Window::paste(const QUrl &folder)
 {
-	KIO::PasteJob *job = KIO::paste(QApplication::clipboard()->mimeData(), folder);
+	const QMimeData *data = QApplication::clipboard()->mimeData();
+	const QList<QUrl> from = data ? data->urls() : QList<QUrl>();	// none while it is empty
+	const bool beside = !from.isEmpty() && std::all_of(from.begin(), from.end(), [&folder](const QUrl &url) {
+		return KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash);
+	});
+	if (beside && KIO::isClipboardDataCut(data))
+		return;	// they are there already
+	KIO::PasteJob *job = KIO::paste(data, folder);
+	if (beside) {
+		// Copies beside their originals get a new name without a question, as in other file managers
+		connect(job, &KIO::PasteJob::copyJobStarted, this, [](KIO::CopyJob *copy) {
+			copy->setAutoRename(true);
+		});
+	}
 	latest(job);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);

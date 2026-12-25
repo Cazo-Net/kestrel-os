@@ -201,6 +201,7 @@ class Window(QWidget):
             self.machine = None
 
     def closeEvent(self, event):
+        self.hide()     # a sandbox that is just starting takes a moment to end
         self.clean()
         event.accept()
 

@@ -53,9 +53,9 @@ class Launcher:
 
     def running(self):
         """The number of its process, or None."""
-        told = subprocess.run(["flatpak", "ps", "--columns=pid,application"], capture_output=True, text=True).stdout
-        # Flatpak goes on naming a process that has ended, as long as a game that it started runs.
-        numbers = [int(line.split()[0]) for line in told.splitlines() if line.split()[1:] == [self.app]]
+        told = subprocess.run(["flatpak", "ps", "--columns=pid,child-pid,application"], capture_output=True, text=True).stdout
+        # The first number can have ended while a game that it started runs. A game in the same sandbox keeps the second one.
+        numbers = [int(number) for line in told.splitlines() if line.split()[-1:] == [self.app] for number in line.split()[:-1]]
         return next((number for number in numbers if pathlib.Path(f"/proc/{number}").exists()), None)
 
     def showing(self):

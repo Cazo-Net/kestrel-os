@@ -14,14 +14,32 @@ installed comes as packages, built from the same repository.
 
 On Debian 13, with the repository's whole history:
 
+    sh ../desktop/desktops/kde/app-start/build.sh "$PWD/OUT"          # as root in a container
     VERSION_SUFFIX=+1 ./build-packages.sh valcon-archive-keyring.pgp OUT
     VERSION_SUFFIX=+1 ../desktop/tools/build-packages.sh OUT tools    # as root in a container
 
 Count the suffix up with each update. `update-files.sh --list` names what will be in it. When the counter of Valcon
-Monitor changed, the first command compiles it and needs `clang gcc make libbpf-dev`.
+Monitor changed, the second command compiles it and needs `clang gcc make libbpf-dev`.
+
+The first command builds the packages of KDE that open programs sooner; `update-files.sh --built` names them.
+`valcon-system` recommends at least these versions, so an update from Debian can still replace them. When a patch
+changes, count up `~valcon1` in that `build.sh`, or no installed system gets the change.
+
+After going back, `valcon-undo` refuses exactly the versions that were undone, these packages among them. Such a
+system gets the next `valcon-system` all the same, and these packages when `~valcon1` was counted up, or after
+`valcon-undo allow`.
+
+The apps and the parts of the desktop in C++ (`desktop/apps/native`, and `decoration`, `files`, `games`, `minimize`, `rescue`,
+`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed. That
+needs the packages in `desktop/apps/build-packages.list` and `desktop/desktops/kde/build-packages.list`, from the same Debian 13
+as the image. A new part needs a line in `update-files.sh`.
+
+KDE's programs in `desktop/desktops/kde/apps` are packages of their own, and share `look.h`, `look.cpp` and `shape.h` with
+Valcon's apps. When one of these changes, raise the number after `~valcon` in `desktop/desktops/kde/apps/build.sh`, build
+the four packages with it, and put them into `OUT`. `update-files.sh` stops until the number is raised.
 
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
-to a Debian package, a compiled or generated part of the desktop, or a file that was taken away. Such a change needs a
+to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
 way of its own in `valcon-system.postinst`, or a package of its own.
 
 ## Test it

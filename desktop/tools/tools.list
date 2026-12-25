@@ -38,5 +38,5 @@ Capture|wireshark|debian|4.4.19-0+deb13u1|-|GPL-2.0|wireshark|Capture and read n
 Crack|john|debian|1.9.0-2|-|GPL-2.0, see README|john|Recover passwords from hashes on the processor
 Crack|hashcat|debian|6.2.6+ds2-1|-|MIT|hashcat|Recover passwords from hashes (a backend is a one-click install)
 Data|nuclei-templates|git|v10.5.4|e7a2f7f0267cc447568b0463bf398a85685e6793|MIT|https://github.com/projectdiscovery/nuclei-templates|Checks that nuclei runs
-Data|seclists|git|2026.2|145f1f45ba7bc5fd6b3966d3a79bf95654deb20e|MIT|https://github.com/danielmiessler/SecLists|Wordlists for ffuf and gobuster (discovery lists only)
+Data|seclists|git|2026.2|145f1f45ba7bc5fd6b3966d3a79bf95654deb20e|MIT|https://github.com/danielmiessler/SecLists|Wordlists for ffuf and gobuster, and two of common passwords
 Data|sharphound|url|2.18.0|e2338709ee9d4b11c17ae965dfec121a97927c4510b0a32f7a48e5b0a082c169|GPL-3.0|https://github.com/SpecterOps/SharpHound/releases/download/v2.18.0/SharpHound_v2.18.0_windows_x86.zip|Windows program that collects the data for bloodhound

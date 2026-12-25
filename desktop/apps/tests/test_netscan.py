@@ -179,7 +179,7 @@ class TestScan(unittest.TestCase):
                 w.approve()
                 self.assertIn(words, w.problem.text())
                 self.assertEqual(w.pages.currentIndex(), 0)
-                shutil.rmtree(space.HOME, ignore_errors=True)
+                self.assertFalse(any(space.HOME.glob("*")))     # nothing is left that would block the name
             w.addresses.setText(lab.network)
             w.approve()
             self.assertEqual(w.pages.currentIndex(), 1)

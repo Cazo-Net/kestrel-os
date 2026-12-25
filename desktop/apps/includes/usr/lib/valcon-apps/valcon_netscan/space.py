@@ -149,10 +149,10 @@ class Network(Engagement):
         return {"addresses": addresses(self.scope), "ports": list(ports)}
 
     def begin(self, depth):
+        self.log("started", scan=f"network, {depth}", number=self.number + 1, targets=self.scope.targets)
         self.number += 1
         self.came = {}
         self.scans.append({"number": self.number, "started": now(), "depth": depth, "result": "unfinished"})
-        self.log("started", scan=f"network, {depth}", number=self.number, targets=self.scope.targets)
 
     def finish(self, result):
         self.scans[-1] |= {"ended": now(), "result": result, "devices": len(self.came)}

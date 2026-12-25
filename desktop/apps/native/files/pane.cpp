@@ -414,7 +414,10 @@ void Pane::rename(const KFileItem &item, const QString &name)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	KIO::FileUndoManager::self()->recordJob(KIO::FileUndoManager::Rename, {item.url()}, to, job);
 	Window::latest(job);
-	chooseLater({to});
+	// Only once it has its name: the file that already has it must not end up chosen, and then deleted
+	connect(job, &KIO::CopyJob::copyingDone, this, [this](KIO::Job *, const QUrl &, const QUrl &now) {
+		chooseLater({now});
+	});
 }
 
 // Search

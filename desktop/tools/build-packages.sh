@@ -103,14 +103,14 @@ checkout() {
 	shift
 	tool "$name"
 	dir=$cache/$name-$version
-	if [ ! -f "$dir/.complete" ]; then
+	if [ ! -f "$dir/.complete" ] || [ "$(cat "$dir/.complete")" != "$*" ]; then
 		rm -rf "$dir"
 		git clone -q --depth 1 --filter=blob:none --no-checkout --branch "$version" \
 			-c advice.detachedHead=false "$origin" "$dir"
 		[ "$(git -C "$dir" rev-parse HEAD)" = "$pin" ] || die "$name $version is not commit $pin"
 		[ $# = 0 ] || git -C "$dir" sparse-checkout set --no-cone "$@"
 		git -C "$dir" checkout -q "$pin"
-		touch "$dir/.complete"
+		echo "$*" > "$dir/.complete"
 	fi
 	src=$dir
 }
@@ -214,6 +214,7 @@ build_go() {
 	mkdir -p "$root/usr/bin" "$docs/licences"
 	(
 		cd "$dir"
+		[ "$name" != nuclei ] || fix_nuclei
 		fix_flaws "$sub"
 		go build -mod=readonly -ldflags="-s -w $flags" -o "$root/usr/bin/$name" "$sub"
 		check_flaws "$name" "$sub"
@@ -245,6 +246,20 @@ build_go() {
 	rm -rf "$dir" "$root"
 }
 
+# fix_nuclei: two repairs in the source in this folder. A new version may bring its own; then
+# this stops the build, and the repair can go.
+fix_nuclei() {
+	# For targets without http://, it first looks for a website with a client that ignores -r
+	# and asks public DNS servers.
+	sed -i 's/^\thttpxOptions\.RetryMax = r\.options\.Retries$/&\n\thttpxOptions.Resolvers = r.options.InternalResolversList/' \
+		internal/runner/inputs.go
+	grep -q 'httpxOptions.Resolvers = ' internal/runner/inputs.go || die "nuclei's DNS repair does not fit"
+	# Only root needs the browser without its sandbox.
+	sed -i '/^func MustDisableSandbox() bool {$/,/^}$/s/return osutils\.IsLinux()$/return osutils.IsLinux() \&\& os.Geteuid() == 0/' \
+		pkg/protocols/headless/engine/engine.go
+	grep -q 'os.Geteuid() == 0' pkg/protocols/headless/engine/engine.go || die "nuclei's browser repair does not fit"
+}
+
 build_nuclei_templates() {
 	local root=$work/root-templates
 	checkout nuclei-templates
@@ -258,13 +273,14 @@ build_nuclei_templates() {
 
 build_seclists() {
 	local root=$work/root-seclists
-	checkout seclists /LICENSE /Discovery/DNS/ /Discovery/Web-Content/
+	checkout seclists /LICENSE /Discovery/DNS/ /Discovery/Web-Content/ \
+		"/Passwords/Common-Credentials/xato-net-10-million-passwords-100000*.txt"
 	homepage=$origin
 	mkdir -p "$root/usr/share/seclists"
-	cp -r "$src/LICENSE" "$src/Discovery" "$root/usr/share/seclists/"
+	cp -r "$src/LICENSE" "$src/Discovery" "$src/Passwords" "$root/usr/share/seclists/"
 	# The largest lists would add hundreds of megabytes and take days to run.
 	find "$root" -type f -size +10M -printf 'left out: %P (%s bytes)\n' -delete
-	package seclists "$version" "" "$root"
+	package seclists "$version-1" "" "$root"
 	rm -rf "$root"
 }
 
@@ -411,7 +427,7 @@ build_meta() {
 	local depends=", python3-pkg-resources, python3, openssl, dnsmasq-base, bubblewrap"
 	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
 		"$root/usr/share/desktop-directories" "$root/etc/xdg/menus/applications-merged"
-	cp "$here/tools.list" "$here/test.py" "$root/usr/share/valcon-tools/"
+	cp "$here/tools.list" "$here/examples.list" "$here/test.py" "$root/usr/share/valcon-tools/"
 	cp -r "$here/netexec" "$root/usr/share/valcon-tools/"
 	install -m 755 "$here/valcon-tools.sh" "$root/usr/bin/valcon-tools"
 	cp "$here/valcon-tools.menu" "$root/etc/xdg/menus/applications-merged/"
@@ -424,9 +440,7 @@ build_meta() {
 			bloodhound) run="konsole -e bloodhound" ;;
 			msfconsole) run="konsole -e msfconsole" ;;
 			wireshark) continue ;;   # Debian ships its own GUI launcher, org.wireshark.Wireshark.desktop
-			hashcat) run="konsole -e valcon-tool-window valcon-hashcat --version" ;;
-			john) run="konsole -e valcon-tool-window john" ;;
-			*) run="konsole -e valcon-tool-window $name --help" ;;
+			*) run="konsole -e valcon-tool-window $name" ;;
 		esac
 		# The tool's own icon, from the icon theme. A tool without one that may be passed on shows the terminal's.
 		icon=utilities-terminal

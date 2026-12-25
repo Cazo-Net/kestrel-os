@@ -82,12 +82,12 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/test_assistant.py     # the rules, with a scripted model
     python3 tests/test_window.py        # the window; needs PySide6
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
-    python3 tests/tools_test.py         # every scan with the real tools; only in a container, see the file
+    python3 tests/scans_test.py         # every scan with the real tools; only in a container, see the file
     python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.
 
-`tools_test.py` needs an image with the scan tools, like Recon's `company_test.py`. It runs each tool with its options and
+`scans_test.py` needs an image with the scan tools, like Recon's `company_test.py`. It runs each tool with its options and
 every kind of target against small servers in a container without a network. Run it after a change to `tools.py` or an update of a tool.
 
 ## Contents

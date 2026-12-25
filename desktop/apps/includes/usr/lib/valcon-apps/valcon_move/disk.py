@@ -1,5 +1,6 @@
 """Finds a disk with Windows, or a copy of one, and opens it read-only."""
 import json
+import os
 import re
 import subprocess
 import time
@@ -37,10 +38,11 @@ def parts():
 def people(root):
     """The home folders of a Windows on this disk."""
     try:
-        found = [p for p in (Path(root) / "Users").iterdir() if p.is_dir() and not p.is_symlink() and p.name.lower() not in NOBODY and not p.name.startswith(".")]
+        found = [p for p in (Path(root) / "Users").iterdir() if os.path.isdir(p) and not p.is_symlink() and p.name.lower() not in NOBODY and not p.name.startswith(".")]
     except OSError:
         return []
-    return sorted((p for p in found if (p / "NTUSER.DAT").exists() or any((p / f).is_dir() for f in ("Documents", "Desktop", "Pictures"))), key=lambda p: p.name.lower())
+    # os.path, because Path's own tests raise an error in a folder that this user may not open
+    return sorted((p for p in found if os.path.exists(p / "NTUSER.DAT") or any(os.path.isdir(p / f) for f in ("Documents", "Desktop", "Pictures"))), key=lambda p: p.name.lower())
 
 
 def candidates():

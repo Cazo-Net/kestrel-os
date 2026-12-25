@@ -52,8 +52,7 @@ class Job(QThread):
         self.ended.emit(result, error)
 
 
-def say(error):
-    return error.strerror if isinstance(error, OSError) and error.strerror else str(error)
+say = surface.reason
 
 
 def date(text):
@@ -96,9 +95,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.near = str(folder.parent if folder else Path.home())   # where files to add usually are
         self.vault = self.entry = self.job = None
         self.texts, self.dirty, self.closing, self.lock_later = {}, False, False, ""
+        self.telling = self.told = False   # that the text could not be saved: now on the screen, or said before
         self.seen, self.use = time.monotonic(), None
         self.save_timer = QTimer(self, singleShot=True, interval=1200)
-        self.save_timer.timeout.connect(self.save)
+        self.save_timer.timeout.connect(lambda: self.save(by_itself=True))
         self.idle_timer = QTimer(self, interval=5000)
         self.idle_timer.timeout.connect(self.check_idle)
         self.pages = QStackedWidget()
@@ -404,8 +404,11 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.state.setText("Not saved yet")
         self.save_timer.start()
 
-    def save(self, refill=True):
-        """Save the entry on screen. Returns False when that failed; the text then stays on screen."""
+    def save(self, refill=True, by_itself=False):
+        """Save the entry on screen. Returns False when that failed; the text then stays on screen.
+
+        Nobody may be there when it saves by itself, so it says once that this fails, and not again until it worked.
+        """
         self.save_timer.stop()
         if not self.dirty or not self.vault or not self.entry:
             return True
@@ -415,8 +418,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         except (VaultError, OSError) as e:
             self.state.setText("Not saved")
             self.save_timer.start(30000)
-            ui.tell(self, "Your text could not be saved", f"{say(e)}. It is still on the screen, and Valcon Vault will try again.")
+            if not self.telling and not (by_itself and self.told):
+                self.telling = self.told = True
+                ui.tell(self, "Your text could not be saved", f"{say(e)}. It is still on the screen, and Valcon Vault will try again.")
+                self.telling = False
             return False
+        self.told = False
         self.dirty, self.texts[self.entry] = False, text
         self.state.setText("Saved")
         if refill:
@@ -445,9 +452,13 @@ class Window(ui.ThemeWatch, QMainWindow):
         n = len(e["files"])
         if ui.ask(self, f"Delete “{ui.plain(e['title'], 60)}”?", "Its text" + (f" and {n} attached file{'s' if n > 1 else ''}" if n else "")
                   + " will be gone for good. The activity record keeps the title" + (" and the files' hashes." if n else "."), "Delete", danger=True):
+            try:
+                self.vault.remove(e["id"])
+            except (VaultError, OSError) as error:   # the entry is still there, and so is what was typed
+                ui.tell(self, "The entry could not be deleted", say(error))
+                return
             self.save_timer.stop()
             self.dirty = False
-            self.attempt("The entry could not be deleted", lambda: self.vault.remove(e["id"]))
             self.entry = None
             self.fill()
 
@@ -616,14 +627,14 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     # Locking
 
-    def lock(self, note="This vault is locked."):
+    def lock(self, note="This vault is locked.", by_itself=False):
         """Forget everything. Text that cannot be saved keeps the vault open, so that it is not lost."""
         if self.vault and self.job:
             self.lock_later = note
             self.job.stop.set()
             return False
         self.lock_later = ""
-        if not self.vault or not self.save(refill=False):
+        if not self.vault or not self.save(refill=False, by_itself=by_itself):
             return False
         for w in QApplication.topLevelWidgets():
             if isinstance(w, QDialog):
@@ -646,13 +657,13 @@ class Window(ui.ThemeWatch, QMainWindow):
         if use != self.use or self.job:
             self.use, self.seen = use, time.monotonic()
         if time.monotonic() - self.seen > IDLE:
-            self.lock("Locked after 10 minutes without use.")
+            self.lock("Locked after 10 minutes without use.", by_itself=True)
 
     @Slot(bool)
     def on_signal(self, started):
         """The screen was locked, or the computer is going to sleep."""
         if started:
-            self.lock("Locked with the screen.")
+            self.lock("Locked with the screen.", by_itself=True)
 
     def restyle(self):
         if self.vault:

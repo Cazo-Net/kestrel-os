@@ -10,8 +10,8 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QLineEdit, QMainWindow,
                                QProgressBar, QSplitter, QStackedWidget)
 
-from valcon_ai.cli import create
-from valcon_ai.scope import ScopeError
+from valcon_ai.engagement import create
+from valcon_ai.scope import Scope, ScopeError
 from valcon_apps import sandbox, tables, ui
 from valcon_apps.ui import box, button, label, plain, surface
 
@@ -121,10 +121,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                 raise ScopeError("Give the network a name.")
             if not self.owner.text().strip():
                 raise ScopeError("Write who allowed the scan, for example “My own network”.")
+            space.addresses(Scope(name, self.owner.text(), self.addresses.text().split()))   # before anything is written
             engagement = create(folder, name, self.owner.text(), self.addresses.text(), "", "", "")
-            space.addresses(engagement.scope)
         except (ScopeError, OSError) as e:
-            self.problem.setText(plain(e))
+            self.problem.setText(plain(surface.reason(e)))
             self.problem.show()
             return
         self.problem.hide()
@@ -137,7 +137,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             self.net = space.Network(folder)
         except (ScopeError, OSError, space.Busy) as e:
-            ui.tell(self, "This network cannot be opened", plain(e))
+            ui.tell(self, "This network cannot be opened", plain(surface.reason(e)))
             return
         self.setWindowTitle(plain(self.net.scope.client, 80))
         self.title.setText(plain(self.net.scope.client, 80))
@@ -294,7 +294,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             job = self.net.job(DEPTHS[depth][1])
             argv = sandbox.wrap(ENGINE, network=True, show=[LIBRARY])
         except (ScopeError, OSError) as e:
-            ui.tell(self, "Nothing was scanned", plain(e))
+            ui.tell(self, "Nothing was scanned", plain(surface.reason(e)))
             return
         if self.net.elsewhere(place) and not ui.ask(
                 self, "Is this still the approved network?",
@@ -302,7 +302,11 @@ class Window(ui.ThemeWatch, QMainWindow):
                 "That happens in hotels, offices and other homes. Scan it only if this network is approved too.", "It is approved, scan it", danger=True):
             return
         self.net.remember(place)
-        self.net.begin(depth)
+        try:
+            self.net.begin(depth)
+        except OSError as e:   # a scan that cannot be written down does not run
+            ui.tell(self, "Nothing was scanned", plain(e.strerror))
+            return
         self.stopped, self.rest, self.done = False, b"", False
         self.engine = QProcess(self)
         self.engine.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)

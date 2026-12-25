@@ -36,8 +36,10 @@ def places():
             name, gone = device.get("model") or model, removable or device["rm"] or device["hotplug"]
             # An installed Valcon has its disk in several places, and lsblk lists them in any order. "/" comes first here.
             where = sorted(m for m in device.get("mountpoints") or [] if m and not m.startswith(SKIP) and m != "[SWAP]")
-            if where:
-                use = shutil.disk_usage(where[0])
+            use = None
+            with contextlib.suppress(OSError):   # another person's stick, or a disk that was pulled out. The others still show
+                use = shutil.disk_usage(where[0]) if where else None
+            if use:
                 found.append({"path": device["path"], "where": where[0], "name": device["label"] or ("System" if where[0] == "/" else name or where[0]),
                               "total": use.total, "free": use.free, "removable": bool(gone)})
             walk(device.get("children") or [], name, gone)

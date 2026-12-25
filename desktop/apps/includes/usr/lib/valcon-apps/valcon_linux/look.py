@@ -10,6 +10,7 @@ from valcon_apps import sandbox
 from valcon_windows.look import read
 
 ELF, X86_64 = b"\x7fELF", 62
+LARGEST = 64 << 20   # of the facts about a package: a small download can unpack to gigabytes
 # What is made for another system, or for another way to install: the first bytes, the endings it must have (none: any), and what to say.
 OTHERS = (
     (b"\xed\xab\xee\xdb", (), "It is a package for Fedora and similar systems, and can't be installed here."),
@@ -63,7 +64,7 @@ def package(path):
     fields = ("Package", "Version", "Architecture", "Description")
     try:
         with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
-            told = subprocess.run(sandbox.wrap(["dpkg-deb", "--field", "/dev/stdin", *fields]), stdin=file, capture_output=True, timeout=30)
+            told = subprocess.run(sandbox.wrap(["dpkg-deb", "--field", "/dev/stdin", *fields], room=LARGEST), stdin=file, capture_output=True, env={}, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return {}
     said, last = {}, ""

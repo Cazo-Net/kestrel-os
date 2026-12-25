@@ -281,9 +281,9 @@ class Catalog:
     def app(self, number):
         return next(iter(self.rows("SELECT * FROM app WHERE id = ?", number)), None)
 
-    def offers(self, number):
+    def offers(self, key):
         """Where an app comes from: Debian first, then Flathub."""
-        return self.rows("SELECT * FROM offer WHERE app = ? ORDER BY source, ref", number)
+        return self.rows("SELECT offer.* FROM offer JOIN app ON app.id = app WHERE key = ? ORDER BY source, ref", key)
 
     def by_ref(self, source, ref):
         return next(iter(self.rows("SELECT app.* FROM app JOIN offer ON app = id WHERE source = ? AND ref = ?", source, ref)), None)
@@ -320,4 +320,4 @@ def instead_of(text, known):
     text = " ".join(re.findall(r"[\w+.]+", text.lower()))
     if len(text) < 4:
         return None
-    return next((e for e in known if any(n == text or n.startswith(text) or f" {n} " in f" {text} " for n in e["names"])), None)
+    return next((e for e in known if any(n == text or len(text) > 4 and n.startswith(text) or f" {n} " in f" {text} " for n in e["names"])), None)

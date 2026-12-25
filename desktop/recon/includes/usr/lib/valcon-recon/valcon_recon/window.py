@@ -1,5 +1,7 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
+import contextlib
 import datetime
+import functools
 import re
 import shutil
 import subprocess
@@ -14,11 +16,12 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableView, QWidget)
 
-from valcon_ai.cli import HOME, create
+from valcon_ai.engagement import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-from . import bounty_page, drafts, explain, findings, report, settings
+# The pages about bug bounties and the finished report are loaded where they are used, because most starts of Recon don't need them.
+from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
@@ -48,7 +51,7 @@ class Runner(QThread):
         try:
             self.ended.emit(self.space.run(*self.job))
         except OSError as e:
-            self.ended.emit({"result": clean(str(e))})
+            self.ended.emit({"result": clean(surface.reason(e))})
 
     def stop(self):
         """End the command, from another thread. It may not have started yet, so ask until it is over."""
@@ -154,11 +157,6 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setCentralWidget(self.pages)
         self.pages.addWidget(self.make_start())
         self.pages.addWidget(self.make_main())
-        self.bounty = bounty_page.Start(HOME)
-        self.bounty.left.connect(self.go_back)
-        self.bounty.opened.connect(self.begin_bounty)
-        self.bounty.resumed.connect(self.resume)
-        self.pages.addWidget(self.bounty)
         if folder:
             self.open(folder)
         else:
@@ -211,8 +209,19 @@ class Window(ui.ThemeWatch, QMainWindow):
         try:
             self.open(create(*(f.text() for f in self.fields)).folder)
         except (ScopeError, OSError) as e:
-            self.form_error.setText(clean(str(e)))
+            self.form_error.setText(clean(surface.reason(e)))
             self.form_error.show()
+
+    @functools.cached_property
+    def bounty(self):
+        """The pages about bug bounties, built when they are first needed."""
+        from .bounty_page import Start
+        page = Start(HOME)
+        page.left.connect(self.go_back)
+        page.opened.connect(self.begin_bounty)
+        page.resumed.connect(self.resume)
+        self.pages.addWidget(page)
+        return page
 
     def start_bounty(self):
         self.pages.setCurrentWidget(self.bounty)
@@ -228,7 +237,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             subprocess.Popen(["valcon-client", str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
         except OSError as e:
-            self.tell("The sealed workspace did not open", clean(str(e)))
+            self.tell("The sealed workspace did not open", clean(surface.reason(e)))
 
     def open(self, folder):
         space = None
@@ -238,7 +247,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         except (ScopeError, OSError, Busy) as e:
             if space:
                 space.close()
-            self.tell("This client cannot be opened", clean(str(e)))
+            self.tell("This client cannot be opened", clean(surface.reason(e)))
             if self.recon is None:
                 self.fill_start()
             return
@@ -339,8 +348,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setWindowTitle("Valcon Recon")
         self.fill_start()
         if hunting:         # back to where it was opened
+            from .bounty_page import MINE
             self.pages.setCurrentWidget(self.bounty)
-            self.bounty.show_tab(bounty_page.MINE)
+            self.bounty.show_tab(MINE)
         else:
             self.pages.setCurrentIndex(0)
 
@@ -403,7 +413,15 @@ class Window(ui.ThemeWatch, QMainWindow):
         box.exec()
 
     def problem(self, e):
-        self.tell("Nothing was started", clean(str(e)))
+        self.tell("Nothing was started", clean(surface.reason(e)))
+
+    def finish(self, stage, result):
+        """Note how a stage ended. The map stays on the screen even if it cannot be saved."""
+        try:
+            self.recon.finish(stage, result)
+        except OSError as e:
+            self.queue = []
+            self.tell("The results could not be saved", f"{clean(e.strerror or str(e))}. They stay on the screen until you close this window.")
 
     def follow(self, stages):
         self.queue, self.stopped = list(stages), False
@@ -426,21 +444,14 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.launch(stage, argv, targets)
                 return
             except (ScopeError, OSError) as e:
-                self.queue = []
                 self.finish(stage, line(e))
-                self.tell(f"{stage.title} was not started", clean(str(e)))
+                self.queue = []
+                self.problem(e)
+                break
         self.stage = None
         self.refresh()
         if self.waiting():
             self.review()
-
-    def finish(self, stage, result):
-        """Keep a stage's result. Nothing more is started if that fails."""
-        try:
-            self.recon.finish(stage, result)
-        except OSError as e:
-            self.queue = []
-            self.tell("The scan can't be saved", f"{clean(str(e))}. The scan ends here. What it found is in this window until you close it.")
 
     def need(self, stage):
         """Nothing is tested unless the approved names were looked up again."""
@@ -451,7 +462,14 @@ class Window(ui.ThemeWatch, QMainWindow):
     def launch(self, stage, argv, targets):
         self.stage = stage
         number = self.recon.numbers[stage.key] = self.space.next_run()
-        self.space.log("started", run=number, command=argv, targets=targets)
+        try:
+            self.space.log("started", run=number, command=argv, targets=targets)
+        except OSError as e:   # a scan that cannot be written down does not run
+            self.queue, self.stage = [], None
+            self.recon.done[stage.key] = line(e)
+            self.problem(e)
+            self.refresh()
+            return
         self.source, self.rest, self.offset = self.space.runs_dir / f"{number:03d}-{argv[0]}.txt", b"", 0
         self.runner = Runner(self.space, number, argv, targets)
         self.runner.ended.connect(self.on_ended)
@@ -503,10 +521,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.go.setEnabled(True)
         self.finish(self.stage, result)
         result = self.recon.done[self.stage.key]
-        try:
+        with contextlib.suppress(OSError):   # finish() says it
             self.space.log("finished", stage=self.stage.key, result=result)
-        except OSError:
-            self.queue = []     # the disk is full, and saving the scan has said so
         if self.stage is CAZO:
             if result == "done":
                 try:
@@ -598,16 +614,18 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def summary(self):
         """The tester's own summary, or one made from the records."""
+        from . import report
         path = self.space.folder / "summary.txt"
         own = path.read_text() if path.exists() else ""
         return own if own.strip() else report.draft(self.space, self.recon)
 
     def write_report(self):
+        from . import report
         try:
             path = report.make(self.space, self.recon, self.summary(), settings.load())
         except (OSError, ValueError) as e:
             self.show_report()
-            self.tell("The report was not written", clean(str(e)))
+            self.tell("The report was not written", clean(surface.reason(e)))
             return
         self.show_report(path)
         self.open_file(path)
@@ -616,6 +634,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def show_report(self, path=None):
+        from . import report
         self.clear_panel()
         self.picked = ("report", None)
         brand, found = settings.load(), findings.ranked(self.space)
@@ -636,9 +655,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add(*(ReportRow(f["title"], " ".join(doubts[f["id"]]) or f["target"], f["severity"], "Fixed" if f.get("fixed") else "",
                              action=lambda f=f: self.edit(f)) for f in found))
         for key, f in self.unsaved.items():
-            again = next((i for i in self.recon.issues if tuple(findings.origin(i)) == key), None)
+            again = None if isinstance(key, int) else self.still_there(key)
             if again:
-                action = lambda f=f, i=again: self.write_finding(f, i)
+                action = lambda f=f, i=again, k=key: self.write_finding(f, i, key=k)
             elif isinstance(key, int):
                 action = lambda f=f, n=key: self.write_finding(f, number=n)
             else:       # the last scan didn't report it, so the tester says where it is
@@ -675,7 +694,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 saved.write_text("" if words.strip() == report.draft(self.space, self.recon).strip() else words)
                 settings.save(brand | {k: f.text().strip() for k, f in fields.items()})
             except OSError as e:
-                self.tell("The report was not written", clean(str(e)))
+                self.tell("The report was not written", clean(surface.reason(e)))
                 return
             self.write_report()
         self.add(button("Create it again" if path else "Create PDF", write, main=True))
@@ -696,8 +715,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         key is where its unsaved text waits, if the issue that it began with is gone.
         """
         self.clear_panel()
-        if key:
-            f = f | {"target": f.get("target") or key[2], "from": [list(key)]}
+        if key and not issue:
+            f = f | {"target": f.get("target") or key[2], "from": [findings.source(key, f.get("alone"))]}
             self.unsaved[key] = f
         key = key or (tuple(findings.origin(issue)) if issue else number)
         self.picked = ("finding", key)
@@ -760,6 +779,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         def changed():
             now = values()
             return None if now == before and key not in self.restored else f | now
+        if issue and "alone" not in f:
+            f = f | {"alone": findings.alone(issue, self.recon.issues)}       # known now, but not if a new scan lacks it
         self.typing = key, changed
 
         def bring():
@@ -769,11 +790,11 @@ class Window(ui.ThemeWatch, QMainWindow):
             try:
                 name = findings.bring(self.space, Path(path))
             except (OSError, ValueError) as e:
-                self.tell("The picture was not added", clean(str(e)))
+                self.tell("The picture was not added", clean(surface.reason(e)))
                 return
             now = f | values()
             self.done_typing()
-            self.write_finding(now | {"pictures": [*now["pictures"], name]}, issue, number, key if isinstance(key, tuple) and not issue else None)
+            self.write_finding(now | {"pictures": [*now["pictures"], name]}, issue, number, key if isinstance(key, tuple) else None)
             self.restored.add(key)
         self.add(button("Add a picture...", bring))
         if number:
@@ -783,7 +804,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             v = values()
             try:
                 if issue:
-                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]],
+                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]], alone=f.get("alone", False),
                                          **{k: v[k] for k in (*texts, "pictures")})
                 elif own:
                     kept = {k: f[k] for k in ("also", "from") if k in f}
@@ -791,22 +812,25 @@ class Window(ui.ThemeWatch, QMainWindow):
                     if number:
                         findings.put(self.space, number, new)
                     else:
+                        if key and sum(findings.kind(i) == list(key[:3]) for i in self.recon.issues) > 1:
+                            new["from"] = [list(key)]
                         self.space.add_finding(new)
                         self.space.log("finding added", finding=new)
+                        self.recon.confirmed(new)
                 else:
                     if not v["title"].strip():
                         raise ValueError("Give it a title.")
                     kept = {k: x for k, x in f.items() if k != "ticked"}
                     findings.put(self.space, number, kept | findings.words(v) | {"title": line(v["title"], 250)} | {k: v[k] for k in ("severity", "pictures", "fixed")})
             except (ScopeError, ValueError, KeyError, OSError) as e:
-                self.tell("It was not saved" if number else "It was not added", clean(str(e)))
+                self.tell("It was not saved" if number else "It was not added", clean(surface.reason(e)))
                 return
             leave()
             self.refresh()
 
         def leave():
             self.done_typing()
-            here = next((i for i in self.recon.issues if issue and findings.origin(i) == findings.origin(issue)), None)      # a new scan has its own list
+            here = issue and self.still_there(findings.origin(issue))      # a new scan has its own list
             self.pick_issue(here["id"]) if here else self.show_report()
 
         def remove():
@@ -815,7 +839,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             try:
                 self.recon.out_of_report(findings.put(self.space, number, None))
             except (ValueError, OSError) as e:
-                self.tell("It was not taken out", clean(str(e)))
+                self.tell("It was not taken out", clean(surface.reason(e)))
                 return
             leave()
             self.refresh()
@@ -823,6 +847,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add(button("Cancel", leave))
         if number:
             self.add(button("Take it out of the report", remove))
+
+    def still_there(self, origin):
+        """The issue with this origin in the present list, also if it shows something else now, or None."""
+        issues = self.recon.issues
+        return next((i for i in issues if findings.origin(i) == list(origin)), None) or \
+            next((i for i in issues if findings.kind(i) == list(origin[:3]) and findings.alone(i, issues)), None)
 
     def done_typing(self):
         """The text in the form is saved, or isn't wanted."""
@@ -872,6 +902,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.boxes = {}
         self.allowed = None
         if program := self.recon.program:
+            from . import bounty_page
             self.add(label(bounty_page.read_on(program), "strong"))
             for part in bounty_page.rule_cards(program):
                 self.add(part)
@@ -986,6 +1017,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def show_rules(self):
         """The rules of the bug bounty program, as they were when its scope was read."""
+        from . import bounty_page
         self.clear_panel()
         self.picked = ("rules", None)
         p = self.recon.program
@@ -1086,7 +1118,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(button("Write a report", lambda: self.write_about(i), main=True))
         elif i["reported"]:
             self.add(label("You confirmed this, and it is in the findings for the report.", "muted"))
-            if f := next((f for f in findings.every(self.space) if findings.results(f, [i])), None):
+            if f := next((f for f in findings.every(self.space) if i in findings.results(f, self.recon.issues)), None):
                 self.add(button("Change what the report says", lambda: self.edit(f), main=True))
         else:
             self.add(button("I checked this. Add it to the report", lambda: self.confirm(i), main=True))
@@ -1191,7 +1223,8 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.runner = None
                 self.finish(self.stage, "stopped")
         self.explainer.close()
-        self.bounty.wait()
+        if "bounty" in vars(self):
+            self.bounty.wait()
         self.leave()
         event.accept()
 
@@ -1199,6 +1232,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 def main(argv=None):
     argv = sys.argv if argv is None else argv
     app = QApplication(argv[:1])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")

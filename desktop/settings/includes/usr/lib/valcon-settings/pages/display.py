@@ -68,6 +68,50 @@ def area(screen):
     return place["x"], place["y"], int(wide / screen["scale"] + .5), int(high / screen["scale"] + .5)
 
 
+def common(a, b):
+    """How much two areas overlap from left to right and from top to bottom. A gap is negative."""
+    return min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]), min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+
+
+def reachable(areas):
+    """The screens that the pointer can get to from the first one. One point in common is not enough."""
+    found = [*areas][:1]
+    for name in found:   # grows while it runs
+        found += [n for n in areas if n not in found and min(shared := common(areas[name], areas[n])) >= 0 and max(shared) > 0]
+    return found
+
+
+def bring_back(areas):
+    """Move the screens that lost touch along the edge they shared, until they lie beside another one again."""
+    while len(near := reachable(areas)) < len(areas):
+        lost = {n: areas[n] for n in areas if n not in near}
+        group = reachable(lost)
+        ways = []
+        for mine in group:
+            for other in near:
+                a, b = areas[mine], areas[other]
+                shared = common(a, b)
+                for along in 0, 1:                 # 1: they stand side by side, so this one moves up or down
+                    if shared[1 - along] != 0:
+                        continue
+                    most = min(a[2 + along], b[2 + along])
+                    while most > 0:                # less than the whole edge, where another screen is in the way
+                        step = most - shared[along]
+                        if a[along] > b[along]:
+                            step = -step
+                        moved = {n: tuple(v + step * (i == along) for i, v in enumerate(areas[n])) for n in group}
+                        if not any(min(common(place, areas[n])) > 0 for place in moved.values() for n in near):
+                            ways.append((abs(step), moved))
+                            break
+                        most //= 2
+        if not ways:                               # no edge in common: put them at the right end, like a new screen
+            end = max((areas[n] for n in near), key=lambda place: place[0] + place[2])
+            first = min((areas[n] for n in group), key=lambda place: place[0])
+            right, down = end[0] + end[2] - first[0], end[1] - first[1]
+            ways = [(0, {n: (areas[n][0] + right, areas[n][1] + down, *areas[n][2:]) for n in group})]
+        areas.update(min(ways, key=lambda way: way[0])[1])
+
+
 def side_by_side(everything, name, new):
     """Changes that keep the screens beside each other when the one with this name gets new values. KWin leaves
     the others where they are, and the pointer can't cross a gap between two screens."""
@@ -76,15 +120,14 @@ def side_by_side(everything, name, new):
     if new.get("enabled"):
         x, y, wide, _high = max(others.values(), key=lambda place: place[0] + place[2], default=(0, 0, 0, 0))
         return [f"output.{name}.position.{x + wide},{y}"]
-    x, y, wide, high = area(screen)
-    _x, _y, new_wide, new_high = area({**screen, **new})
-    moves = []
-    for other, (left, top, _wide, _high) in others.items():
-        right = new_wide - wide if left >= x + wide else 0
-        down = new_high - high if top >= y + high else 0
-        if right or down:
-            moves.append(f"output.{other}.position.{left + right},{top + down}")
-    return moves
+    x, y, wide, high = before = area(screen)
+    _x, _y, new_wide, new_high = after = area({**screen, **new})
+    areas = {name: after} if new_wide else {}
+    for other, (left, top, *extent) in others.items():
+        areas[other] = (left + (new_wide - wide if left >= x + wide else 0), top + (new_high - high if top >= y + high else 0), *extent)
+    if len(reachable({name: before, **others})) == len(others) + 1:
+        bring_back(areas)
+    return [f"output.{other}.position.{areas[other][0]},{areas[other][1]}" for other in others if areas[other] != others[other]]
 
 
 def as_now(everything):
@@ -212,10 +255,9 @@ class Display(Page):
         if self.changed:
             self.ask_screens()
             return
+        self.unread("screens", error and str(error))
         if error:
-            self.say(str(error))
             return
-        self.say()
         if [s["name"] for s in found] != self.shown_screens:
             self.make_screens(found)
         for screen, rows in zip(found, self.screens):

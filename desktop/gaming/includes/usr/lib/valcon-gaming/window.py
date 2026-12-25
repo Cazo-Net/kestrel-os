@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import os
 import pathlib
+import shutil
 import sys
 from functools import partial
 
@@ -252,9 +253,14 @@ class Home(ProtonPages, Stage):
 
     def come_to(self, page):
         if not self.job:
-            self.launcher = gaming.LAUNCHERS.get(page.removesuffix("-stopped"), steam)
+            key, _, how = page.partition("-")
+            self.launcher = gaming.LAUNCHERS.get(key, steam)
             self.game = None
-            self.show_state(f"{self.opens()} stopped right after it started." if page.endswith("-stopped") else "")
+            text = {"stopped": "stopped right after it started.", "failed": "ended with an error.",
+                    "memory": "ended. The computer ran out of memory. Close other programs before you try again."}.get(how)
+            if text and how != "memory" and shutil.disk_usage(proton.HOME).free < 10**9:
+                text += " The disk is almost full. Make room, then try again."
+            self.show_state(f"{self.opens()} {text}" if text else "")
 
     def ask_monitor(self):
         self.asking.start()
