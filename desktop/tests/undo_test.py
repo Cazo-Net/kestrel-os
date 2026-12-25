@@ -451,7 +451,7 @@ echo stays > /var/log/later; getent shadow robin newcomer > /home/robin/hashes; 
                         "grub-editenv /boot/grub/grubenv list")
         check("An update that was cut off by a power cut is undone by itself, and may install again",
               not shown and '"interrupted": true' in out and '"problems": []' in out and "demo-app\t1.0" in out
-              and f'"blocked": {json.dumps(undone)}' in out and "3.0" not in vm.sh("cat /etc/apt/preferences.d/valcon-undo")[1]
+              and f'"blocked": {json.dumps(undone)}' in out and "3.0" not in vm.sh("cat /etc/apt/preferences.d/00-valcon-undo")[1]
               and "valcon_updating" not in out, out)
         vm.settled()
         # The first system that was put aside works, and is needed again below. The two broken

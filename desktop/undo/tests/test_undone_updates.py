@@ -58,6 +58,21 @@ class Undone(unittest.TestCase):
         self.assertEqual(undo.blocked(root), set())
         self.assertFalse((root / undo.PINS).exists())
 
+    def test_apt_reads_it_before_valcons_own_choices(self):
+        """The first file that names a package decides, and Valcon's name Linux, Mesa and the drivers."""
+        desktop = TOOL.parents[4]
+        names = [file.name for file in desktop.rglob("*.pref")]
+        self.assertIn("valcon-linux.pref", names)
+        self.assertLess(pathlib.Path(undo.PINS).name, min(names))
+
+    def test_a_block_under_the_name_from_before(self):
+        root = self.system("back", {"a": "1"})
+        old = root / undo.OLD_PINS
+        old.parent.mkdir()
+        old.write_text("Package: a:amd64\nPin: version 2\nPin-Priority: -1\n")
+        undo.block(root, undo.blocked(root))
+        self.assertEqual((undo.blocked(root), old.exists(), (root / undo.PINS).exists()), ({("a:amd64", "2")}, False, True))
+
 
 if __name__ == "__main__":
     unittest.main()
