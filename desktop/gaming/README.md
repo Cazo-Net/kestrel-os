@@ -355,7 +355,7 @@ GE-Proton's Wine said that it uses it. With Debian's 6.12 the start went on with
 
 | Launcher | What worked | What was not tested |
 |---|---|---|
-| Battle.net | Installing it, also after a stop, closing it and opening it again | Its sign-in page, because the test network refuses Blizzard's server for it |
+| Battle.net | Installing it, also after a stop, closing it and opening it again | Signing in. Blizzard's form for it came, but without its design, which lies on a server that the test network refuses |
 | Ubisoft Connect 175.4 | The same, up to the page that asks for the password. Its links open the web browser | Signing in |
 | EA app 13.847 | Installing it, also after a stop, closing it and opening it again. It needs a kernel with IPv6, as Valcon's are; the test computer had none, so a small helper stood in | Its sign-in page, because the test network doesn't know EA's servers |
 | Heroic 2.22.4 | A Windows game in its sandbox, the frame limit in 64-bit and 32-bit Direct3D 11, links, and closing it during a game | The stores, and its own download of Proton |
