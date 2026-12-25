@@ -156,8 +156,7 @@ def main():
         asked = [line.split(" ", 1) for line in pathlib.Path("/tmp/requests.txt").read_text().splitlines()]
         with_header = [path for header, path in asked if header == HEADER.split(": ")[1]]
         without = [path for header, path in asked if header == "-"]
-        # fingerprintx, which names the services, can't send a header. It asks each open port for the front page once at most.
-        check("The web tools send the program's header", "/.env" in with_header and "/" in with_header and set(without) <= {"/"} and len(without) <= sum(map(len, ports.values())),
+        check("Every web request has the program's header", "/.env" in with_header and "/" in with_header and not without,
               f"{len(with_header)} requests with it, {len(without)} without, for {sorted(set(without))}")
     w.pick("")
     shot("4-map")
