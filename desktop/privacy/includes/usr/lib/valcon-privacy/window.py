@@ -55,7 +55,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.choice = QComboBox()
         self.choice.setMinimumWidth(180)
         self.choice.activated.connect(self.chosen)
-        self.choice.setAccessibleName("VPN")
+        self.choice.setAccessibleDescription("VPN")
         self.add, self.remove = ui.button("Add a VPN…", self.add_file), ui.button("Remove", self.remove_vpn)
         self.free = ui.button("Get a free VPN…", self.get_free)
         self.block = surface.Switch("Block everything outside the VPN")

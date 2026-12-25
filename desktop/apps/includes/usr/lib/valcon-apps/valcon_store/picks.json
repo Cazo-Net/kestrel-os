@@ -65,7 +65,9 @@
     {"types": ["x-scheme-handler/zoommtg"],
      "use": ["us.zoom.zoom"]},
     {"types": ["x-scheme-handler/msteams"],
-     "use": ["com.github.ismaelmartinez.teams_for_linux"]}
+     "use": ["com.github.ismaelmartinez.teams_for_linux"]},
+    {"types": ["application/vnd.ms-outlook"],
+     "use": ["io.github.alescdb.mailviewer"]}
   ],
   "instead": [
     {"names": ["photoshop", "adobe photoshop", "فوتوشوب", "photoshop elements"], "title": "Adobe Photoshop", "use": ["org.gimp.gimp", "org.kde.krita"]},

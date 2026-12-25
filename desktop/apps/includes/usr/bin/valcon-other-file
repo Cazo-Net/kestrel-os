@@ -1,0 +1,74 @@
+#!/usr/bin/python3 -I
+"""valcon-other-file FILE: open the website that a .url file from Windows leads to, or say what to do about a file that nothing here opens."""
+import os
+import stat
+import subprocess
+import sys
+import urllib.parse
+
+LARGEST = 64 * 1024     # a link is short
+WORDS = {
+    ".lnk": ("is a shortcut from Windows", "It only says where something is on that computer. Get the file or the folder itself from there."),
+    ".one": ("is a OneNote notebook", "Only OneNote opens it. Ask for a PDF of it, or for a link to the notebook: OneNote also works in the browser."),
+    ".mdb": ("is an Access database", "Only Microsoft Access opens it, on a Windows computer. Ask for its tables as an Excel or CSV file."),
+    ".pst": ("is an Outlook data file", "Only Outlook opens it, on a Windows computer. Mail that is still in the account comes by itself when you add the account to a mail program "
+             "here. Mail that is only in this file can be moved into the account with Outlook."),
+    ".indd": ("is an InDesign document", "Only Adobe InDesign opens it. Ask for a PDF, or for an IDML file, which Scribus from Valcon Store opens."),
+    ".dat": ("has the attachments of a mail from Outlook in it", "Outlook packed them in its own way. Ask the sender to send the mail again as HTML or as plain text. "
+             "The attachments then come as usual files."),
+}
+WORDS |= {".onepkg": WORDS[".one"], ".onetoc2": WORDS[".one"], ".accdb": WORDS[".mdb"], ".ost": WORDS[".pst"], ".tnef": WORDS[".dat"], ".tnf": WORDS[".dat"]}
+
+
+def website(path):
+    """The address in a .url file, or None. Only a website is opened: another address could start a program or reach into the network."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        with open(fd, "rb") as file:
+            data = file.read(LARGEST) if stat.S_ISREG(os.fstat(fd).st_mode) else b""
+    except OSError:
+        return None
+    text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
+    here = False
+    for line in text.splitlines():
+        if line.strip().startswith("["):
+            here = line.strip().lower() == "[internetshortcut]"
+        name, _, address = line.partition("=")
+        if here and name.strip().lower() == "url":
+            address = address.strip()
+            try:
+                parts = urllib.parse.urlsplit(address)
+                good = parts.scheme in ("http", "https") and parts.hostname and address.isprintable() and " " not in address
+            except ValueError:
+                good = False
+            return address if good else None
+    return None
+
+
+def say(path):
+    """What to tell about a file: a title and what to do."""
+    ending = os.path.splitext(path)[1].lower()
+    if ending == ".url":
+        return "does not lead to a website", "Only links to websites can be opened here."
+    return WORDS.get(ending, ("can't be opened", "No program here knows such files."))
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    path = os.path.abspath(sys.argv[1])
+    if path.lower().endswith(".url") and (address := website(path)):
+        sys.exit(subprocess.run(["/usr/bin/xdg-open", address], check=False).returncode)
+    sys.path.insert(0, "/usr/lib/valcon-apps")
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from valcon_apps import ui
+    app = QApplication(sys.argv[:1])
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    app.setDesktopFileName("valcon-other-file")
+    title, words = say(path)
+    ui.tell(None, f"“{ui.plain(os.path.basename(path), 60)}” {title}", words)
+
+
+if __name__ == "__main__":
+    main()

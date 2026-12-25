@@ -6,9 +6,9 @@ Comment=See what the computer is doing, which programs run and who they talk to,
 Exec=/usr/bin/valcon-monitor
 Icon=valcon-monitor
 Categories=Qt;System;Monitor;
-Keywords=task;manager;process;cpu;memory;ram;network;traffic;wifi;upload;download;connection;port;kill;end;program;
+Keywords=task;manager;process;cpu;memory;ram;network;traffic;wifi;upload;download;connection;port;kill;end;program;resource monitor;performance;ctrl alt delete;
 Actions=traffic;programs;memory;network;
-X-KDE-Shortcuts=Meta+Esc
+X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc
 
 [Desktop Action traffic]
 Name=Live traffic

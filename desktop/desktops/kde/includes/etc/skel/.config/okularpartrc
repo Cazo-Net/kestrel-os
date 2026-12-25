@@ -1,0 +1,3 @@
+# Text can be chosen and copied at once, as in other PDF readers. Okular reads this only from the home folder.
+[PageView]
+MouseMode=TextSelect

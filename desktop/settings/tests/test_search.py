@@ -86,6 +86,26 @@ class Search(unittest.TestCase):
         self.assertEqual(self.build_all(), {""})
         self.assertEqual(self.window.results.message.text(), "No setting matches “qqqq”.")
 
+    def test_the_words_of_a_windows_person(self):
+        for words, title in {"add or remove programs": "Add or remove apps", "uninstall a program": "Add or remove apps", "default browser": "Web browser",
+                             "computer name": "Name", "rename this pc": "Name", "device manager": "Every part of this computer", "disk cleanup": "Storage", "recycle bin": "Trash",
+                             "disk management": "Partitions and formatting", "windows update": "Updates", "change date format": "Time and language",
+                             "clipboard history": "Clipboard after a restart", "narrator": "Screen reader", "on-screen keyboard": "Keyboard on the screen",
+                             "screen saver": "Lock the screen after", "taskbar": "Place of the dock", "task manager": "Every running program",
+                             "airplane mode": "Flight mode", "change password": "Users", "sign in options": "Users", "switch user": "Users", "system restore": "Updates", "power options": "Power and battery",
+                             "event viewer": "Timeline", "startup apps": "Apps", "night light": "Night light", "volume mixer": "Sound"}.items():
+            with self.subTest(words):
+                self.window.search.setText(words)
+                self.build_all()
+                self.assertIn(title, self.titles())
+
+    def test_the_start_menu_opens_it_with_what_was_typed(self):
+        for words, page in {"control panel": "overview", "contr": "overview", "wif": "network", "bluetooth": "bluetooth", "screen": "display"}.items():
+            self.window.open(words)
+            self.assertIs(self.window.stack.currentWidget(), self.window.areas[self.window.page(page)], words)
+        self.window.open("disk cleanup")
+        self.assertEqual(self.window.search.text(), "disk cleanup")
+
     def test_it_builds_no_more_pages_once_the_search_is_empty(self):
         self.window.search.setText("night")
         self.window.search.clear()

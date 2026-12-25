@@ -112,7 +112,8 @@ class Printers(unittest.TestCase):
             did.append(" ".join(command))
             return mock.Mock(returncode=0, stdout=places if command[:2] == ("lpstat", "-v") else "")
         with mock.patch.multiple(admin, run=run, both=mock.DEFAULT), mock.patch("builtins.print") as said, mock.patch.object(admin, "scanner") as scanner, \
-                mock.patch.object(admin.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("192.0.2.9", 0))]) as looked:
+                mock.patch.object(admin.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("192.0.2.9", 0))]) as looked, \
+                mock.patch.object(admin.socket, "gethostbyaddr", side_effect=OSError):
             admin.discovery("off", "Acme_Office", "Cable", "Gone")
         self.assertEqual(looked.call_args.args[0], "acme-9f.local")
         made = [line for line in did if line.startswith("lpadmin -p")]
@@ -123,6 +124,27 @@ class Printers(unittest.TestCase):
         self.assertLess(did.index(made[0]), did.index("systemctl disable avahi-daemon.socket avahi-daemon.service"))
         scanner.assert_called_once_with("Acme_Office", "192.0.2.9", "valcon-found.conf")
         self.assertIn("Gone did not answer", said.call_args.args[0])
+
+    def test_the_name_that_the_router_gives_it_is_better_than_its_address(self):
+        admin = helper("admin")
+        for name, there, wanted in (("acme.fritz.box", "192.0.2.9", ("acme.fritz.box", "192.0.2.9")), ("acme.lan", "192.0.2.7", ("192.0.2.9",)),
+                                    ("acme-9f.local", "192.0.2.9", ("192.0.2.9",)), ("-x/y", "192.0.2.9", ("192.0.2.9",))):
+            with mock.patch.object(admin.socket, "gethostbyaddr", return_value=(name, [], [])), \
+                    mock.patch.object(admin.socket, "getaddrinfo", return_value=[(0, 0, 0, "", (there, 0))]):
+                self.assertEqual(admin.lasting("192.0.2.9"), wanted)
+
+        def run(*command, check=True):
+            if command[0] == "lpadmin" and "-v" in command:
+                made.append(command[command.index("-v") + 1])
+                return mock.Mock(returncode="acme.lan" in made[-1] and not known, stdout="")
+            return mock.Mock(returncode=0, stdout="device for Acme: ipp://acme-9f.local/ipp/print\n" if command[:2] == ("lpstat", "-v") else "")
+        for known, wanted in ((True, ["acme.lan"]), (False, ["acme.lan", "192.0.2.9"])):
+            made = []
+            with mock.patch.object(admin, "run", run), mock.patch.object(admin, "scanner") as scanner, mock.patch.object(admin, "lasting", return_value=("acme.lan", "192.0.2.9")), \
+                    mock.patch.object(admin.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("192.0.2.9", 0))]):
+                admin.keep(["Acme"])
+            self.assertEqual(made, [f"ipp://{place}:631/ipp/print" for place in wanted])
+            scanner.assert_called_once_with("Acme", wanted[-1], "valcon-found.conf")
 
     def test_its_scanner_stays_too(self):
         admin = helper("admin")
