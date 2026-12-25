@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KDE finds no app for a kind of file whose name has capital letters, although the office suites name it. Under these names,
+     which count as the same, it does. The last kind is one that the system doesn't know. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.ms-word.document.macroenabled.12">
+    <comment>Word document with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+    <alias type="application/vnd.ms-word.document.macroEnabled.12"/>
+    <glob pattern="*.docm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-word.template.macroenabled.12">
+    <comment>Word template with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.wordprocessingml.template"/>
+    <alias type="application/vnd.ms-word.template.macroEnabled.12"/>
+    <glob pattern="*.dotm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-excel.sheet.macroenabled.12">
+    <comment>Excel spreadsheet with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+    <alias type="application/vnd.ms-excel.sheet.macroEnabled.12"/>
+    <glob pattern="*.xlsm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-excel.template.macroenabled.12">
+    <comment>Excel template with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.spreadsheetml.template"/>
+    <alias type="application/vnd.ms-excel.template.macroEnabled.12"/>
+    <glob pattern="*.xltm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-excel.sheet.binary.macroenabled.12">
+    <comment>Excel binary spreadsheet</comment>
+    <sub-class-of type="application/zip"/>
+    <alias type="application/vnd.ms-excel.sheet.binary.macroEnabled.12"/>
+    <glob pattern="*.xlsb" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-powerpoint.presentation.macroenabled.12">
+    <comment>PowerPoint presentation with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.presentationml.presentation"/>
+    <alias type="application/vnd.ms-powerpoint.presentation.macroEnabled.12"/>
+    <glob pattern="*.pptm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-powerpoint.slideshow.macroenabled.12">
+    <comment>PowerPoint slide show with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.presentationml.slideshow"/>
+    <alias type="application/vnd.ms-powerpoint.slideshow.macroEnabled.12"/>
+    <glob pattern="*.ppsm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-powerpoint.template.macroenabled.12">
+    <comment>PowerPoint template with macros</comment>
+    <sub-class-of type="application/vnd.openxmlformats-officedocument.presentationml.template"/>
+    <alias type="application/vnd.ms-powerpoint.template.macroEnabled.12"/>
+    <glob pattern="*.potm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-visio.drawing.macroenabled.main+xml">
+    <comment>Visio drawing with macros</comment>
+    <sub-class-of type="application/zip"/>
+    <alias type="application/vnd.ms-visio.drawing.macroEnabled.main+xml"/>
+    <glob pattern="*.vsdm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/x-keepass2">
+    <comment>KeePass password file</comment>
+    <glob pattern="*.kdbx"/>
+  </mime-type>
+</mime-info>

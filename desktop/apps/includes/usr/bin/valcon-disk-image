@@ -102,9 +102,11 @@ def main():
         folders = open_image(path)
     except ImageError as e:
         sys.path.insert(0, "/usr/lib/valcon-apps")
+        from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication
         from valcon_apps import ui
         app = QApplication(sys.argv[:1])
+        app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
         app.setDesktopFileName("valcon-disk-image")
         ui.tell(None, f"{ui.plain(os.path.basename(path), 80)} could not be opened", str(e))
         sys.exit(1)

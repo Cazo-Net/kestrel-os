@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Link
+Name=Document...
+Comment=Enter a name for the document:
+Icon=x-office-document
+URL=/usr/share/valcon/templates/document.docx

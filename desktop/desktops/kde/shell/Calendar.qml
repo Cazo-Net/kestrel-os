@@ -38,8 +38,8 @@ PlasmaExtras.Representation {
     Layout.minimumHeight: content.implicitHeight + 40
     Layout.maximumHeight: Layout.minimumHeight
     focus: true
-    Keys.onLeftPressed: go(-1)
-    Keys.onRightPressed: go(1)
+    Keys.onLeftPressed: go(mirrored ? 1 : -1)
+    Keys.onRightPressed: go(mirrored ? -1 : 1)
     Keys.onUpPressed: go(-12)
     Keys.onDownPressed: go(12)
     Keys.onReturnPressed: home()
@@ -97,7 +97,7 @@ PlasmaExtras.Representation {
         spacing: 0
 
         Words {
-            text: Qt.formatDate(calendar.today, "dddd")
+            text: calendar.today.toLocaleDateString(Qt.locale(), "dddd")
             color: Kirigami.Theme.highlightColor
             font.weight: Font.DemiBold
         }
@@ -136,12 +136,12 @@ PlasmaExtras.Representation {
                 }
             }
             Step {
-                line: "chevron-left"
+                line: calendar.mirrored ? "chevron-right" : "chevron-left"
                 Accessible.name: i18n("Previous month")
                 onClicked: calendar.go(-1)
             }
             Step {
-                line: "chevron-right"
+                line: calendar.mirrored ? "chevron-left" : "chevron-right"
                 Accessible.name: i18n("Next month")
                 onClicked: calendar.go(1)
             }
@@ -161,6 +161,9 @@ PlasmaExtras.Representation {
                     text: Qt.locale().dayName((index + Qt.locale().firstDayOfWeek) % 7, Locale.ShortFormat)
                     color: calendar.soft
                     font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.88
+                    fontSizeMode: Text.HorizontalFit     // Arabic has no short names
+                    minimumPointSize: 6
+                    padding: 2
                 }
             }
             Repeater {
@@ -183,7 +186,7 @@ PlasmaExtras.Representation {
                     }
                     Words {
                         anchors.centerIn: parent
-                        text: day.when.getDate()
+                        text: day.when.getDate().toLocaleString(Qt.locale(), "f", 0)
                         color: day.current ? Kirigami.Theme.highlightedTextColor
                              : !day.inside ? Qt.alpha(Kirigami.Theme.textColor, 0.3)
                              : Qt.locale().weekDays.includes(day.when.getDay()) ? Kirigami.Theme.textColor : calendar.soft

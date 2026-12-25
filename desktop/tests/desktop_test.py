@@ -278,6 +278,8 @@ def main():
         rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
                          " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
         check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
+        rc, out = vm.run("grep '^x-scheme-handler/mailto=' /usr/share/applications/mimeinfo.cache")
+        check("Firefox and GTK apps know which app opens what", "valcon-store.desktop" in out, out)
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")

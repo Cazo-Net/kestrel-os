@@ -659,7 +659,8 @@ class TestWindow(unittest.TestCase):
                     self.w.come("open=/nowhere/part.stl")
                     self.assertIn(says, page().words)
             self.w.come("open=mailto:<b>me</b>@example.org")
-            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again.")
+            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again."
+                                           " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps.")
             self.assertFalse([b for b in page().findChildren(look.Pill) if "Inspect" in b.text()])
             self.w.come("open=/nowhere/letter.exe")
             self.assertIn("for Windows", page().words)

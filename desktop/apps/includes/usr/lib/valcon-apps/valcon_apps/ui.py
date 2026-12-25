@@ -1,5 +1,6 @@
 """The shared look. Colors and fonts come from the desktop theme, and standard controls keep
 the theme's own drawing, so nothing here uses a style sheet. See the desktop's style guide."""
+import locale
 import os
 import signal
 import sys
@@ -30,6 +31,7 @@ def start(name, title, window, single=False):
     app = QApplication(sys.argv[:1])
     surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     if single:
         from .single import Door
         door = Door()
@@ -58,9 +60,15 @@ def to_front(window, token=""):
     window.activateWindow()
 
 
+def spells(text, i):
+    """True for an invisible character that Persian, Urdu or an Indian language needs in the middle of a word."""
+    return text[i] in "\u200c\u200d" and all("\u0620" <= c <= "\u0dff" for c in (text[i - 1:i] or " ") + (text[i + 1:i + 2] or " "))
+
+
 def plain(text, limit=300):
     """Put text from outside on one line, without characters that hide or reorder it."""
-    text = " ".join("".join(c if c.isspace() or unicodedata.category(c)[0] != "C" else " " for c in str(text)).split())
+    text = str(text)
+    text = " ".join("".join(c if c.isspace() or unicodedata.category(c)[0] != "C" or spells(text, i) else " " for i, c in enumerate(text)).split())
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
