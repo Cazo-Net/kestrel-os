@@ -4,9 +4,10 @@
 kept=/run/live/persistence/valcon-storage
 if mountpoint -q $kept && [ -s $kept/setup/answers.json ]; then
 	# A newer image on the same stick has a fresh /etc, so save them there again.
-	[ -e /var/lib/live/config/valcon-setup ] || /usr/lib/valcon-setup/apply --again
-	touch /var/lib/live/config/valcon-setup
-	exit 0
+	if [ -e /var/lib/live/config/valcon-setup ] || /usr/lib/valcon-setup/apply --again; then
+		touch /var/lib/live/config/valcon-setup
+		exit 0
+	fi	# The answers are damaged, for example by pulling out the stick, so ask again.
 fi
 ! grep -qw 'valcon\.nosetup' /proc/cmdline || exit 0
 # Without SDDM or without its automatic login, somebody wants the login screen.

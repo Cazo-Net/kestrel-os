@@ -52,8 +52,14 @@ class Snapshot:
                 raise InspectorError("This is not an ordinary file, so there is nothing to analyze.")
             if before.st_size == 0:
                 raise InspectorError("The file is empty.")
-            self._copy(source, before.st_size, progress)
-            after = os.fstat(source)
+            self.fd = -1
+            try:
+                self._copy(source, before.st_size, progress)
+                after = os.fstat(source)
+            except BaseException:
+                if self.fd >= 0:
+                    self.close()
+                raise
         except OSError as e:
             raise InspectorError(f"The file could not be read: {e.strerror}.") from None
         finally:

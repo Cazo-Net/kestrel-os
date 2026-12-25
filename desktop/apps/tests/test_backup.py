@@ -992,6 +992,22 @@ class TestWindow(Case):
         self.wait(.5)
         self.assertEqual(tree.topLevelItemCount(), 0)
 
+    def test_a_place_that_could_not_be_saved_leaves_the_old_history(self):
+        self.set_up()
+        settings.update_state(last=1234, changed=5)
+        before, old = settings.state(), settings.STATE / "state.json.before"
+        for failing in ("save_config", "keep_passphrase"):
+            old.write_text('{"last": 1}')   # left by a power cut
+            self.w.places.setCurrentRow(0)
+            self.w.check_place()
+            self.wait()
+            self.w.first.setText(GOOD)
+            with mock.patch.object(settings, failing, side_effect=OSError(28, "No space left on device")):
+                self.w.set_up()
+                self.wait()
+            self.assertIn("could not be saved", self.w.secret_note.text())
+            self.assertEqual((settings.state(), old.exists()), (before, False))
+
     def test_an_existing_backup_on_a_new_computer(self):
         self.set_up()
         self.w.close()

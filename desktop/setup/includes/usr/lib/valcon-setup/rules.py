@@ -9,7 +9,7 @@ SYMBOLS = Path("/usr/share/X11/xkb/symbols")
 RULES = Path("/usr/share/X11/xkb/rules/evdev.lst")
 # Layouts whose letters are not Latin. User names, passwords and commands need Latin ones,
 # so these come second, after the US layout, and Alt+Shift changes between the two.
-OTHER_SCRIPTS = set("af am ara bd bg bt by et ge gr il in iq ir kg kh kr kz la lk ma mk mm mn mv np pk rs ru sy th tj ua".split())
+OTHER_SCRIPTS = set("af am ara bd bg brai bt by eg et ge gn gr il in iq ir kg kh kr kz la lk ma mk mm mn mv my np pk rs ru sy th tj tz ua uz".split())
 SWITCH = "grp:alt_shift_toggle"
 
 

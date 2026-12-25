@@ -83,7 +83,7 @@ class Model:
         self.socket = Path(self.dir.name) / "s.sock"
         self.log = open(Path(self.dir.name) / "server.log", "w+b")
         self.proc = subprocess.Popen(self.command(Path(path).resolve(), template), stdin=subprocess.DEVNULL,
-                                     stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
+                                     stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True, env={})   # bubblewrap stays visible inside
 
     def command(self, path, template):
         bwrap = shutil.which("bwrap", path="/usr/bin:/bin")

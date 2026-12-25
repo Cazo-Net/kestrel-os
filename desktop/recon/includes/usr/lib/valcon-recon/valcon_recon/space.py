@@ -73,7 +73,8 @@ class Space(Engagement):
         bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
         if not bwrap:
             raise OSError("bubblewrap is not installed, so scans cannot be isolated")
-        args = [bwrap, "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
+        # bubblewrap stays visible inside as process 1, so it starts without the user's environment too.
+        args = ["/usr/bin/env", "-i", bwrap, "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
                 "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
                 "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
         for link in ("bin", "sbin", "lib", "lib64"):

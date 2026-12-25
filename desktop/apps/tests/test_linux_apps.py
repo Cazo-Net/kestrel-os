@@ -25,7 +25,7 @@ os.environ.pop("XDG_DATA_HOME", None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
-from valcon_apps import way
+from valcon_apps import sandbox, way
 from valcon_apps.addon import Problem
 from valcon_linux import apps, look, package, seal
 from valcon_store import debian
@@ -294,6 +294,11 @@ class TestApps(Base):
         super().setUp()
         if not pathlib.Path(seal.INSIDE).exists():
             self.skipTest("needs Valcon's files in /usr/lib")
+
+    def test_the_sandbox_for_reading_a_package(self):
+        with mock.patch.dict(os.environ, SOME_KEY="outside only"):
+            p = subprocess.run(sandbox.wrap(["cat", "/proc/1/environ"]), capture_output=True, text=True)   # process 1 is bubblewrap
+        self.assertEqual((p.returncode, "outside only" in p.stdout), (0, False), p.stderr)
 
     def test_a_program_that_attacks(self):
         listeners = []

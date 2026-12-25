@@ -66,6 +66,8 @@ def find_stick():
     if not source:
         raise Problem("This works only on a Valcon system that was started from a USB stick.")
     sys_dir = pathlib.Path("/sys/class/block", pathlib.Path(source).name)
+    if source.startswith("/dev/") and not os.path.exists(source):
+        raise Problem("The USB stick that Valcon started from was removed. Turn the computer off, put the stick back and start again.")
     if not source.startswith("/dev/") or not sys_dir.exists():
         raise Problem("Valcon is running from memory, so its USB stick can't be changed.")
     sys_dir = sys_dir.resolve()
@@ -130,6 +132,8 @@ def status():
         return out | {"state": "none", "available": out["size"] - OFFSET}
     except Problem as e:
         return out | {"state": "unavailable", "reason": str(e)}
+    except (OSError, ValueError):   # it went while it was looked at
+        return out | {"state": "unavailable", "reason": "The USB stick can't be read. It may have been removed."}
 
 
 # The passphrase
@@ -151,8 +155,8 @@ def as_on_us_keyboard(text, layout, variant=""):
     out = ""
     for c in text:
         for key, chars in sorted(here.items()):
-            if c in chars and us[key][chars.index(c)]:
-                out += us[key][chars.index(c)]
+            if c in chars and (same := us.get(key, [])[chars.index(c):][:1]) and same[0]:    # a few keys are not on a US keyboard
+                out += same[0]
                 break
         else:
             raise Problem(f"The character “{c}” can't be typed at the start screen with this keyboard. "
@@ -191,6 +195,19 @@ PBKDF = ("--pbkdf", "argon2id", "--pbkdf-memory", "524288", "--pbkdf-parallel", 
 
 # Commands
 
+def mounted_in_home(mounts="/proc/self/mountinfo"):
+    """What is mounted inside /home, as patterns for rsync. A user's own mounts, such as those of sshfs, are closed to root."""
+    found = []
+    with open(mounts, encoding="utf-8", errors="surrogateescape") as f:
+        for line in f:
+            path = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4])
+            if path.startswith("/home/"):
+                path = path.removeprefix("/home")
+                # rsync reads a backslash as itself, unless there is something to escape.
+                found.append(re.sub(r"([\\*?\[\]])", r"\\\1", path) if re.search(r"[*?\[]", path) else path)
+    return found
+
+
 def create(passphrase, layout, variant):
     now = status()
     if now["state"] in ("open", "locked"):
@@ -213,7 +230,11 @@ def create(passphrase, layout, variant):
                 run("mount", "-o", "noatime", f"/dev/mapper/{name}", str(folder))
                 try:
                     # Take along what this session has so far.
-                    run("rsync", "-aHAX", "--exclude", "/*/.cache", "/home/", f"{folder}/home")
+                    copy = ("rsync", "-aHAX", "--exclude", "/*/.cache", *(x for path in mounted_in_home() for x in ("--exclude", path)),
+                            "/home/", f"{folder}/home")
+                    done = run(*copy, check=False)
+                    if done.returncode not in (0, 24):   # 24: programs removed files of theirs meanwhile
+                        raise Problem(f"The files of this session could not be copied: {done.stderr.strip()}")
                     run("rsync", "-aHAX", "/etc/NetworkManager/system-connections/", f"{folder}/networks")
                     if ANSWERS.is_file():
                         (folder / "setup").mkdir(mode=0o700)
@@ -273,6 +294,7 @@ def delete():
         raise Problem("This USB stick has no storage.")
     with attached(find_stick(), write=True) as loop:
         wipe(loop)
+    PROBLEM.unlink(missing_ok=True)
 
 
 def repair(passphrase):
@@ -359,3 +381,5 @@ if __name__ == "__main__":
         main()
     except Problem as e:
         sys.exit(str(e))
+    except OSError as e:
+        sys.exit(f"The USB stick could not be used: {e.strerror or e}. It may have been removed.")

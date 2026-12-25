@@ -55,7 +55,7 @@ def run(*command, **options):
 def mounted(path):
     """(subvolume, file system type, device) of a mount point, or None."""
     found = None
-    for line in open("/proc/self/mountinfo"):
+    for line in open("/proc/self/mountinfo", errors="surrogateescape"):     # the name of a disk can be any bytes
         left, right = line.split(" - ")
         fields = left.split()
         if fields[4] == path:
@@ -396,7 +396,7 @@ def stopping():
 def installed(root):
     """Installed packages below a folder, as {name: version}."""
     found = {}
-    for entry in (root / "var/lib/dpkg/status").read_text().split("\n\n"):
+    for entry in (root / "var/lib/dpkg/status").read_text(errors="surrogateescape").split("\n\n"):
         f = dict(re.findall(r"^(Package|Architecture|Version|Status): (.*)$", entry, re.M))
         if f.get("Status", "").endswith(" installed"):
             # apt's preferences don't know the architecture "all".
@@ -529,7 +529,7 @@ def keep_data(old, new):
     steam = entry.read_text() if entry.exists() else None
     for root in (old, new):
         for f in (root / "var/lib/dpkg/info").glob("*.list"):
-            packaged |= set(re.findall(r"^/((?:opt/|usr/share/)?[^/\n]+)", f.read_text(), re.M))
+            packaged |= set(re.findall(r"^/((?:opt/|usr/share/)?[^/\n]+)", f.read_text(errors="surrogateescape"), re.M))
     # Folders that no package knows are the owner's: /data, or a word list in /usr/share.
     own = [str(f.relative_to(old)) for folder in ("", "mnt", "opt", "usr/share") for f in (old / folder).glob("*")
            if not f.name.startswith((".", "initrd.img", "vmlinuz"))]
@@ -721,7 +721,7 @@ def main():
         why = problem()
         try:
             found = [] if why else json.loads((STATE / "points.json").read_text())
-        except OSError:
+        except (OSError, ValueError):
             found = []
         next_one = planned()
         if a.json:
@@ -771,4 +771,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:   # a full disk, for example
+        why = (getattr(error, "stderr", None) or getattr(error, "strerror", None) or str(error)).strip()
+        sys.exit(f"valcon-undo: this did not work: {why}")
