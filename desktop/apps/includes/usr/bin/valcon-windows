@@ -35,7 +35,7 @@ def work(job):
     try:
         job()
     except (addon.Problem, OSError) as error:
-        say(error=str(error))
+        say(error=addon.plain(error))
         return 1
     say(done=True)
     return 0
@@ -87,7 +87,7 @@ def main(words):
     except (addon.Problem, OSError) as error:
         if progress.stopped():   # the user ended it, and that is no failure
             return 0
-        apps.tell(apps.CANT, str(error))
+        apps.tell(apps.CANT, addon.plain(error))
         return 1
 
 

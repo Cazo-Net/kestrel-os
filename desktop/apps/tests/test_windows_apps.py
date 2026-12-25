@@ -4,6 +4,8 @@
 Needs bubblewrap, a display and Linux 6.12. Wine is played by a script here, so nothing is downloaded: the seal, the order of the
 tries and what is written down are real. What real programs do has to be tried in a virtual machine.
 """
+import errno
+import io
 import json
 import os
 import pathlib
@@ -1353,6 +1355,23 @@ class TestSeal(Base):
         apps.of_file(path).remove()
         self.assertEqual(apps.apps(failed=True), [])
 
+    def test_nobody_reads_what_the_system_says(self):
+        """A Problem keeps its words. Of an error of the system a sentence is said, without its number and without a path."""
+        self.assertEqual(addon.plain(Problem("Proton needs 3 GB of free disk space.")), "Proton needs 3 GB of free disk space.")
+        with mock.patch("sys.stderr", new=io.StringIO()) as log:
+            for error, start in ((OSError(errno.ENOSPC, "No space left on device", "/home/a/b"), "The disk is full."),
+                                 (OSError(errno.EDQUOT, "Disk quota exceeded"), "The disk is full."),
+                                 (PermissionError(errno.EACCES, "Permission denied", "/home/a/b"), "A file or folder that is needed"),
+                                 (OSError(errno.EROFS, "Read-only file system", "/home/a/b"), "A file or folder that is needed"),
+                                 (FileNotFoundError(errno.ENOENT, "No such file or directory", "/home/a/b"), "A file that is needed"),
+                                 (OSError(errno.EIO, "Input/output error", "/home/a/b"), "The disk that holds the files"),
+                                 (ConnectionResetError(errno.ECONNRESET, "Connection reset by peer"), "Something went wrong."), (OSError("anything"), "Something went wrong.")):
+                said = addon.plain(error)
+                self.assertTrue(said.startswith(start), said)
+                self.assertFalse(any(word in said for word in ("Errno", "/home", "reset by peer", "anything")), said)
+        self.assertEqual(log.getvalue().count("\n"), 8)   # whoever looks for the cause finds each of them there
+        self.assertIn("[Errno 28] No space left on device: '/home/a/b'", log.getvalue())
+
     def test_what_did_not_run_is_kept_for_the_store(self):
         path = self.file("lonely.exe", product="Lonely 1.0")
         apps.open_file(path)
@@ -1366,6 +1385,13 @@ class TestSeal(Base):
                 apps.open_file(other := self.file("x.exe"))
         self.assertEqual([progress.failure(a.known)["title"] for a in apps.apps(failed=True)], ["Lonely 1.0 did not start", apps.CANT])
         self.assertEqual(apps.forget(apps.of_file(other).key), "x")   # "Forget" in Matjon: what never ran goes with all that it left
+        # What the system itself says about a disk is for the log. The user reads a sentence, there and in Matjon.
+        with mock.patch.object(seal, "start", side_effect=OSError(errno.ENOSPC, "No space left on device", "/home/a/b")), \
+                mock.patch("sys.stderr", new=io.StringIO()) as log, self.assertRaises(OSError):
+            apps.open_file(full := self.file("y.exe"))
+        self.assertEqual(progress.failure(apps.of_file(full).known)["text"], "The disk is full. Make room on it and try again.")
+        self.assertIn("No space left on device", log.getvalue())
+        apps.forget(apps.of_file(full).key)
         done = subprocess.run([sys.executable, "-I", "/usr/bin/valcon-windows", "forget", app.key], capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stdout, apps.apps(failed=True), list(apps.APPS.iterdir())), (0, "Lonely 1.0 is forgotten.\n", [], []))
         apps.open_file(good := self.file("portable.exe"))   # one that ran before stays, and only the words about its last start go
