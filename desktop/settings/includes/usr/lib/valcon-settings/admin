@@ -55,7 +55,11 @@ def port(change, number):
 
 def discovery(state):
     on = state == "on"
-    run("systemctl", "enable" if on else "disable", "--now", "avahi-daemon.socket", "avahi-daemon.service")
+    units = "avahi-daemon.socket", "avahi-daemon.service"
+    run("systemctl", "enable" if on else "disable", *units)
+    # New printers with a cable are found the same way, but only inside this computer (avahi-daemon.service.d/valcon.conf).
+    cable = not run("systemctl", "is-active", "ipp-usb.service", check=False).returncode
+    run("systemctl", "restart" if on or cable else "stop", *units)
     both(("--add-service=" if on else "--remove-service=") + "mdns")
 
 
