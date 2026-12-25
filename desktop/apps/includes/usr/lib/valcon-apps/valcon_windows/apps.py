@@ -66,7 +66,7 @@ class App:
         self.home, self.note = self.place / "home", self.place / "app.json"
         self.known = {}
         self.proton, self.orders, self.trouble = False, 0, None   # about this run: if Proton runs it, how much was started, and what to say if that failed
-        self.steps, self.stopped, self.opened = progress.SILENT, False, None   # and for Valcon Store: where it says its steps, if the user ended it, and its file
+        self.steps, self.stopped, self.opened = progress.SILENT, False, None   # and for Matjon: where it says its steps, if the user ended it, and its file
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads(self.note.read_text())
 
@@ -197,7 +197,7 @@ def png(pixels, width):
 
 
 def apps(failed=False):
-    """The apps that ran here. failed: and those whose last start came to nothing, which Valcon Store shows with what was said about it."""
+    """The apps that ran here. failed: and those whose last start came to nothing, which Matjon shows with what was said about it."""
     found = [App(place.name) for place in APPS.glob("*") if re.fullmatch(r"[0-9a-f]{24}", place.name)]
     return sorted((app for app in found if app.known.get("worked") or failed and progress.failure(app.known)), key=lambda app: app.name.lower())
 
@@ -480,7 +480,7 @@ def run(app, order, facts=None, file=None, folder=None):
 
 @contextlib.contextmanager
 def followed(app, file):
-    """While a start of this app goes on, it says its steps for Valcon Store, and what stops it is kept for the store too.
+    """While a start of this app goes on, it says its steps for Matjon, and what stops it is kept for the store too.
     A start that the user ended is no failure: nothing is said or kept, and nothing of a program stays that never ran."""
     app.opened, over = file, False
     with progress.Progress("windows", app.key, app.name) as app.steps:
@@ -681,7 +681,7 @@ def failed(app, title, text):
 
 
 def gave_up(app, title, text):
-    """Say that a start came to nothing, and keep the words for Valcon Store. Not if the user ended it."""
+    """Say that a start came to nothing, and keep the words for Matjon. Not if the user ended it."""
     if not stopped(app):
         tell(title, text)
         write_down(app, title, text)
@@ -699,7 +699,7 @@ def keep(app, word, file, folder):
 
 
 def forget(key):
-    """Take an app off the list of those whose last start came to nothing, which Valcon Store shows. One that never ran goes with all that it
+    """Take an app off the list of those whose last start came to nothing, which Matjon shows. One that never ran goes with all that it
     left here. One that ran before stays, and only the words about its last start go. Returns its name."""
     app = App(key)
     name = app.name

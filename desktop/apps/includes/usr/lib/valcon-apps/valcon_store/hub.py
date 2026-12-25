@@ -355,7 +355,7 @@ class Hub:
         """What to do with a picked file. ("run", side, key, name, words) starts it without a question, and ("client", folder) opens a client's
         workspace. ("ask",) is for all that a person has to decide or do first, which the page for an opened file puts into words: the store has
         the app itself, a package wants the password, a game is protected against cheating, files that it needs lie where it may not look.
-        guard: what Valcon Gaming said about it, if it was asked already."""
+        guard: what Gaming said about it, if it was asked already."""
         if (ways_to_run.look(path) or path.lower().endswith(ENDINGS)) and (of := ways_to_run.client(path)):
             return "client", of
         if facts := linux_file.look(path):
@@ -399,7 +399,7 @@ class Hub:
             QTimer.singleShot(int(SOON * 1000) + 20, lambda: path in self.looking and self.hub_front())
 
     def hub_read(self, path):
-        """In a thread of its own: what takes time with a large file or with a game. All of the file is read for its key, and Valcon Gaming is
+        """In a thread of its own: what takes time with a large file or with a game. All of the file is read for its key, and Gaming is
         asked about a program for Windows that never ran here. The key is kept (windows_file.key), so plan() finds it without reading again."""
         guard = None
         try:

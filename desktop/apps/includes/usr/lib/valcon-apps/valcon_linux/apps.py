@@ -49,7 +49,7 @@ class App:
             raise Problem("There is no such app.")
         self.key, self.place, self.known = key, APPS / key, {}
         self.icon, self.entry = self.place / "icon.png", MENU / f"valcon-linux-{key}.desktop"
-        self.steps, self.opened = progress.SILENT, None   # for Valcon Store, about this start: where it says its steps, and its file
+        self.steps, self.opened = progress.SILENT, None   # for Matjon, about this start: where it says its steps, and its file
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads((self.place / "app.json").read_text())
 
@@ -108,7 +108,7 @@ def delete(place):
 
 
 def apps(failed=False):
-    """The apps that ran here. failed: and those whose last start came to nothing, which Valcon Store shows with what was said about it."""
+    """The apps that ran here. failed: and those whose last start came to nothing, which Matjon shows with what was said about it."""
     found = [App(place.name) for place in APPS.glob("*") if KEY.fullmatch(place.name)]
     return sorted((app for app in found if app.known.get("worked") or failed and progress.failure(app.known)), key=lambda app: app.name.lower())
 
@@ -274,7 +274,7 @@ def start(key):
 
 @contextlib.contextmanager
 def followed(app, file=None):
-    """While a start of this app goes on, it says its steps for Valcon Store, and what stops it is kept for the store too.
+    """While a start of this app goes on, it says its steps for Matjon, and what stops it is kept for the store too.
     A start that the user ended is no failure: nothing is kept, and nothing stays of a program that never ran."""
     app.opened = file
     with progress.Progress("linux", app.key, app.known.get("name") or (name_of(file) if file else "App")) as app.steps:
@@ -294,7 +294,7 @@ def followed(app, file=None):
 
 
 def write_down(app, title, text):
-    """Keep what was said about a start that came to nothing, for Valcon Store."""
+    """Keep what was said about a start that came to nothing, for Matjon."""
     with contextlib.suppress(OSError):   # a full disk is no reason to stop here
         app.save(failed=progress.failed(title, text, app.opened))
 
@@ -307,7 +307,7 @@ def empty(app):
 
 
 def forget(key):
-    """Take an app off the list of those whose last start came to nothing, which Valcon Store shows. One that never ran goes with all that it
+    """Take an app off the list of those whose last start came to nothing, which Matjon shows. One that never ran goes with all that it
     left here. One that ran before stays, and only the words about its last start go. Returns its name."""
     app = App(key)
     name = app.name

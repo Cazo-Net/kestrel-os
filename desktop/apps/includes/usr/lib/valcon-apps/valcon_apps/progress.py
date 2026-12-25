@@ -1,4 +1,4 @@
-"""What a start of a program says about itself while it runs, so that Valcon Store can show it and end it. Programs for Windows and programs
+"""What a start of a program says about itself while it runs, so that Matjon can show it and end it. Programs for Windows and programs
 from a file for Linux both use it.
 
 A start writes a small note into the folder "valcon-run" of the user's runtime folder at each of its steps, and takes the note away when it

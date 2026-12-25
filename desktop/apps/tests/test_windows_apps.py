@@ -1315,7 +1315,7 @@ class TestSeal(Base):
                          ("Proton", None, ["Getting Proton for Good Tool 1.0"], [], [app.key]))
 
     def test_proton_where_data_is_limited(self):
-        """There the user is asked first. Without a yes nothing is fetched, and Valcon Store keeps what was said."""
+        """There the user is asked first. Without a yes nothing is fetched, and Matjon keeps what was said."""
         path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
         said = self.steps()
         with mock.patch.object(apps, "with_proton", self.with_proton), mock.patch.object(support, "metered", return_value=True), \
@@ -1363,7 +1363,7 @@ class TestSeal(Base):
             with self.assertRaisesRegex(Problem, "can't keep programs for Windows apart"):
                 apps.open_file(other := self.file("x.exe"))
         self.assertEqual([progress.failure(a.known)["title"] for a in apps.apps(failed=True)], ["Lonely 1.0 did not start", apps.CANT])
-        self.assertEqual(apps.forget(apps.of_file(other).key), "x")   # "Forget" in Valcon Store: what never ran goes with all that it left
+        self.assertEqual(apps.forget(apps.of_file(other).key), "x")   # "Forget" in Matjon: what never ran goes with all that it left
         done = subprocess.run([sys.executable, "-I", "/usr/bin/valcon-windows", "forget", app.key], capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stdout, apps.apps(failed=True), list(apps.APPS.iterdir())), (0, "Lonely 1.0 is forgotten.\n", [], []))
         apps.open_file(good := self.file("portable.exe"))   # one that ran before stays, and only the words about its last start go
