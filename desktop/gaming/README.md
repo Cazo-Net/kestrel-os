@@ -303,9 +303,10 @@ SHA-256. The user accepts Valve's terms with Valve.
 ## Not included
 
 - `steam-devices`. It lets any program of the active user create virtual keyboards and mice, so a game could type into other windows.
-  Common controllers work without it, as Linux itself knows them. What is missing:
+  Who wants it anyway turns on **Steam's own controller settings** in Valcon Settings, **Controllers**. It is off at first.
+  Common controllers work without it, as Linux itself knows them. What is missing until then:
   - **Steam's own controller settings**, such as other buttons or a stick as a mouse. Steam
-    [makes a virtual controller](https://github.com/flathub/com.valvesoftware.Steam/wiki) for that, and can't here. If a controller does nothing in a
+    [makes a virtual controller](https://github.com/flathub/com.valvesoftware.Steam/wiki) for that. If a controller does nothing in a
     game, switch Steam Input off for that game: **Properties**, **Controller**.
   - Extras such as motion and touchpads that Steam reads from the controller itself.
   - Only half of the package, without the virtual devices, would be worse: Linux

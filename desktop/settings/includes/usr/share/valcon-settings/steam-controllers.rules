@@ -1,0 +1,9 @@
+# Written by Valcon Settings: Controllers, "Steam's own controller settings". Turn it off there, not here.
+# Whoever is at the screen may make virtual controllers, keyboards and mice, as Steam does for its controller settings.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", TAG+="valcon_steam", OPTIONS+="static_node=uinput"
+# And may talk directly to these controllers, for motion, touchpads and lights: Valve's, then Sony's and Nintendo's.
+SUBSYSTEM!="hidraw", GOTO="valcon_steam_end"
+KERNELS=="*:28DE:*", TAG+="uaccess", TAG+="valcon_steam"
+KERNELS=="*:054C:0268.*|*:054C:05C4.*|*:054C:09CC.*|*:054C:0BA0.*|*:054C:0CE6.*|*:054C:0DF2.*", TAG+="uaccess", TAG+="valcon_steam"
+KERNELS=="*:057E:2009.*", TAG+="uaccess", TAG+="valcon_steam"
+LABEL="valcon_steam_end"
