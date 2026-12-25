@@ -875,6 +875,25 @@ class Trouble(Base):
         r.command(CHECKS)
         return r
 
+    def test_a_host_that_is_out_of_reach_after_the_port_scan_is_told(self):
+        def scanned(*errors):
+            r = self.scan()
+            r.approve({"www.example.com"}, "quick", "100")
+            for port in range(80, 80 + len(errors)):
+                r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+            r.finish(PORTS, "done")
+            self.assertIn("-probe", r.command(WEB)[0])
+            for port, error in enumerate(errors, 80):       # what httpx 1.13.1 prints
+                r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "url": f"http://www.example.com:{port}", "failed": True, "error": error, "status_code": 0}))
+            r.finish(WEB, "done")
+            self.assertFalse(any("url" in p for p in r.hosts["www.example.com"]["ports"].values()))
+            return [r.done[k] for k in ("ports", "web")]
+        timeout, silent = '443 chain="i/o timeout" (Client.Timeout exceeded while awaiting headers)', "context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+        for said in scanned(timeout, '81 chain="no route to host"'):
+            self.assertRegex(said, "could no longer be reached.*: www.example.com$")
+        for errors in ((timeout, silent), (silent,), ("EOF",), ('25 chain="connection refused"',)):
+            self.assertEqual(scanned(*errors), ["done", "done"])
+
     def test_dns_that_does_not_answer_is_not_a_host_that_is_gone(self):
         r = self.scan()
         for host, code in (("broken", "SERVFAIL"), ("refused", "REFUSED"), ("away", "NXDOMAIN"), ("empty", "NOERROR"), ("silent", "")):
