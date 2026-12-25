@@ -1,5 +1,6 @@
 """The window: choose a place and a passphrase once, then see the last backup and bring files back."""
 import collections
+import contextlib
 import datetime
 import os
 import secrets
@@ -48,8 +49,7 @@ class Job(QThread):
         self.ended.emit(result, error)
 
 
-def say(error):
-    return error.strerror if isinstance(error, OSError) and error.strerror else str(error)
+say = surface.reason
 
 
 def size(n):
@@ -105,8 +105,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setCentralWidget(self.pages)
         for p in (self.make_place(), self.make_secret(), self.make_overview(), self.make_restore()):
             self.pages.addWidget(p)
-        settings.RUN.mkdir(mode=0o700, parents=True, exist_ok=True)
-        settings.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for folder in (settings.RUN, settings.STATE):
+            with contextlib.suppress(OSError):   # a full disk. The window still opens, because it is the way to old files
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         # The worker writes files, and disks appear in a folder, so nothing here asks again and again
         self.watch = QFileSystemWatcher([p for p in (str(settings.RUN), str(settings.STATE), BY_UUID, "/dev/disk") if os.path.isdir(p)], self)
         self.watch.directoryChanged.connect(self.on_change)
@@ -303,7 +304,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         return page
 
     def show_secret(self, exists):
-        self.exists = exists
+        self.exists, self.made = exists, False   # made: the backup was started here, and only saving the choice failed
         where = ui.plain(places.name(self.target))
         self.secret_title.setText("Open your backup" if exists else "Choose a passphrase")
         self.secret_text.setText(
@@ -350,7 +351,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         def work(job):
             with places.ready(target) as address:
                 repo = job.open(address, secret)
-                if not exists:
+                if not exists and not self.made:
                     repo.create_repository()
                 repo.check_access()
                 return repo.archives() if exists else []
@@ -359,16 +360,24 @@ class Window(ui.ThemeWatch, QMainWindow):
             if error:
                 self.secret_note.setText(say(error))
                 return
-            for f in (self.first, self.second):
-                f.clear()
+            self.made = True
             # Another place starts from the beginning, but what is copied stays as it was chosen
             chosen = {k: self.config[k] for k in ("folders", "leave_out") if k in self.config}
-            self.config, self.secret = settings.new_config(target, when) | chosen, secret
-            settings.save_config(self.config)
-            settings.keep_passphrase(secret if when != "hand" else None)
-            (settings.STATE / "state.json").unlink(missing_ok=True)
-            if found:
-                settings.update_state(found=len(found), newest=found[0]["time"])
+            config, before = settings.new_config(target, when) | chosen, settings.passphrase()
+            try:
+                settings.keep_passphrase(secret if when != "hand" else None)
+                (settings.STATE / "state.json").unlink(missing_ok=True)
+                if found:
+                    settings.update_state(found=len(found), newest=found[0]["time"])
+                settings.save_config(config)   # last: with it, the backup is set up
+            except OSError as e:
+                with contextlib.suppress(OSError):
+                    settings.keep_passphrase(before)   # it belongs to the place that is still set
+                self.secret_note.setText(f"Your choice could not be saved on this computer: {say(e)}. Make room, then try again.")
+                return
+            self.config, self.secret = config, secret
+            for f in (self.first, self.second):
+                f.clear()
             self.schedule()
             self.show_overview()
             if not exists:
@@ -377,7 +386,11 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.start(work, ended)
 
     def schedule(self):
-        if not settings.schedule(self.config):
+        try:
+            done = settings.schedule(self.config)
+        except OSError:
+            done = False
+        if not done:
             ui.tell(self, "Backups cannot start by themselves", "The schedule could not be set. You can still start each backup here.")
 
     # The overview
@@ -503,14 +516,23 @@ class Window(ui.ThemeWatch, QMainWindow):
     def add_folder(self, key):
         folder = QFileDialog.getExistingDirectory(self, "Add folder" if key == "folders" else "Leave out a folder", str(HOME))
         if folder and folder not in self.config[key]:
-            self.config[key].append(folder)
-            settings.save_config(self.config)
-            self.show_choices()
+            self.change(**{key: [*self.config[key], folder]})
 
     def drop_folder(self, key, path):
-        self.config[key].remove(path)
-        settings.save_config(self.config)
-        self.show_choices()
+        self.change(**{key: [p for p in self.config[key] if p != path]})
+
+    def change(self, **what):
+        """Save a change to the choices, and show them. Returns whether it worked."""
+        try:
+            settings.save_config(self.config | what)
+        except OSError as e:
+            ui.tell(self, "That could not be saved", f"{say(e)}.")
+            return False
+        else:
+            self.config |= what
+            return True
+        finally:
+            self.show_choices()
 
     def with_secret(self, then):
         """Call then once the passphrase is known. The user is asked if this computer does not keep it."""
@@ -552,10 +574,19 @@ class Window(ui.ThemeWatch, QMainWindow):
         when = self.when.value()
 
         def change():
-            self.config["when"] = when
-            settings.keep_passphrase(None if when == "hand" else self.secret)
-            settings.save_config(self.config)
-            self.schedule()
+            # The plan never says "every day" without the passphrase that it needs, whichever step a full disk stops
+            before = settings.passphrase()
+            try:
+                if when != "hand":
+                    settings.keep_passphrase(self.secret)
+                if self.change(when=when):
+                    if when == "hand":
+                        settings.keep_passphrase(None)
+                    self.schedule()
+                elif when != "hand" and before != self.secret:
+                    settings.keep_passphrase(before)
+            except OSError as e:
+                ui.tell(self, "That could not be saved", f"{say(e)}.")
         if when == "hand":
             self.secret = self.secret or settings.passphrase()
             change()
@@ -565,7 +596,11 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def ask_worker(self, what):
         def go():
-            settings.ask(what, self.secret)
+            try:
+                settings.ask(what, self.secret)
+            except OSError as e:
+                ui.tell(self, "The backup could not start", f"{say(e)}.")
+                return
             settings.systemctl("start", "--no-block", "valcon-backup.service")
             self.tries = 2
             self.start_timer.start()
@@ -721,9 +756,10 @@ class Window(ui.ThemeWatch, QMainWindow):
 
         def ended(children, error):
             self.working("")
-            self.restore_note.setText(say(error) if error else "")
             self.children = children or {}
             self.fill()
+            if error:   # after fill(), which has a note of its own
+                self.restore_note.setText(say(error))
         self.start(work, ended)
         self.working("Reading the list of files…")
 
@@ -758,6 +794,9 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def fill(self):
         """Show the folders that were backed up, or what matches the search."""
+        def note(text):
+            if not self.job:   # a restore says what it does in the same place
+                self.restore_note.setText(text)
         self.search_timer.stop()
         self.tree.clear()
         words = self.search.text().casefold().split()
@@ -778,11 +817,11 @@ class Window(ui.ThemeWatch, QMainWindow):
                         item.setToolTip(3, item.toolTip(0))
                         hits += 1
                         if hits == FOUND:
-                            self.restore_note.setText(f"The first {FOUND} matches. Add letters to see fewer.")
+                            note(f"The first {FOUND} matches. Add letters to see fewer.")
                             return
-            self.restore_note.setText("" if hits else "No file has this name in this backup.")
+            note("" if hits else "No file has this name in this backup.")
             return
-        self.restore_note.setText("")
+        note("")
         known = {f"{above}/{f[0]}" if above else f[0]: (above, f) for above, found in self.children.items() for f in found}
         for path, (above, f) in known.items():
             if above not in known:

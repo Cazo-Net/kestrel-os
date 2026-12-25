@@ -27,6 +27,7 @@
 #include <QDBusInterface>
 #include <QDBusReply>
 #include <QDialogButtonBox>
+#include <QDialog>
 #include <QDir>
 #include <QDropEvent>
 #include <QImage>
@@ -759,6 +760,52 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({u"a\u2044b"_s}), 10000);
 		w.key(Qt::Key_Z, Qt::ControlModifier);
 		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"result.tar.gz"}), 10000);
+	}
+
+	/** Cancel the question whether to replace the other file: that file must not be the chosen one, because Delete could follow. */
+	void aRenameThatIsNotDone()
+	{
+		Folder f;
+		write(f("a.txt"), "A");
+		write(f("b.txt"), "B");
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w->pane()->rename(w->pane()->view()->chosen().value(0), "b.txt");
+		QDialog *question = nullptr;
+		QTRY_VERIFY_WITH_TIMEOUT(question = [] {
+			for (QWidget *x : QApplication::topLevelWidgets()) {
+				if (x->isVisible() && x->inherits("KIO::RenameDialog"))
+					return static_cast<QDialog *>(x);
+			}
+			return static_cast<QDialog *>(nullptr);
+		}(), 10000);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "a.txt");
+		question->reject();
+		QTest::qWait(500);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "a.txt");
+		QCOMPARE(read(f("b.txt")), "B");
+	}
+
+	void pasteBesideTheOriginal()
+	{
+		Folder f;
+		write(f("a.txt"), "A");
+		write(f("sub/b.txt"), "B");
+		Shown w(url(f()));
+		if (!canCopy())
+			QSKIP("Another program copied something before, and now it takes a real key. apps_test.py has one");
+		w.choose({"a.txt", "sub"});
+		w.key(Qt::Key_X, Qt::ControlModifier);
+		w.key(Qt::Key_V, Qt::ControlModifier);	// they are there already
+		QTest::qWait(500);
+		QCOMPARE(f.list().size(), 2);
+		w.key(Qt::Key_C, Qt::ControlModifier);
+		w.key(Qt::Key_V, Qt::ControlModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(f.list().size(), 4, 10000);	// without a question
+		QCOMPARE(read(f("a.txt")), "A");
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().size(), 2, 10000);
+		for (const KFileItem &item : w->pane()->view()->chosen())
+			QVERIFY(item.name() != "a.txt" && item.name() != "sub");
 	}
 
 	void undoWaitsForTheLastStep()

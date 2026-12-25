@@ -216,6 +216,27 @@ class TestWindow(unittest.TestCase):
         self.assertTrue(w.save())
         self.assertIn("precious", w.texts.values())
 
+    def test_a_full_disk_is_said_once(self):
+        w = self.w
+        self.entry("One", "1")
+        w.editor.setPlainText("precious")
+        with mock.patch.object(store, "write_whole", side_effect=OSError(28, "No space left on device")):
+            for _ in range(5):   # nobody is there, and it tries again and again
+                w.seen -= window.IDLE + 1
+                w.check_idle()
+                w.save_timer.timeout.emit()
+            self.assertEqual(self.said.count("Your text could not be saved"), 1)
+            w.lock()             # someone asks for it
+            self.assertEqual(self.said.count("Your text could not be saved"), 2)
+            w.remove()
+            self.assertIn("The entry could not be deleted", self.said)
+            self.assertEqual((w.editor.toPlainText(), w.dirty), ("precious", True))
+        self.assertTrue(w.save())
+
+    def test_a_folder_that_may_not_be_opened(self):
+        with mock.patch.object(os, "stat", side_effect=PermissionError(13, "Permission denied")):
+            self.assertFalse(store.is_vault("/root/secret"))
+
     def test_locking_during_a_copy(self):
         w = self.w
         self.entry("One", "1")

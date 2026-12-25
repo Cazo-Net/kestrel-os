@@ -163,6 +163,7 @@ class Window(SecurityPage):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
     app.setApplicationName("valcon-security")
     app.setDesktopFileName("valcon-security")

@@ -735,6 +735,23 @@ class Window(Base):
         self.assertNotIn("ports", w.recon.done)
         self.assertIn("Test these hosts?", self.texts(w))
 
+    def test_a_full_disk_stops_the_scan_and_says_so(self):
+        self.scan()
+        w = self.open(None)
+        full = OSError(28, "No space left on device")
+        with mock.patch.object(w, "tell") as tell, mock.patch.object(window.shutil, "which", return_value="/usr/bin/x"):
+            with mock.patch.object(w.space, "log", side_effect=full):
+                w.follow([DNS, PORTS])
+            self.assertEqual((w.runner, w.stage, w.queue), (None, None, []))
+            self.assertIn("disk is full", tell.call_args.args[1])
+            w.stage, w.runner = DNS, mock.Mock()
+            w.source = self.home / "none"
+            with mock.patch.object(w.space, "log", side_effect=full), mock.patch.object(w.recon, "save", side_effect=full):
+                w.on_ended({"result": "exit 0"})
+        self.assertEqual((w.runner, w.stage), (None, None))
+        self.assertTrue(w.go.isEnabled())
+        self.assertIn("could not be saved", " ".join(c.args[0] for c in tell.call_args_list))
+
     def test_text_from_a_scan_is_never_html(self):
         self.with_issue()
         w = self.open(None)

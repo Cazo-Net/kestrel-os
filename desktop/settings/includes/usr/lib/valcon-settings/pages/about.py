@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
 import surface
 from icons import BY_TITLE
-from system import Failed, open_app, run
+from system import Failed, as_admin, open_app, run
 from widgets import Page, Row, button
 
 sys.path.append("/usr/share/valcon")     # the check of the hardware, which the installer shows too
@@ -81,7 +81,7 @@ class About(Page):
         card.row("Source code and problems", SOURCE.removeprefix("https://"), button("Open", lambda: self.visit(SOURCE)), words="github bug report issue")
 
         card = self.card("This computer")
-        self.host = card.row("Name", "Other devices on the network may see it.", QLineEdit(), words="hostname rename")
+        self.host = card.row("Name", "Type a new one and press Enter. Other devices on the network may see it.", QLineEdit(), words="hostname rename")
         self.host.control.setMinimumWidth(220)
         self.host.control.setMaxLength(63)
         self.host.control.returnPressed.connect(self.rename)
@@ -149,7 +149,7 @@ class About(Page):
         def change():
             if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", name):
                 raise Failed("Use letters, digits and hyphens, with a letter or digit at both ends.")
-            run("hostnamectl", "set-hostname", name, timeout=120)
+            as_admin("name", name)
         self.host.control.clearFocus()
         self.do(change)
 
