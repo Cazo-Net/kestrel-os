@@ -449,6 +449,8 @@ class Recon:
 
     def on_web(self, r):
         t = Target(r["input"].split("://")[-1])
+        if str(r.get("port") or t.port) != str(t.port):
+            return []       # where 443 speaks no TLS, httpx asks port 80 instead, and the other way round
         name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
         p = self.hosts[name]["ports"][str(t.port)]
         p["service"] = "https" if r["scheme"] == "https" else "http"
@@ -468,7 +470,7 @@ class Recon:
         numbers = [line(x, 40).upper() for k in ("cve-id", "cwe-id") for x in known.get(k) or []][:6]
         if known.get("cvss-score"):
             numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
-        name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
+        name = self.own(Target(r["host"].split("://")[-1]).host)      # an IPv6 address has no brackets here
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),

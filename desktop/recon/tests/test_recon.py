@@ -136,6 +136,17 @@ class Scope(Base):
             self.assertEqual(r.feed(PORTS, json.dumps({"host": host, "ip": host, "port": 80})), [])
         self.assertEqual(r.counts()["ports"], 0)
 
+    def test_issues_of_an_ipv6_address_are_kept(self):
+        self.targets = ["2001:db8::/126", "198.51.100.1"]
+        self.space = self.make("six")
+        r = self.scan({})
+        r.approve(set(r.hosts), "quick", "100")
+        for address in ("2001:db8::1", "198.51.100.1"):
+            r.feed(PORTS, json.dumps({"ip": address, "port": 80}))
+        for host in ("2001:db8::1", "[2001:db8::1]:80", "http://[2001:db8::1]:80", "198.51.100.1", "198.51.100.1:80", "2001:db9::1"):     # nuclei writes the first
+            r.feed(CHECKS, json.dumps({"template-id": "env-file", "host": host, "port": "80", "matched-at": f"{host} .env", "info": {"name": "Exposed file", "severity": "high"}}))
+        self.assertEqual([i["host"] for i in r.issues], ["2001:db8::1"] * 3 + ["198.51.100.1"] * 2)
+
     def test_odd_output_does_no_harm(self):
         r = self.scan()
         for stage in core.STAGES:
@@ -186,6 +197,15 @@ class Scope(Base):
         argv, targets = r.command(SERVICES)
         self.assertEqual((argv, targets), (["fingerprintx", "-l", core.TARGETS, "--json"], ["www.example.com:22"]))
         self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "https://www.example.com:443", "www.example.com:22"])
+
+    def test_the_answer_of_another_port_is_not_taken_for_this_one(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        for port in (80, 443):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+            r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "port": "80", "url": "http://www.example.com:80", "scheme": "http", "status_code": 200, "title": "Home"}))
+        self.assertEqual(r.command(SERVICES)[1], ["www.example.com:443"])      # httpx asks port 80 when 443 speaks no TLS, such as SSH
+        self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "www.example.com:443"])
 
     def test_a_web_server_that_httpx_missed_is_still_checked(self):
         r = self.scan()
