@@ -1,4 +1,5 @@
 """What a file for Windows is, by its content and not by its name. The file is only read, and all of it is hostile."""
+import contextlib
 import functools
 import os
 import pathlib
@@ -134,11 +135,20 @@ def beside(path):
         return ""
     stem = path.stem.lower()
     own = [f"{stem}_data", f"{stem}.dll", f"{stem}.runtimeconfig.json", f"{stem}.exe.config", f"{stem}.pak", f"{stem}.pck", f"{stem}.dat", f"{stem}.ini",
-           f"bin/{stem}.dll"]
+           f"bin/{stem}.dll", "data.win", "renpy", "data1.cab", "cab1.cab"]   # the last ones: games made with GameMaker and Ren'Py, and what installers unpack
     found = next((near[name] for name in [*sorted(needed), *own] if name in near), "")
     # Libraries that it only opens later, and a folder that has its name, such as "ventoy" beside Ventoy2Disk.exe.
     return found or next((near[name] for name in sorted(near) if name.endswith(".dll") or
                           len(name) > 4 and stem.startswith(name) and (path.parent / near[name]).is_dir()), "")
+
+
+def parts(path):
+    """The other files of an installer that came as several, as those of large games do: setup_game-1.bin beside setup_game.exe, and so on."""
+    path, found = pathlib.Path(path), []
+    name = re.compile(re.escape(path.stem) + r"-\d{1,3}[a-z]?\.bin", re.I)
+    with contextlib.suppress(OSError), os.scandir(path.parent) as entries:
+        found = sorted(entry.path for entry in entries if name.fullmatch(entry.name) and entry.is_file(follow_symlinks=False))
+    return found[:200]
 
 
 def installs(path):

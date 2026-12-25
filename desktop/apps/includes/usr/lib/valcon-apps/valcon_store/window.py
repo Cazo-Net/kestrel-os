@@ -624,30 +624,28 @@ class Window(hub.Hub, QMainWindow):
             way(f"Open {app.name}", "start", app.key, str(app.first), main=True)
             way("Install it again", "open", path)
             says.append("You have the Windows version already.")
-        elif old:
-            way(f"Update {old.name}", "open", "--update", old.key, path, main=not better, of=old)
-            way("Install it separately", "open", path)
-            says.append(f"You have {old.name} already. An update keeps its settings.")
         else:
-            part, can = windows_file.beside(path), for_windows.may_show_folder(path)
-            folder = ui.plain(os.path.basename(os.path.dirname(os.path.realpath(path))), 40)
-            words, here = ("Run the Windows version", "The Windows version may run here too.") if better else ("Run it", "The program itself may run here.")
-            if part and can:
-                way(words, "open", "--with-folder", path, main=not better)
-                says.append(f"{here} It needs “{ui.plain(part, 40)}” beside it.")
-                only = f"your folders “{folder}”, where it can't change anything, and “Windows”"
+            part = windows_file.beside(path)
+            sees = self.sees(path, part)
+            if sees:
+                folder = sees[1] if "--from" in sees else os.path.dirname(os.path.realpath(path))
+                only = f"your folders “{ui.plain(os.path.basename(folder), 40)}”, where it can't change anything, and “Windows”"
+            needs = f" It {'needs' if sees else 'seems to need'} “{ui.plain(part, 40)}” beside it.{'' if sees else ' Move both into a folder of their own first.'}" if part else ""
+            if old:
+                way(f"Update {old.name}", "open", "--update", old.key, *sees, path, main=not better, of=old)
+                way("Install it separately", "open", *sees, path)
+                says.append(f"You have {old.name} already. An update keeps its settings.{needs}")
             else:
-                way(words, "open", path, main=not better)
-                if can:
+                words, here = ("Run the Windows version", "The Windows version may run here too.") if better else ("Run it", "The program itself may run here.")
+                way(words, "open", *sees, path, main=not better)
+                if not sees and for_windows.may_show_folder(path):
                     way("Run it with its folder", "open", "--with-folder", path)
-                says.append(here)
-                if part:
-                    says.append(f"It seems to need “{ui.plain(part, 40)}” beside it. Move both into a folder of their own first.")
-            if app.known.get("proton"):   # it did not run in Wine
-                way("Run it with Proton", "open", "--with", "proton", "--key", key, path, main=not better)
-                says.append("It did not run the usual way. Proton is another way to run it, and may help.")
-            if missing := app.known.get("missing"):
-                says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}. Put that file beside it, both in a folder of their own.")
+                says.append(here + needs)
+                if app.known.get("proton"):   # it did not run in Wine
+                    way("Run it with Proton", "open", "--with", "proton", "--key", key, *sees, path, main=not better)
+                    says.append("It did not run the usual way. Proton is another way to run it, and may help.")
+                if missing := app.known.get("missing"):
+                    says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}. Put that file beside it, both in a folder of their own.")
         says.append(f"It is kept apart from your files: it sees only {only}.")
         if not support.ready():
             says.append(f"The first time, {support.DOWNLOAD_MB} MB are downloaded for it.")
@@ -666,9 +664,8 @@ class Window(hub.Hub, QMainWindow):
             key, app = windows_file.key(path), for_windows.of_file(path)
         except (OSError, ValueError):
             return
-        job = QProcess(self)
-        job.finished.connect(lambda code, _how: (job.deleteLater(), code == 10 and self.hub_run(
-            "windows", app.key, self.called(app, path), ["open", "--key", key, *(["--with-folder"] if for_windows.may_show_folder(path) else []), path])))
+        job, order = QProcess(self), ["open", "--key", key, *self.sees(path, True), path]
+        job.finished.connect(lambda code, _how: (job.deleteLater(), code == 10 and self.hub_run("windows", app.key, self.called(app, path), order)))
         job.start(GAMING[0], [*GAMING[1:], path])
 
     @staticmethod

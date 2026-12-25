@@ -68,7 +68,7 @@ class App:
         self.known = {}
         self.proton, self.orders, self.trouble = False, 0, None   # about this run: if Proton runs it, how much was started, and what to say if that failed
         self.both = False   # and if Wine had its try in this run before Proton got one
-        self.steps, self.stopped, self.opened = progress.SILENT, False, None   # and for Matjon: where it says its steps, if the user ended it, and its file
+        self.steps, self.stopped, self.opened = progress.SILENT, False, ()   # and for Matjon: where it says its steps, if the user ended it, and its file and folder
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads(self.note.read_text())
 
@@ -169,6 +169,21 @@ class App:
             if not entry.exists() or entry.read_text() != text:   # the desktop reads all of them again after each change
                 entry.write_text(text)
 
+    def changes(self, file, folder):
+        """Where all goes that a program writes into its own folder, which is never changed itself. "inside" in its notes says how deep it lay in the most that
+        it saw of that. If it sees more now, what it wrote moves deeper by as much, so that it finds its settings where it left them."""
+        place, now, before = self.place / "changes", file.relative_to(folder).parts[:-1], self.known.get("inside", [])
+        if self.known.get("programs"):   # an installer, once more or of a newer version: it starts afresh, and the app itself lives in its own Windows
+            shutil.rmtree(place / "new", ignore_errors=True)
+        elif more := now[:max(0, len(now) - len(before))]:
+            if (place / "new").is_dir():
+                shutil.rmtree(place / "next", ignore_errors=True)   # of a start that was cut short here
+                (place / "next").joinpath(*more[:-1]).mkdir(parents=True)
+                (place / "new").rename((place / "next").joinpath(*more))
+                (place / "next").rename(place / "new")
+            self.save(inside=now)
+        return place
+
     def remove(self):
         with held(self) as lock:
             if not lock:
@@ -217,6 +232,8 @@ def of_file(path, old=True):
 
 def older(path):
     """An installed app that this installer seems to be another version of, by the name that both give themselves."""
+    if may_show_folder(path) and not look.installs(path):   # a program that lies ready in a folder of its own
+        return None
     name, mine = look.product(path), of_file(path)
     return next((app for app in apps() if name and app.key != mine.key and app.known.get("programs") and app.known.get("product") == name), None)
 
@@ -231,8 +248,19 @@ def named_folders():
 
 
 def may_show_folder(path):
-    """True if a program may see the folder that it lies in, once the user says so. Never one with all kinds of files, or a client's."""
-    folder = pathlib.Path(path).resolve().parent
+    """True if a program may see the folder that it lies in, once the user says so."""
+    return may_show(pathlib.Path(path).resolve().parent)
+
+
+def picked_with(path, folder):
+    """What a program sees that the user picked with this folder, which can be some levels above it: all of the folder. If other things lie there
+    too, the part that is the program's. None if there is none."""
+    above = [place for place in pathlib.Path(path).resolve().parents if place.is_relative_to(pathlib.Path(folder).resolve())]
+    return next(filter(may_show, reversed(above)), None)
+
+
+def may_show(folder):
+    """True if programs may see this folder at all: never one with all kinds of files, or a client's."""
     if folder in named_folders():
         return False
     for base in (HOME.resolve(), pathlib.Path("/run/media") / HOME.name, pathlib.Path("/media") / HOME.name):
@@ -252,8 +280,9 @@ def opens_at_once(path):
         known = of_file(path, old=False).known
         if not known.get("worked") or known.get("programs"):
             return False
-        # If it ran without the files beside it, that may be why it only showed an error. The store offers both ways then.
-        return known.get("folder") == str(pathlib.Path(path).resolve().parent) or not known.get("folder") and not (look.beside(path) and may_show_folder(path))
+        if folder := known.get("folder"):
+            return pathlib.Path(path).resolve().is_relative_to(folder)
+        return not (look.beside(path) and may_show_folder(path))   # else that may be why it only showed an error: the store offers both ways then
     except (OSError, ValueError, Problem):
         return False
 
@@ -328,8 +357,8 @@ def finish_telling():
             message.wait(max(0, end - time.monotonic()))
 
 
-def open_file(path, folder=False, into=None, key="", choice=None):
-    """Run the program in this file. With folder it sees everything that lies beside it. into is the key of an app that it updates.
+def open_file(path, folder=None, into=None, key="", choice=None):
+    """Run the program in this file. It sees all that lies in folder, which is its own one or one above that. into is the key of an app that it updates.
     choice is one of CHOICES, if the user said what runs it.
     key: only if it is still the file that the user was shown."""
     shown = key
@@ -347,8 +376,10 @@ def open_file(path, folder=False, into=None, key="", choice=None):
         raise Problem("The file has changed. Open it again.")
     if into and not app.known.get("programs"):
         raise Problem("The app to update is not here any more.")
-    folder = folder or app.known.get("folder") == str(path.parent)
-    if folder and not may_show_folder(path):
+    folder, before = folder and pathlib.Path(folder).resolve(), pathlib.Path(app.known.get("folder") or "/nowhere")
+    if path.is_relative_to(before) and not (folder and before.is_relative_to(folder)):   # as the last time, or more, but never less
+        folder = before
+    if folder and not (path.is_relative_to(folder) and may_show(folder)):
         raise Problem("Programs for Windows can't see this folder, because other files lie there too. Move the program into a folder of its own.")
     files = [*(k for k in app.known.get("files", []) if k not in (key, look.old_key(path))), key][-20:]
     alone = not look.installs(path)
@@ -356,10 +387,10 @@ def open_file(path, folder=False, into=None, key="", choice=None):
         if ask(app, "here"):
             raise Problem(f"{app.name} is open. Close it first.")
         app.known["choice"] = CHOICES[choice]
-    return run(app, {"path": f"{seal.FOLDER if folder else seal.FILE}/{path.name}", "way": app.way(product, app.known.get("way")),
+    return run(app, {"path": f"{seal.FOLDER}/{path.relative_to(folder)}" if folder else f"{seal.FILE}/{path.name}", "way": app.way(product, app.known.get("way")),
                      "console": facts.get("console"), "icon": alone and not app.icon(0).exists()},
                {"name": app.known.get("name") or name_for(app, path), "product": product, "files": files, "alone": alone, "choice": app.known.get("choice", "")},
-               path, path.parent if folder else None)
+               path, folder or None)
 
 
 def name_for(app, path):
@@ -456,7 +487,7 @@ def run(app, order, facts=None, file=None, folder=None):
             return 0
         if facts:
             app.save(**facts)
-        stack.enter_context(followed(app, file))
+        stack.enter_context(followed(app, file, folder))
         FILES.mkdir(exist_ok=True)
         while order:
             base, this = layer(app, order, lock), order
@@ -481,10 +512,10 @@ def run(app, order, facts=None, file=None, folder=None):
 
 
 @contextlib.contextmanager
-def followed(app, file):
+def followed(app, file, folder):
     """While a start of this app goes on, it says its steps for Matjon, and what stops it is kept for the store too.
     A start that the user ended is no failure: nothing is said or kept, and nothing of a program stays that never ran."""
-    app.opened, over = file, False
+    app.opened, over = (file, folder), False
     with progress.Progress("windows", app.key, app.name) as app.steps:
         try:
             yield
@@ -520,15 +551,16 @@ def stop(key):
     return app.name
 
 
-def look_after(app, order, base, file, folder):
-    """Keep the seal open while the app runs, and write down what comes out of it. Returns an order that came when it was closing."""
+def look_after(app, order, base, file, folder, fixed=False):
+    """Keep the seal open while the app runs, and write down what comes out of it. Returns an order that came when it was closing. fixed: see seal.command()."""
     waiting = []
     app.steps.say("again" if app.trouble else "starting", way="Proton" if order["way"] == "Proton" else "Wine")
     app.proton, app.orders, app.trouble = order["way"] == "Proton", 0, None
-    changes = app.place / "changes" if folder and not on_overlay(app.place) else None
+    changes = app.changes(file, folder) if folder and not on_overlay(app.place) else None
     from valcon_linux.apps import Door   # it needs this module itself
     links = Door(door(app).parent)
-    command = seal.command(base, app.home, seal.INSIDE, FILES, file, folder, changes, screen=True, net=support.net(), door=links.path)
+    files = [file, *look.parts(file)] if file and not folder else []
+    command = seal.command(base, app.home, seal.INSIDE, FILES, files, folder, changes, fixed, screen=True, net=support.net(), door=links.path)
     place, opened = door(app), order["path"]
     place.unlink(missing_ok=True)
     try:
@@ -586,6 +618,10 @@ def look_after(app, order, base, file, folder):
                     word = json.loads(line)
                     if word["event"] == "took" and waiting:
                         waiting.pop(0)
+                        if fixed and app.known.get("alone") and not app.known.get("fixed"):   # said once, and not of an installer, which puts its program elsewhere
+                            app.save(fixed=True)
+                            tell(f"{app.name} can't save in its own folder", "That is so on some disks, such as many USB sticks. It opens all the same. "
+                                 "If it has to save something there, copy the folder to this computer and open it from there.")
                     elif word["event"] == "needs":
                         got = get_net(app, str(word["kind"]), int(word["version"]), word["late"])
                         sealed.stdin.write(json.dumps({"got": got}).encode() + b"\n")
@@ -600,9 +636,13 @@ def look_after(app, order, base, file, folder):
             sealed.kill()
             sealed.wait()
             watch.close()
+            with contextlib.suppress(BrokenPipeError):   # an order that came too late for it
+                sealed.stdin.close()
     if sealed.returncode == NO_SCREEN:
         raise Problem("The screen could not be reached. Try again in a moment.")
     if waiting and sealed.returncode > 0:   # the seal itself could not be made
+        if folder and not fixed:   # Linux lays nothing over a folder on some disks, such as sticks with FAT or exFAT
+            return look_after(app, order, base, file, folder, fixed=True)
         raise Problem("Something in Windows support is broken. Remove it in Matjon, the store, under My apps, and open the file again.")
     return waiting[0] if waiting and sealed.returncode == 0 else None
 
@@ -692,7 +732,7 @@ def gave_up(app, title, text):
 
 def write_down(app, title, text):
     with contextlib.suppress(OSError):   # a full disk is no reason to stop here
-        app.save(failed=progress.failed(title, text, app.opened))
+        app.save(failed=progress.failed(title, text, *app.opened))
 
 
 def keep(app, word, file, folder):

@@ -10,6 +10,7 @@ import io
 import json
 import os
 import pathlib
+import runpy
 import shutil
 import signal
 import socket
@@ -84,6 +85,14 @@ if "portable" in name:
         (pathlib.Path(words[-1]).parent / file).parent.mkdir(parents=True, exist_ok=True)
         (pathlib.Path(words[-1]).parent / file).write_bytes(bytes(len(file)))
     sys.exit()
+if "deep" in name:   # a game whose data lies beside its program's folder. It counts its starts beside itself
+    here, said = pathlib.Path(words[-1]).parent, []
+    for job in (lambda: (here / "../data/level").read_text(), lambda: (here / "starts").open("a").write("x"), lambda: (here / "starts").read_text()):
+        try: said.append(job())
+        except OSError: said.append("no")
+    (home / "Files/deep").write_text(__import__("json").dumps(said))
+if "several" in name:
+    (home / "Files/several").write_text(" ".join(sorted(os.listdir(pathlib.Path(words[-1]).parent))))
 if "setup" in name or "later" in name:
     menu = drive / "ProgramData/Microsoft/Windows/Start Menu/Programs"
     menu.mkdir(parents=True, exist_ok=True)
@@ -265,6 +274,21 @@ class TestLook(Base):
         unity = self.file("Ship.exe", HOME / "Games/Two")
         (unity.parent / "Ship_Data").mkdir()
         self.assertEqual(look.beside(unity), "Ship_Data")
+        for name, near in (("Five", "data.win"), ("Six", "renpy"), ("Seven", "Data1.cab")):
+            (HOME / "Games" / name / near).mkdir(parents=True)
+            self.assertEqual(look.beside(self.file("any.exe", HOME / "Games" / name)), near)
+
+    def test_an_installer_in_several_files(self):
+        """Only what is named after it, and is a file: no other installer's, and nothing that points elsewhere."""
+        setup = self.file("setup_game_1.0_(64bit).exe")
+        self.assertEqual(look.parts(setup), [])
+        mine = [self.downloads / f"setup_game_1.0_(64bit)-{end}" for end in ("1.bin", "2.BIN", "10a.bin")]
+        for path in (*mine, *(self.downloads / name for name in ("setup_game-1.bin", "setup_game_1.0_(64bit).bin", "setup_game_1.0_(64bit)-x.bin", "setup_game_1.0_(64bit)-1.bin.part", "a.txt"))):
+            path.touch()
+        (self.downloads / "setup_game_1.0_(64bit)-3.bin").symlink_to("a.txt")
+        (self.downloads / "setup_game_1.0_(64bit)-4.bin").mkdir()
+        self.assertEqual(look.parts(setup), sorted(map(str, mine)))
+        self.assertEqual(look.parts("/nowhere/a.exe"), [])
 
     def test_the_next_version_has_the_same_name(self):
         one, two = self.file("x1.exe", product="Good Paint 1.2"), self.file("x2.exe", product="Good-Paint 2.0.1")
@@ -318,6 +342,14 @@ class TestApps(Base):
         (HOME / "engagements/acme").mkdir(parents=True)
         (HOME / "Games").symlink_to(HOME / "engagements/acme")
         self.assertFalse(apps.may_show_folder(HOME / "Games/a.exe"))
+
+    def test_the_folder_that_a_program_was_picked_with(self):
+        """All of it, as long as nothing else lies there. Of the folder for downloads only the part that is the program's."""
+        for folder, path, sees in (("Games/One", "Games/One/bin/x64/a.exe", "Games/One"), ("Downloads", "Downloads/One/bin/a.exe", "Downloads/One"), ("", "Games/One/bin/a.exe", "Games"),
+                                   ("Downloads", "Downloads/a.exe", None), ("engagements/acme", "engagements/acme/One/a.exe", None), ("Games/Two", "Games/One/a.exe", None)):
+            self.assertEqual(apps.picked_with(HOME / path, HOME / folder), sees and HOME / sees, path)
+        media = pathlib.Path("/run/media", HOME.name, "Stick")
+        self.assertEqual(apps.picked_with(media / "One/bin/a.exe", media), media / "One")   # the stick itself may hold anything
 
     def test_it_learns(self):
         apps.APPS.mkdir(parents=True)
@@ -373,9 +405,34 @@ class TestApps(Base):
         self.assertEqual(apps.older(second).key, app.key)
         self.assertIsNone(apps.older(first))
         self.assertIsNone(apps.older(self.file("c.exe", product="Another")))
+        # A program that lies ready in a folder of its own is no update, and an installer in one is.
+        self.assertIsNone(apps.older(self.file("Good Paint.exe", HOME / "Games/Good", product="Good Paint 2.0")))
+        self.assertEqual(apps.older(self.file("setup.exe", HOME / "Games/New", product="Good Paint 2.0")).key, app.key)
         app.save(files=[look.key(first), look.key(second)])
         self.assertEqual(apps.of_file(second).key, app.key)
         self.assertIsNone(apps.older(second))
+
+    def test_the_words_of_the_command(self):
+        """What the store and the Start menu say to it, and what comes of that."""
+        ran, key = [], "a" * 24
+
+        def command(*words):
+            with mock.patch.object(sys, "argv", ["valcon-windows", *words]), mock.patch.object(progress, "unwind_on_stop"), mock.patch("sys.stderr", new=io.StringIO()), \
+                    mock.patch.object(apps, "open_file", lambda *how: ran.append(how)), mock.patch.object(apps, "choose", lambda *how: ran.append(how)), \
+                    mock.patch.object(apps, "start", lambda *how: ran.append(how)), self.assertRaises(SystemExit) as end:
+                runpy.run_path("/usr/bin/valcon-windows")
+            return end.exception.code
+        if not os.path.exists("/usr/bin/valcon-windows"):
+            self.skipTest("needs Valcon's files in /usr")
+        file, one = str(HOME / "Games/One/a.exe"), str(HOME / "Games/One")
+        for words, expected in (((), (None, None, "", None)), (("--with-folder",), (one, None, "", None)), (("--from", str(HOME / "Games")), (str(HOME / "Games"), None, "", None)),
+                                (("--key", "k", "--update", "u", "--from", one), (one, "u", "k", None)), (("--with", "proton", "--key", "k", "--with-folder"), (one, None, "k", "proton"))):
+            self.assertEqual((command("open", *words, file), ran), (None, [(file, *expected)]), words)
+            ran.clear()
+        self.assertEqual((command("start", key, "1"), command("start", "--with", "best", key, "0"), ran), (None, None, [(key, 1), (key, "best"), (key, 0)]))
+        ran.clear()
+        for bad in (("open",), ("open", "--with", "magic", file), ("open", "--from", file), ("start", "--key", "k", key, "0"), ("start", key, "x"), ("start", "--with", "magic", key, "0")):
+            self.assertEqual((command(*bad), ran), (2, []), bad)
 
     def test_the_last_message_arrives(self):
         """What starts a program may end everything it started, as systemd does, so the message has to be out before."""
@@ -848,6 +905,10 @@ class TestProgress(Base):
         self.assertEqual((kept["title"], kept["text"], kept["file"], type(kept["time"])), ("7-Zip did not start [0m", ("It needs help.dll, which is not here. " + "x" * 500)[:400], "/home/a/7z.exe", int))
         self.assertAlmostEqual(kept["time"], time.time(), delta=60)
         self.assertEqual((progress.failure({"failed": kept}), progress.failed("a", "b")["file"]), (kept, ""))
+        self.assertEqual((kept["folder"], progress.failed("a", "b", "/home/a/b/c.exe", pathlib.Path("/home/a"))["folder"]), ("", "/home/a"))
+        for odd in (7, None, "x" * 5000):   # an older Valcon did not keep it
+            self.assertEqual(progress.failure({"failed": {**kept, "folder": odd}}), kept)
+        self.assertEqual(progress.failure({"failed": {word: kept[word] for word in ("title", "text", "time", "file")}}), kept)
         self.assertEqual(json.loads(json.dumps(kept)), kept)
         self.assertEqual(progress.failure({"failed": {**kept, "title": "a\u202eb\nc", "more": 1}}), {**kept, "title": "a b c"})
         for odd in (None, [], {}, {"failed": None}, {"failed": "words"}, {"failed": {}}, {"failed": {**kept, "title": 7}}, {"failed": {**kept, "text": None}}, {"failed": {**kept, "time": "now"}},
@@ -1080,7 +1141,7 @@ class TestSeal(Base):
         path = self.file("attack.exe", HOME / "Games/One")
         (path.parent / "neighbor.txt").write_text("mine")
         os.environ["SECRET"] = "x"
-        for with_folder in (False, True):
+        for with_folder in (None, path.parent):
             with self.subTest(with_folder=with_folder):
                 apps.open_file(path, with_folder)
                 said = json.loads((apps.FILES / "said.json").read_text())
@@ -1367,6 +1428,73 @@ class TestSeal(Base):
         self.assertFalse(support.PLACE.exists())
         self.assertEqual((apps.FILES / "mine.txt").read_text(), "mine")
 
+    def deep(self):
+        """A program below its data, and what it said about its last start: the data, if it could write beside itself, and how often it has."""
+        path = self.file("shown deep.exe", HOME / "Games/One/bin")
+        (HOME / "Games/One/data").mkdir()
+        (HOME / "Games/One/data/level").write_text("1")
+        return path, lambda: json.loads((apps.FILES / "deep").read_text())
+
+    def test_a_program_below_the_folder_that_was_picked(self):
+        """Many games keep their program some folders deeper than its data. What it writes there stays, and is still found when it sees more than before."""
+        path, said = self.deep()
+        game = path.parents[1]
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as place, mock.patch.object(apps, "APPS", pathlib.Path(place)):   # the disk of a container holds no second layer
+            self.assertFalse(apps.on_overlay(place))
+            apps.open_file(path, path.parent)
+            self.assertEqual(said(), ["no", 1, "x"])
+            apps.open_file(path, game)
+            self.assertEqual(said(), ["1", 1, "xx"])
+            app = apps.of_file(path)
+            self.assertTrue(apps.opens_at_once(path))
+            for start in (lambda: apps.start(app.key, 0), lambda: apps.open_file(path), lambda: apps.open_file(path, path.parent)):   # never less than the last time
+                start()
+            self.assertEqual((said(), apps.App(app.key).known["folder"]), (["1", 1, "xxxxx"], str(game)))
+            self.assertEqual({str(file.relative_to(game)) for file in game.rglob("*") if file.is_file()}, {"bin/shown deep.exe", "data/level"})   # its own folder is as it was
+            moved = game.rename(HOME / "Games/Two")
+            apps.open_file(moved / "bin/shown deep.exe", moved)
+            self.assertEqual(said(), ["1", 1, "xxxxxx"])
+            # An installer starts afresh each time: what one of an older version wrote there is not for the next.
+            setup = self.file("deep setup.exe", HOME / "Games/Setup", product="Good Paint 1.0")
+            for _ in range(2):
+                apps.open_file(setup, setup.parent)
+                self.assertEqual(said(), ["no", 1, "x"])
+            newer = self.file("newer deep setup.exe", HOME / "Games/Setup 2", product="Good Paint 2.0")
+            apps.open_file(newer, newer.parent, apps.of_file(setup).key)
+            self.assertEqual((said(), apps.of_file(newer).key), (["no", 1, "x"], apps.of_file(setup).key))
+            for app in apps.apps():
+                app.remove()
+
+    def test_a_disk_that_takes_no_layer(self):
+        """Linux lays nothing over a folder on a stick with FAT or exFAT. The program runs all the same, but can't write beside itself."""
+        path, said = self.deep()
+        made, tries = seal.command, []
+
+        def refused(*words, **how):   # as the kernel does it there
+            args = made(*words, **how)
+            tries.append("--overlay-src" in args)
+            if tries[-1]:
+                args[args.index("--overlay-src") + 1] = "/nowhere"
+            return args
+        nothing = lambda *words, **how: [made(*words, **how)[0], "--nonsense", "--"]   # a seal that can't be made at all: only that is said
+        with mock.patch.object(seal, "command", nothing), self.assertRaisesRegex(Problem, "Windows support is broken"):
+            apps.open_file(path, path.parents[1])
+        self.assertEqual(self.told, [])
+        with mock.patch.object(seal, "command", refused):
+            self.assertEqual(apps.open_file(path, path.parents[1]), 0)
+            self.assertEqual((said(), tries, [title for title, *_ in self.told]), (["1", "no", "no"], [True, False], ["shown deep can't save in its own folder"]))
+            apps.start(apps.of_file(path).key, 0)
+        self.assertEqual((said(), len(tries), len(self.told)), (["1", "no", "no"], 4, 1))   # said once
+
+    def test_an_installer_finds_its_other_files(self):
+        """Large games come so: setup.exe, setup-1.bin, setup-2.bin. It sees these, and nothing else that was downloaded."""
+        setup = self.file("several setup.exe", product="Good Game 1.0")
+        for name in ("several setup-1.bin", "several setup-2.bin", "letter.txt"):
+            (self.downloads / name).write_text("x")
+        apps.open_file(setup)
+        self.assertEqual((apps.FILES / "several").read_text(), "several setup-1.bin several setup-2.bin several setup.exe")
+        self.assertTrue(apps.of_file(setup).known["programs"])
+
     def test_two_starts_and_a_removal(self):
         path = self.file("slow.exe")
         first = threading.Thread(target=apps.open_file, args=(path,))
@@ -1617,10 +1745,11 @@ class TestSeal(Base):
         self.assertEqual(apps.of_file(path).known["way"], "Proton")
 
     def test_a_folder_that_no_program_may_see(self):
-        with self.assertRaises(Problem):
-            apps.open_file(self.file("attack.exe"), True)
-        with self.assertRaises(Problem):
-            apps.open_file(self.file("x.exe", HOME / "engagements/acme"), True)
+        acme = HOME / "engagements/acme"
+        for path, folder in ((self.file("attack.exe"), self.downloads), (self.file("x.exe", acme), acme), (self.file("y.exe", acme / "deep/bin"), acme / "deep"),
+                             (self.file("z.exe", HOME / "Games/One"), HOME), (self.file("z.exe", HOME / "Games/One"), HOME / "Games/Two")):   # nor one that it does not lie in
+            with self.assertRaisesRegex(Problem, "can't see this folder"):
+                apps.open_file(path, folder)
 
 
 if __name__ == "__main__":

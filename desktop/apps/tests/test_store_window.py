@@ -791,7 +791,7 @@ class TestWindow(unittest.TestCase):
                 self.assertIn("Proton is 599 MB", said())
                 started.clear()
                 self.pill("Run it with Proton").click()
-                self.assertEqual(started[0][1][-6:], ["open", "--with", "proton", "--key", window.windows_file.key(place), str(place)])
+                self.assertEqual(started[0][1][-7:], ["open", "--with", "proton", "--key", window.windows_file.key(place), "--with-folder", str(place)])
                 app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])
                 self.w.come(f"open={place}")
                 self.assertEqual(self.pills(), ["Open Good <b>App</b>", "Install it again", "Inspect this file"])
@@ -800,18 +800,22 @@ class TestWindow(unittest.TestCase):
                 self.assertEqual((started[0][1][-3:], self.page.tab, self.page.rows["windows", app.key].name), (["start", app.key, "0"], "Hub", "Good <b>App</b>"))
                 # A newer installer of it: an update keeps the settings, and runs as the app that is here.
                 app.save(product=window.windows_file.product(place))
-                newer = place.with_name("Thing-2.0.exe")
+                newer = place.with_name("Thing-Setup-2.0.exe")
                 newer.write_bytes(place.read_bytes() + b"2")
                 new = window.windows_file.key(newer)
-                self.w.come(f"open={newer}")
-                self.assertEqual(self.pills(), ["Update Good <b>App</b>", "Install it separately", "Inspect this file"])
-                for words, order, runs in (("Update Good <b>App</b>", ["open", "--key", new, "--update", app.key, str(newer)], app.key),
-                                           ("Install it separately", ["open", "--key", new, str(newer)], new)):
+                for sees in ([], ["--with-folder"]):   # the second time with a part of it beside it
                     self.w.come(f"open={newer}")
-                    self.w.picked.clear()
-                    started.clear()
-                    self.pill(words).click()
-                    self.assertEqual((started[0][1][-len(order):], list(self.w.picked)), (order, [("windows", runs)]))
+                    self.assertEqual((self.pills(), "It needs “data1.cab” beside it." in said(), "your folders “One”" in said()),
+                                     (["Update Good <b>App</b>", "Install it separately", "Inspect this file"], bool(sees), bool(sees)))
+                    for words, order, runs in (("Update Good <b>App</b>", ["open", "--key", new, "--update", app.key, *sees, str(newer)], app.key),
+                                               ("Install it separately", ["open", "--key", new, *sees, str(newer)], new)):
+                        self.w.come(f"open={newer}")
+                        self.w.picked.clear()
+                        started.clear()
+                        self.pill(words).click()
+                        self.assertEqual((started[0][1][-len(order):], list(self.w.picked)), (order, [("windows", runs)]))
+                    (place.parent / "data1.cab").touch()
+                (place.parent / "data1.cab").unlink()
                 newer.unlink()
                 self.w.come(f"open={place}")
                 # It is one of the user's apps, and can be opened and removed there.
@@ -1009,7 +1013,7 @@ class TestWindow(unittest.TestCase):
             self.pick(three)
             self.assertEqual((started[0][1][-3:], self.page.rows["windows", app.key].name), (["start", app.key, "0"], "Good <b>App</b>"))
             # A newer installer of it updates it, and keeps its settings.
-            newer = self.program("Hub/Three/Third-2.0.exe")
+            newer = self.program("Hub/Three/Third-Setup-2.0.exe")
             started.clear()
             self.pick(newer)
             self.assertEqual(started[0][1][-6:], ["open", "--key", key(newer), "--update", app.key, newer])
@@ -1078,6 +1082,14 @@ class TestWindow(unittest.TestCase):
             self.rows()[1].pills[0].click()
             self.until(lambda: started)
             self.assertEqual(started[0][1][-4:], ["open", "--key", key(file), file])
+            started.clear()
+            saw = str(pathlib.Path(file).parents[1])   # one that saw more than itself sees it again
+            bad.save(failed={**bad.known["failed"], "folder": saw})
+            self.w.picked.clear()
+            self.w.redraw_hub()
+            self.rows()[1].pills[0].click()
+            self.until(lambda: started)
+            self.assertEqual(started[0][1][-6:], ["open", "--key", key(file), "--from", saw, file])
             # This time it runs. One program has one line: what was said the last time makes room as soon as the start is seen, and goes when the program is open.
             note = progress.Progress("windows", bad.key, "Faulty thing")
             self.addCleanup(note.end)
@@ -1176,7 +1188,7 @@ class TestWindow(unittest.TestCase):
                 self.program(f"Hub/Game/{helper}")
             os.symlink(folder.parent, folder / "link")   # no link is followed
             self.pick(str(folder))
-            self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(game), game]])
+            self.assertEqual([words[1][-6:] for words in started], [["open", "--key", key(game), "--from", str(folder), game]])
             editor = self.program("Hub/Game/Editor.exe")
             started.clear()
             self.pick(str(folder))
@@ -1184,12 +1196,46 @@ class TestWindow(unittest.TestCase):
                              ("choice", [("Editor.exe", ["Open"]), ("Thing.exe", ["Open"])], []))
             self.rows()[0].pills[0].click()
             self.until(lambda: started)
-            self.assertEqual((self.page.tab, [words[1][-4:] for words in started]), ("Hub", [["open", "--key", key(editor), editor]]))
+            self.assertEqual((self.page.tab, [words[1][-6:] for words in started]), ("Hub", [["open", "--key", key(editor), "--from", str(folder), editor]]))
             deep = self.program("Hub/Deep/bin/x64/Thing.exe")   # as far as this, and no further
             self.program("Hub/Deep/bin/x64/more/Other.exe")
             started.clear()
-            self.pick(str(pathlib.Path(home.name) / "Hub/Deep"))
-            self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(deep), deep]])
+            place = str(pathlib.Path(home.name) / "Hub/Deep")
+            self.pick(place)
+            whole = ["open", "--key", key(deep), "--from", place, deep]   # it sees all of the folder that was picked: its data can lie anywhere in there
+            self.assertEqual([words[1][-6:] for words in started], [whole])
+            # The last time it ran alone and lacked something, which may lie in the folder. If it lacks that with the folder too, the store says what helps.
+            app = self.known("windows", key(deep), missing="engine.dll", failed=progress.failed("Thing did not start", "It needs engine.dll, which is not here.", deep))
+            started.clear()
+            self.pick(place)
+            self.assertEqual([words[1][-6:] for words in started], [whole])
+            app.save(failed={**app.known["failed"], "folder": place})
+            started.clear()
+            self.pick(place)
+            self.assertEqual((self.page.tab, started), ("search", []))
+            self.assertIn("it sees only your folders “Deep”, where it can't change anything, and “Windows”", self.page.words)
+            self.assertEqual(self.pills(), ["Run it", "Inspect this file"])
+            self.pill("Run it").click()
+            self.assertEqual([words[1][-6:] for words in started], [whole])
+            app.save(missing="", worked=True, folder=str(pathlib.Path(deep).parent))   # it ran, but saw less
+            for pick, order in ((place, whole), (deep, ["open", "--key", key(deep), deep])):   # picked alone it opens as the last time, which the command knows
+                started.clear()
+                self.pick(pick)
+                self.assertEqual([words[1][-len(order):] for words in started], [order])
+            # Where all kinds of files lie, an installer is as likely as a program, and the nearest one is no better than the others.
+            downloads = pathlib.Path(home.name) / "Downloads"
+            shutil.rmtree(downloads, ignore_errors=True)
+            setup, other = self.program("Downloads/Paint-Setup.exe"), self.program("Downloads/One/Other.exe")
+            started.clear()
+            self.pick(str(downloads))
+            self.assertEqual((self.page.tab, [row.name for row in self.rows()], started), ("choice", ["Paint-Setup.exe", "Other.exe"], []))
+            self.rows()[1].pills[0].click()
+            self.until(lambda: started)
+            self.assertEqual([words[1][-6:] for words in started], [["open", "--key", key(other), "--from", str(downloads / "One"), other]])   # it sees its part of that
+            os.unlink(other)
+            started.clear()
+            self.pick(str(downloads))
+            self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(setup), setup]])
             self.program("Hub/Only/unins000.exe")   # a folder with nothing but a helper: then that is what was meant
             self.program("Hub/Empty/readme.txt")
             started.clear()
