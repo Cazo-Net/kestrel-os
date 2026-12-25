@@ -419,9 +419,12 @@ public:
             if (Terminal::owns(widget)) {
                 return;   // drawn with the shape
             }
-            if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && look.enabled && !(tab->state & State_Selected)) {
+            if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab) {
                 QStyleOptionTab quiet(*tab);
-                quiet.palette.setColor(QPalette::WindowText, faded(look.text, look.hover ? .9 : .65));
+                quiet.state &= ~State_HasFocus;   // no line below the word: the card's edge shows the keyboard
+                if (look.enabled && !(tab->state & State_Selected)) {
+                    quiet.palette.setColor(QPalette::WindowText, faded(look.text, look.hover ? .9 : .65));
+                }
                 return QProxyStyle::drawControl(element, &quiet, painter, widget);
             }
             break;
@@ -749,7 +752,7 @@ private:
         const bool above = besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth);
         const QRectF inside = above ? rect.adjusted(2, 2, -2, -5) : rect.adjusted(2, 2, -2, -2);
         if (selected) {
-            part(painter, inside, faded(look.accent, .13), faded(look.accent, .34), Round, Cut);
+            part(painter, inside, faded(look.accent, .13), faded(look.accent, look.keyboard ? .85 : .34), Round, Cut);
         } else {
             part(painter, inside, look.layer(.06), Qt::NoBrush, Round, Cut);
         }
