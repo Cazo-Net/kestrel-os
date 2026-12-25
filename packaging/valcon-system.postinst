@@ -69,6 +69,15 @@ esac
 # Programs in Python with Qt open sooner. apt has read its settings already, so this time pyside-start runs from here.
 [ -e /etc/apt/apt.conf.d/50valcon-pyside-start ] || cp "$new/50valcon-pyside-start" /etc/apt/apt.conf.d/
 /usr/lib/valcon-apps/pyside-start || true    # without it, they start as before
+# Systems from before 26 December 2026: downloads of updates were cut off, because apt asked for several files at once.
+[ -e /etc/apt/apt.conf.d/51valcon-downloads ] || cp "$new/51valcon-downloads" /etc/apt/apt.conf.d/
+# The same systems: updates that wait are downloaded in the background. Once, so that an owner who switches the timer off keeps it off.
+if [ ! -e /var/lib/valcon-system/updates-fetch ]; then
+	systemctl enable valcon-updates-fetch.timer || true
+	[ ! -d /run/systemd/system ] || systemctl start valcon-updates-fetch.timer || true
+	mkdir -p /var/lib/valcon-system
+	touch /var/lib/valcon-system/updates-fetch
+fi
 # Files that the image has in no package, such as the list of what opens what. Only where the owner has not changed or
 # deleted them: files.known has every content that Valcon gave them so far.
 # "placed" names those that an update already brought, so that one which came later than the image stays deleted, too.

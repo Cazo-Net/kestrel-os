@@ -102,6 +102,14 @@ def services():
     return found
 
 
+def updates(log=pathlib.Path("/var/log/valcon/updates.log")):
+    """What apt said when updates failed. Valcon Settings shows plain words instead and keeps apt's own here."""
+    try:
+        return log.read_text(errors="replace").splitlines()[-60:]
+    except OSError:
+        return []
+
+
 def text():
     """The whole report."""
     clean = cleaner(private_words())
@@ -131,6 +139,7 @@ def text():
         lines += part("Crashes in the last 7 days", map(told, trouble["crashes"]))
         lines += part("Errors in the last 7 days", map(told, trouble["errors"]))
         lines += part("Other programs that reported errors", [f"{clean(who)}: {times}" for who, times in trouble["others"].items()])
+    lines += part("Updates that did not work", map(clean, updates()))
     changed = sorted(programs(now - 14 * 86400), key=lambda change: change["time"], reverse=True)[:40]
     lines += part("Programs that changed in the last 14 days", [f"{moment(c['time'])}  " + clean(", ".join(filter(None, say(c)))) for c in changed])
     return "\n".join(lines).rstrip() + "\n"
