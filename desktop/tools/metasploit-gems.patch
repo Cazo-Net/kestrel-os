@@ -1,0 +1,66 @@
+Newer versions of Metasploit's Ruby libraries that its own release does not use yet, for
+their published security flaws. build-packages.sh applies this to Gemfile.lock, and
+metasploit-gems.sha256 is the checksum of the libraries that result.
+
+Metasploit reads PDF and zip files from a scanned site or a client with pdf-reader and
+rubyzip. A harmful file of 4 MB could fill the computer's memory. The others are small releases.
+
+When Metasploit's version changes, this may no longer apply: remove what its own release
+has raised. To look for flaws: "bundle-audit check" with https://github.com/rubysec/ruby-advisory-db
+
+--- a/Gemfile.lock
++++ b/Gemfile.lock
+@@ -234,3 +234,6 @@
+       msgpack (~> 1.5)
+-    bson (5.2.0)
++    bson (5.2.1)
++      base64
++      bigdecimal
++      ostruct
+     builder (3.3.0)
+@@ -246,3 +249,3 @@
+       rexml
+-    crass (1.0.8)
++    crass (1.0.10)
+     csv (3.3.7)
+@@ -420,3 +423,3 @@
+       net-protocol
+-    net-ssh (7.3.8)
++    net-ssh (7.3.10)
+       logger
+@@ -450,7 +453,6 @@
+     pcaprub (0.13.3)
+-    pdf-reader (2.14.1)
+-      Ascii85 (>= 1.0, < 3.0, != 2.0.0)
+-      afm (~> 0.2.1)
++    pdf-reader (2.17.0)
++      Ascii85 (>= 1.0, < 4.0, != 2.0.0)
++      afm (>= 0.2.1, < 2)
+       hashery (~> 2.0)
+-      ruby-rc4
+       ttfunk
+@@ -469,3 +471,3 @@
+     public_suffix (7.0.5)
+-    puma (8.0.2)
++    puma (8.0.4)
+       nio4r (~> 2.0)
+@@ -473,3 +475,3 @@
+     rack (3.2.9)
+-    rack-protection (4.2.1)
++    rack-protection (4.2.2)
+       base64 (>= 0.1.0)
+@@ -640,3 +642,3 @@
+       base64
+-    rubyzip (3.7.0)
++    rubyzip (3.9.0)
+     sawyer (0.9.3)
+@@ -650,3 +652,3 @@
+     simpleidn (0.2.3)
+-    sinatra (4.2.1)
++    sinatra (4.2.2)
+       logger (>= 1.6.0)
+@@ -654,3 +656,3 @@
+       rack (>= 3.0.0, < 4)
+-      rack-protection (= 4.2.1)
++      rack-protection (= 4.2.2)
+       rack-session (>= 2.0.0, < 3)

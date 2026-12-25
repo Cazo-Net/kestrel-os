@@ -33,15 +33,21 @@ release, look for new versions of the tools, then for flaws in their libraries:
 - **Go tools:** [`go-updates.list`](go-updates.list) raises flawed libraries that a tool's
   own release still uses. The check needs `vuln.go.dev`; set `FLAWS_DB` to use a copy.
 - **ZAP:** [`zap-addons.list`](zap-addons.list) replaces add-ons with newer ones.
+- **Metasploit:** [`metasploit-gems.patch`](metasploit-gems.patch) raises flawed Ruby libraries.
+  To find them, compare its `Gemfile.lock` with https://github.com/rubysec/ruby-advisory-db.
 
-What is left on 22 December 2026, without a fixed version from the makers:
+What is left on 25 December 2026, without a new version from the makers of the tools:
 
 - Nuclei and dnsx contain an old OpenPGP library (GO-2026-5932), through a GitHub library. Only its
   start-up code runs.
-- ZAP's network add-on contains Netty 4.1.134, and some other add-ons contain old versions of
-  Jackson, Guava and OGNL. We have not checked which of their flaws ZAP can reach.
-- Metasploit's Ruby libraries have no published flaws. BloodHound's web page was built with
-  tools that have some, but we found none in its server.
+- ZAP's network add-on contains Netty 4.1.134. Its flaws are in the servers that ZAP opens: the
+  proxy, for this computer only, and the callback server, on a random port of every network
+  address. Valcon's firewall blocks that port; whoever opens it exposes Netty to the network.
+- Some other ZAP add-ons contain old versions of Jackson, Guava and OGNL.
+- Metasploit's rdoc and bootsnap have flaws that Valcon does not reach: it starts no rdoc
+  server, and bootsnap's cache is in the user's own folder.
+- BloodHound's web page contains Axios 1.20.0, which has two flaws that the page does not reach.
+  The tools that build the page have more.
 
 ## Test
 
