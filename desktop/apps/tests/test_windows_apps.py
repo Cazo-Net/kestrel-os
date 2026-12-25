@@ -934,7 +934,7 @@ class TestProgress(Base):
 
     def test_the_second_order_to_end_does_not_cut_the_tidying_short(self):
         flag = HOME / "flag"
-        child = self.launcher(f"progress.unwind_on_stop(); steps.say('starting'); print('ready', flush=True)\ntry: time.sleep(60)\nfinally:\n    print('tidying', flush=True)\n"
+        child = self.launcher(f"progress.unwind_on_stop(); steps.say('starting')\ntry: print('ready', flush=True); time.sleep(60)\nfinally:\n    print('tidying', flush=True)\n"
                               f"    while not os.path.exists({str(flag)!r}): time.sleep(.01)\n    steps.end(); print('tidied', flush=True)")
         child.send_signal(signal.SIGTERM)
         self.assertEqual(child.stdout.readline(), "tidying\n")

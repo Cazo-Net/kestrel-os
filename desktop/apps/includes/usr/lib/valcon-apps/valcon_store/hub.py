@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, QRectF, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
@@ -24,18 +24,18 @@ from valcon_windows import apps as for_windows
 from valcon_windows import look as windows_file
 from valcon_windows import support
 
-from . import look, windows
+from . import archive, look, windows
 
 PATIENCE = 20     # seconds that a start may take to say its first step
 EAGER = 5         # seconds after a pick in which the hub looks four times a second, so that the first step shows at once
 SOON = .2         # seconds after which the hub says that it is still reading a picked file; nobody notices less
 ENDINGS = (".exe", ".msi", ".appimage")   # what counts as a program when a folder is picked
 OTHERS = (".deb", ".flatpakref", ".rpm", ".snap", ".apk", ".dmg", ".pkg", ".msix", ".appx")   # further files that the store has something to say about
-DEEP, MOST, SHOWN = 2, 3000, 60   # how far into a picked folder the hub looks, how many entries it reads there, and how many programs it offers
+DEEP, DEEPER, MOST, SHOWN = 2, 5, 3000, 60   # how far into a picked folder the hub looks, how far if nothing is there, how many entries it reads, and how many programs it offers
 # Beside a game there are programs that only repair, remove or report. Nobody picks a folder to run those.
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|dxwebsetup|directx|dotnet|oalinst|prereq|crash|report|update|elevat|helper|subprocess|notification|cleanup", re.I)
 GAME_SHOPS = ("com.valvesoftware.steam", "com.heroicgameslauncher.hgl")
-NAMES = "Programs (*.exe *.EXE *.msi *.MSI *.AppImage *.appimage *.deb *.flatpakref);;All files (*)"
+NAMES = "Programs and games (*.exe *.EXE *.msi *.MSI *.AppImage *.appimage *.deb *.flatpakref *.zip *.ZIP *.7z *.7Z *.rar *.RAR);;All files (*)"
 
 
 def store():
@@ -47,9 +47,10 @@ def command(side):
     return store().WINDOWS if side == "windows" else store().LINUX
 
 
-def programs_in(folder, own=True):
+def programs_in(folder, own=True, deep=DEEP):
     """The programs in a folder: (how deep, path), the nearest and largest first. It looks a little into the folders below, follows no link,
-    and stops reading a folder with thousands of files. own: it is the folder of a program, so an installer in it is only a helper."""
+    and stops reading a folder with thousands of files. own: it is the folder of a program, so an installer in it is only a helper.
+    If none of them can run here, it returns those that can't: the store says why, and which app helps."""
     found, places, seen = [], [(0, str(folder))], 0
     while places and seen < MOST:
         depth, place = places.pop(0)
@@ -61,7 +62,7 @@ def programs_in(folder, own=True):
                         break
                     try:
                         if entry.is_dir(follow_symlinks=False):
-                            if depth < DEEP and not entry.name.startswith("."):
+                            if depth < deep and not entry.name.startswith("."):
                                 places.append((depth + 1, entry.path))
                         elif entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(ENDINGS):
                             found.append((depth, -entry.stat(follow_symlinks=False).st_size, entry.path))
@@ -69,12 +70,20 @@ def programs_in(folder, own=True):
                         continue
         except OSError:
             continue
-    runs = []
+    runs, others = [], []
     for depth, _size, path in sorted(found)[:SHOWN]:   # each of them is read, so not all of a folder with hundreds
-        facts = ways_to_run.look(path)
-        if facts and "stop" not in facts:
-            runs.append((depth, path))
+        if facts := ways_to_run.look(path):
+            (others if "stop" in facts else runs).append((depth, path))
+    runs = runs or others
     return own and [(depth, path) for depth, path in runs if not HELPERS.search(Path(path).stem)] or runs
+
+
+def named_like(paths, folder):
+    """Those of these programs that are called like the folder that was picked, or like the one that they lie in: openarena.exe in "openarena-0.8.8"."""
+    def letters(name):
+        return re.sub(r"[\W_]+", "", name).lower()
+    return [path for path in paths if len(name := letters(Path(path).stem)) > 2
+            and any(letters(place).startswith(name) for place in (os.path.basename(folder), Path(path).parent.name))]
 
 
 def icon_of(side, path=""):
@@ -93,7 +102,8 @@ class Drop(look.Panel):
         self.over = False
         title = QLabel("Drop a program or a game here")
         title.setFont(look.type_(18, look.Weight.DemiBold))
-        words = QLabel("For Windows: an .exe or .msi file, or the folder of a game. For Linux: an AppImage, a .deb or a .flatpakref file.")
+        words = QLabel("For Windows: an .exe or .msi file, or the folder of a game. For Linux: an AppImage, a .deb or a .flatpakref file. "
+                       "A .zip, .7z or .rar is unpacked first.")
         words.setFont(look.type_(14))
         words.setForegroundRole(look.Role.PlaceholderText)
         words.setWordWrap(True)
@@ -245,6 +255,8 @@ class Hub:
             self.grid(page, shops)
 
     def hub_icon(self, side, key):
+        if key.lower().endswith(tuple(archive.KINDS)):
+            return QIcon.fromTheme("application-zip", QIcon.fromTheme("package-x-generic")).pixmap(128, 128)
         if side == "file":   # it is still being read, and nothing is known of it but its name
             return icon_of("windows" if key.lower().endswith((".exe", ".msi")) else "linux")
         try:
@@ -275,7 +287,13 @@ class Hub:
         for path, since in self.looking.items():
             if time.monotonic() - since >= SOON:
                 rows.append(("file", path, os.path.basename(path), "Looking at it.", None))
+        for job in self.unpacking():
+            rows.append(("archive", job.file, os.path.basename(job.file), *(("Unpacking it.", job.percent / 100) if job is self.job else ("It waits until the store has finished something else.", None))))
         return rows
+
+    def unpacking(self):
+        """The store's jobs that unpack a picked archive, the one that runs first."""
+        return [job for job in (self.job, *self.queue) if job and job.kind == "unpack"]
 
     @staticmethod
     def hub_kept(side, key):
@@ -343,8 +361,8 @@ class Hub:
 
     @staticmethod
     def hub_folder():
-        downloads = Path.home() / "Downloads"
-        return str(downloads if downloads.is_dir() else Path.home())
+        downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)   # it has another name in other languages
+        return downloads if os.path.isdir(downloads) else str(Path.home())
 
     def native(self, path):
         """What the store itself has for this file: the kind of match (see windows.match), and the apps."""
@@ -363,12 +381,15 @@ class Hub:
             return os.path.basename(path)
 
     def plan(self, path, guard=None):
-        """What to do with a picked file. ("run", side, key, name, words) starts it without a question, and ("client", folder) opens a client's
-        workspace. ("ask",) is for all that a person has to decide or do first, which the page for an opened file puts into words: the store has
-        the app itself, a package wants the password, a game is protected against cheating, files that it needs lie where it may not look.
-        guard: what Gaming said about it, if it was asked already."""
-        if (ways_to_run.look(path) or path.lower().endswith(ENDINGS)) and (of := ways_to_run.client(path)):
+        """What to do with a picked file. ("run", side, key, name, words) starts it without a question, ("client", folder) opens a client's
+        workspace, and ("unpack",) is for an archive. ("ask",) is for all that a person has to decide or do first, which the page for an opened
+        file puts into words: the store has the app itself, a package wants the password, a game is protected against cheating, files that it
+        needs lie where it may not look. guard: what Gaming said about it, if it was asked already."""
+        packed = archive.is_one(path)
+        if (packed or ways_to_run.look(path) or path.lower().endswith(ENDINGS)) and (of := ways_to_run.client(path)):
             return "client", of
+        if packed:
+            return ("unpack",)
         if facts := linux_file.look(path):
             if facts.get("run") != "appimage" or "stop" in facts:
                 return ("ask",)
@@ -450,11 +471,37 @@ class Hub:
             self.open_client(plan[1])
         elif plan[0] == "run":
             self.hub_run(*plan[1:])
+        elif plan[0] == "unpack":
+            self.hub_unpack(path)
         elif ways_to_run.look(path) or path.lower().endswith((*ENDINGS, *OTHERS)) or self.openers(path):
             self.open_installer(path)
         else:
-            self.notice.say("This is not a program", "Valcon opens it with the app for files of its kind.", "Open it",
-                            lambda: QProcess.startDetached("/usr/bin/valcon-open", [path]))
+            self.notice.say("This is not a program", "Valcon opens it with the app for files of its kind.", "Open it", self.opener(path))
+
+    def opener(self, path):
+        return self.again(lambda: QProcess.startDetached("/usr/bin/valcon-open", [path]))
+
+    def hub_unpack(self, path):
+        """Unpack an archive into a folder, as a job of the store. Then it is as if that folder had been picked."""
+        if not any(job.file == path for job in self.unpacking()):
+            job = store().Job([*store().UNPACK, path], "unpack", then=self.hub_unpacked)
+            job.file = path
+            self.start(job)
+        self.hub_front()
+
+    def hub_unpacked(self, job):
+        """A picked archive is unpacked, or can't be."""
+        self.hub_refresh()
+        if job.stopping:   # also if it was just complete then
+            return
+        if self.leaving:   # the window was closed meanwhile. It comes back, or what is in the archive would not open
+            self.come("hub")
+        if folder := job.answer.get("folder"):
+            if job.answer.get("new"):
+                self.notice.say(f"“{ui.plain(os.path.basename(folder), 60)}” is unpacked", f"Its files are in “{ui.plain(os.path.basename(os.path.dirname(folder)), 60)}”. The archive isn't needed any more.")
+            self.pick_folder(folder)
+        elif error := job.answer.get("error"):
+            self.notice.say(job.answer.get("title", "It can't be unpacked"), ui.plain(error, 220), "Open it", self.opener(job.file), stay=True)
 
     def hub_run(self, side, key, name, words):
         """Start what was picked, and show it in the hub. A program for Windows waits until the store has fetched what runs it."""
@@ -509,17 +556,19 @@ class Hub:
         self.notice.say(f"It belongs to the client {ui.plain(folder.name, 40)}", "It opens in the client's workspace, apart from your files and other clients.")
 
     def pick_folder(self, folder):
-        """A folder was picked: if one program in it is the likely one, that opens. Else the user says which, as in a folder like Downloads, where
-        all kinds of files lie."""
+        """A folder was picked: if one program in it is the likely one, that opens. It is the only one, or the only one that is called like the
+        folder. Else the user says which, as in a folder like Downloads, where all kinds of files lie."""
         if of := ways_to_run.client(folder):
             self.open_client(of)
             return
         own = for_windows.may_show(Path(folder).resolve())
-        found = programs_in(folder, own)
+        found = programs_in(folder, own) or programs_in(folder, own, DEEPER)
         if not found:
             self.notice.say("No program in this folder", "Programs for Windows end in .exe or .msi, and those for Linux in .AppImage.")
             return
         nearest = [path for depth, path in found if not own or depth == found[0][0]]
+        if own and len(nearest) > 1 and len(named := named_like(nearest, folder)) == 1:
+            nearest = named
         if len(nearest) == 1:
             self.pick(nearest[0], folder)
         else:
@@ -551,6 +600,12 @@ class Hub:
             row.pills[0].say("Stopping", enabled=False)
         if side == "file":   # it is only being read, and what the reading finds is not used
             self.looking.pop(key, None)
+            self.hub_refresh()
+            return
+        if side == "archive":
+            for job in self.unpacking():
+                if job.file == key:
+                    self.stop(job)
             self.hub_refresh()
             return
         if self.picked.get((side, key), {}).get("waits"):   # nothing of it runs yet, and nothing will
