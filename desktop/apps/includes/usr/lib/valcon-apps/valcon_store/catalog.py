@@ -31,6 +31,11 @@ CREATE TABLE offer (app INTEGER, source TEXT, ref TEXT, maker TEXT, license TEXT
 CREATE INDEX offer_ref ON offer (source, ref);
 CREATE VIRTUAL TABLE words USING fts5 (name, keywords, summary, content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
 """
+# Debian lists some apps under a package that only has their pictures and menu entry. These have the program.
+PROGRAM_IN = {"angband-data": "angband", "calc-common": "calc", "codeblocks-common": "codeblocks", "debian-reference-common": "debian-reference",
+              "doublecmd-common": "doublecmd-qt", "emacs-common": "emacs", "fcitx-data": "fcitx", "fotoxx-common": "fotoxx", "gretl-common": "gretl",
+              "megaglest-data": "megaglest", "planner-data": "planner", "vim-common": "vim", "vim-gui-common": "vim-gtk3", "xbubble-data": "xbubble"}
+USELESS = {"alsaplayer-common", "gnome-shell-extension-gsconnect", "gnome-shell-extension-manager", "gnome-shell-extension-prefs"}  # no window at all, or only in GNOME
 # The headings in the store, and the AppStream categories under each.
 GROUPS = {
     "Internet": {"Network", "WebBrowser", "Email", "Chat", "InstantMessaging"},
@@ -185,8 +190,10 @@ def build(target, entries, made_from=""):
         db.executescript("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;" + SCHEMA)
         apps = {}
         for e in entries:
-            if not e["name"] or not re.fullmatch(r"[\w.+/-]+", e["ref"]):
+            if not e["name"] or not re.fullmatch(r"[\w.+/-]+", e["ref"]) or e["source"] == "debian" and e["ref"] in USELESS:
                 continue
+            if e["source"] == "debian":
+                e = {**e, "ref": PROGRAM_IN.get(e["ref"], e["ref"])}
             known = apps.setdefault(e["key"], {**e, "offers": {}})
             for field in ("summary", "about", "icon", "keywords", "launch"):  # fill what the first source left out
                 known[field] = known[field] or e[field]
@@ -281,9 +288,9 @@ class Catalog:
     def app(self, number):
         return next(iter(self.rows("SELECT * FROM app WHERE id = ?", number)), None)
 
-    def offers(self, number):
+    def offers(self, key):
         """Where an app comes from: Debian first, then Flathub."""
-        return self.rows("SELECT * FROM offer WHERE app = ? ORDER BY source, ref", number)
+        return self.rows("SELECT offer.* FROM offer JOIN app ON app.id = app WHERE key = ? ORDER BY source, ref", key)
 
     def by_ref(self, source, ref):
         return next(iter(self.rows("SELECT app.* FROM app JOIN offer ON app = id WHERE source = ? AND ref = ?", source, ref)), None)
@@ -320,4 +327,4 @@ def instead_of(text, known):
     text = " ".join(re.findall(r"[\w+.]+", text.lower()))
     if len(text) < 4:
         return None
-    return next((e for e in known if any(n == text or n.startswith(text) or f" {n} " in f" {text} " for n in e["names"])), None)
+    return next((e for e in known if any(n == text or len(text) > 4 and n.startswith(text) or f" {n} " in f" {text} " for n in e["names"])), None)

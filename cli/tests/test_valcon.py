@@ -44,6 +44,28 @@ def installed():
     return sh("dpkg-query -W -f '${db:Status-Abbrev}${Version}' valcon-test").stdout
 
 
+def press_stop(after, *args, times=1, when=None):
+    """Start valcon in a terminal and press Ctrl+C there once it has said something. Returns its exit code and all that it said."""
+    pid, terminal = pty.fork()
+    if not pid:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.execv(VALCON, [VALCON, *args])
+    text = b""
+    try:
+        while part := os.read(terminal, 4096):
+            text += part
+            if times and after in text:
+                if when:
+                    when()
+                for _ in range(times):
+                    time.sleep(1)
+                    os.write(terminal, b"\x03")
+                times = 0
+    except OSError:
+        pass
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), text
+
+
 @unittest.skipUnless(os.path.exists("/.dockerenv"), "changes the system, so only in tests/checks/run.py")
 class Valcon(unittest.TestCase):
     @classmethod
@@ -196,21 +218,41 @@ class Valcon(unittest.TestCase):
 
     def stop_halfway(self):
         """Ctrl+C while a package is being installed must not leave it half installed."""
-        pid, terminal = pty.fork()
-        if not pid:
-            signal.signal(signal.SIGINT, signal.SIG_DFL)
-            os.execv(VALCON, [VALCON, "update"])
-        text = b""
-        try:
-            while part := os.read(terminal, 4096):
-                text += part
-                if b"Installing" in part:
-                    for _ in range(4):
-                        time.sleep(1)
-                        os.write(terminal, b"\x03")
-        except OSError:
-            pass
-        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), 0, text)
+        code, text = press_stop(b"Installing", "update", times=4)
+        self.assertEqual(code, 0, text)
+
+    def test_stop_while_it_looks_for_updates(self):
+        """Nothing is being changed then, and another program can hold apt's lists for a long time."""
+        with subprocess.Popen(["sudo", "python3", "-c", "import fcntl, time; f = open('/var/lib/apt/lists/lock', 'w'); fcntl.lockf(f, fcntl.LOCK_EX); "
+                               "print(flush=True); time.sleep(40)"], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as holder:
+            holder.stdout.readline()
+            began = time.monotonic()
+            code, text = press_stop(b"Looking for updates", "update")
+            took = time.monotonic() - began
+            root("pkill -f [f]cntl.LOCK_EX")
+        self.assertEqual(code, 130, text)
+        self.assertNotIn(b"Traceback", text)
+        self.assertLess(took, 20)
+
+    def test_powershell_leaves_nothing_behind(self):
+        """Stopped while Microsoft's server is slow, and removed when apt never knew it."""
+        files = ["/etc/apt/sources.list.d/valcon-powershell.sources", "/etc/apt/preferences.d/valcon-powershell", "/etc/profile.d/valcon-powershell.sh"]
+        root("""cp /etc/hosts /tmp/hosts; echo 127.0.0.1 packages.microsoft.com >> /etc/hosts
+            echo "Acquire::https::Proxy::packages.microsoft.com DIRECT;" > /etc/apt/apt.conf.d/99direct""")
+        self.addCleanup(root, "cat /tmp/hosts > /etc/hosts; rm /etc/apt/apt.conf.d/99direct")
+        silent = "import socket, time; s = socket.create_server((\"127.0.0.1\", 443)); s.settimeout(30); print(flush=True); c = s.accept(); print(flush=True); time.sleep(60)"
+        with subprocess.Popen(["sudo", "python3", "-c", silent], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as server:
+            server.stdout.readline()
+            code, text = press_stop(b"", "install", "powershell", when=server.stdout.readline)
+            root("pkill -f [c]reate_server || true")
+        self.assertNotEqual(code, 0)
+        self.assertIn(b"PowerShell was not installed", text)
+        self.assertEqual([f for f in files if os.path.exists(f)], [])
+        for file in files:
+            root(f"touch {file}")
+        done = valcon("remove", "powershell")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([f for f in files if os.path.exists(f)], [])
 
     def test_what_install_refuses(self):
         for args in ([], ["a", "b"], ["--force"], ["-y"], ["a;id"], ["../x"]):

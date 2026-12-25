@@ -42,7 +42,7 @@ class Load:
 
     def __init__(self, system="/sys"):
         self.system = Path(system)
-        self.last = None
+        self.last, self.hardware = None, set()   # hardware: the kinds of which there was some
         psutil.cpu_percent()
         self.read()
 
@@ -51,8 +51,11 @@ class Load:
         return (self.system / kind / name / "device").exists()
 
     def counted(self, kind, names):
-        """Those that are hardware. A container has none, and there all count."""
-        return {n for n in names if self.real(kind, n)} or set(names) - {"lo"}
+        """Those that are hardware. A container has none, and there all count, but not while the only network card is unplugged."""
+        found = {n for n in names if self.real(kind, n)}
+        if found:
+            self.hardware.add(kind)
+        return found if kind in self.hardware else set(names) - {"lo"}
 
     def total(self, counters, kind, first, second):
         cards = self.counted(kind, counters)
@@ -82,7 +85,7 @@ def temperature():
 
 
 def storage():
-    """Mounted disks as (place, used, total)."""
+    """Mounted disks as (place, free, total). Free is what programs can use: some file systems keep a part for the system."""
     found, seen = [], set()
     places = [(p.mountpoint, p.device) for p in psutil.disk_partitions() if p.fstype not in ("squashfs", "iso9660", "udf")]
     if not any(place == "/" for place, _ in places):
@@ -96,7 +99,7 @@ def storage():
         except OSError:
             continue
         if u.total:
-            found.append((place, u.used, u.total))
+            found.append((place, u.free, u.total))
     return found
 
 
@@ -110,7 +113,7 @@ def unit(text):
         return ""
     m = re.match(r"app-(?:flatpak-|dbus-)?(.+?)(?:@[^@]*\.service|-\d+\.scope|\.service)$", last)
     if m:
-        return re.sub(r"\\x([0-9a-f]{2})", lambda h: chr(int(h[1], 16)), m[1])
+        return re.sub(r"(?:\\x[0-9a-f]{2})+", lambda h: bytes.fromhex(h[0].replace("\\x", "")).decode(errors="replace"), m[1])
     return "" if last.startswith(("session-", "user@", "init.")) else last
 
 
@@ -132,8 +135,8 @@ class Apps:
             for folder in folders if unit and "/" not in unit else ():
                 try:
                     text = (folder / unit).read_text(errors="replace").split("\n[", 1)[0]
-                except OSError:
-                    continue
+                except (OSError, ValueError):
+                    continue   # any program can make a control group, also with a name that no file can have
                 found = tuple(m[1].strip() if (m := re.search(rf"^{key}=(.+)$", text, re.M)) else "" for key in keys)
                 break
             self.known[unit] = found
@@ -262,10 +265,9 @@ class Programs:
     """All processes. look() is cheap for those that were there before."""
 
     def __init__(self, root="/proc"):
-        self.root, self.all = Path(root), {}
+        self.root, self.all, self.room = Path(root), {}, 1000
         self.tick = os.sysconf("SC_CLK_TCK")
         self.page = os.sysconf("SC_PAGE_SIZE")
-        self.boot = psutil.boot_time()
         self.me = os.getuid()
 
     def look(self):
@@ -281,11 +283,14 @@ class Programs:
             p.cpu = 0.0 if p._when is None else max(0.0, (ticks - p._ticks) / self.tick / max(.001, now - p._when) / CORES * 100)
             p._ticks, p._when, p.resident = ticks, now, int(rest[21]) * self.page
             found[p.pid] = p
-        self.all = found
+        self.all, self.room = found, 2 * len(found) + 1000
         return found
 
     def find(self, pid):
         """One process as it is now, also if it started after the last look. None if it has ended."""
+        if len(self.all) > self.room:   # nobody looks at all of them while only the traffic is shown, which can be for days
+            self.all = {n: p for n, p in self.all.items() if os.path.exists(p.path)}
+            self.room = 2 * len(self.all) + 1000
         try:
             self.all[pid], _ = self.see(f"{self.root}/{pid}")
         except (OSError, ValueError, IndexError):
@@ -330,7 +335,8 @@ class Programs:
         return p
 
     def began(self, p):
-        return self.boot + p.started / self.tick
+        """When it started, by the clock as it is now, which can have been set since."""
+        return time.time() - time.clock_gettime(time.CLOCK_BOOTTIME) + p.started / self.tick
 
     def weigh(self, processes):
         """Find out which part of their memory counts for each process, as what they share would count several times.
@@ -445,7 +451,9 @@ def sockets(root="/proc", owners=True):
             continue
         try:
             for fd in os.scandir(f"{entry.path}/fd"):
-                link = os.readlink(fd.path)
+                link = ""
+                with contextlib.suppress(OSError):   # closed by now, but the others are still there
+                    link = os.readlink(fd.path)
                 if link.startswith("socket:[") and link[8:-1] in wanted:
                     pids.setdefault(link[8:-1], int(entry.name))
         except OSError:

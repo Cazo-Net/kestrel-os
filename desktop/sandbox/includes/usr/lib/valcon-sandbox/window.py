@@ -20,6 +20,8 @@ def address(text):
     text = text.strip()
     if not re.match(r"[a-z][a-z0-9+.-]*://", text, re.I):
         text = "https://" + text
+    scheme, _, rest = text.partition("://")
+    text = f"{scheme.lower()}://{rest}"    # what follows looks for http and https
     return text if re.fullmatch(r"https?://[^\s/]+\.[^\s]+|https?://\[[0-9a-f:]+\]\S*", text, re.I) else ""
 
 
@@ -121,7 +123,11 @@ class Window(QWidget):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        self.open(target(event.mimeData().urls()[0].toString()))
+        what = target(event.mimeData().urls()[0].toString())
+        if what:
+            self.open(what)
+        else:
+            self.hint.setText("That is not a file or a web address that can be opened here.")
 
     # The sandbox itself
     def open(self, what):
@@ -201,6 +207,7 @@ class Window(QWidget):
             self.machine = None
 
     def closeEvent(self, event):
+        self.hide()     # a sandbox that is just starting takes a moment to end
         self.clean()
         event.accept()
 

@@ -54,6 +54,9 @@ class Scripted:
     def stop(self):
         self.stopped = True
 
+    def halt(self):
+        self.stopped = True
+
     def close(self):
         pass
 
@@ -261,6 +264,45 @@ class WindowTest(unittest.TestCase):
         w.toggle_settings()
         self.assertIs(w.pages.currentWidget(), w.start_page)
         self.assertIs(w.worker, first)          # nothing that needs the model to load again
+
+    def test_leaving_the_settings_does_not_wait_for_the_old_model(self):
+        w = self.start((None, "One."), slow=1.5)
+        self.until(lambda: "Local" in w.status.text())
+        first, w.worker.chat.space.stop = w.worker, lambda: None
+        w.input.setText("First")
+        w.send()
+        self.until(lambda: w.busy)
+        w.open_settings()
+        w.settings["context"] = 4096
+        begun = time.monotonic()
+        w.close_settings()
+        self.assertLess(time.monotonic() - begun, 0.5)
+        self.assertTrue(first.isRunning())
+        self.assertFalse(w.worker.isRunning())  # never two models in the memory
+        self.until(lambda: "Local" in w.status.text())
+        self.assertFalse(first.isRunning())
+
+    def test_a_fault_in_one_question_does_not_end_the_work(self):
+        w = self.start((None, "Two."))
+        self.until(lambda: "Local" in w.status.text())
+        with mock.patch("traceback.print_exc"):
+            w.do(lambda: {}["missing"])
+            self.until(lambda: not w.busy)
+        self.assertIn("did not work", self.words(w))
+        self.ask(w, "Second")
+        self.until(lambda: "Two." in self.words(w))
+
+    def test_try_again_stays_when_the_model_does_not_start(self):
+        with mock.patch.object(Scripted, "wait", side_effect=ModelError("Not enough memory.")):
+            w = self.start()
+            self.until(lambda: "not running" in self.words(w))
+        w.clear()
+        w.do(lambda: None)
+        self.assertFalse(w.busy)
+        self.assertIn("not running", self.words(w))
+        w.again.click()
+        self.until(lambda: "Local" in w.status.text())
+        self.assertTrue(w.clear_action.isEnabled())
 
     def test_clear(self):
         w = self.start((None, "One."))

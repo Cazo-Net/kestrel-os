@@ -77,8 +77,8 @@ class Processor:
         return found
 
     def loads(self):
-        """Percent of each thread since the last look."""
-        return dict(zip(self.threads, psutil.cpu_percent(percpu=True)))
+        """Percent of each thread since the last look. The kernel leaves out those that are switched off."""
+        return dict(zip(sorted(threads_in(read(self.folder / "online"))) or self.threads, psutil.cpu_percent(percpu=True)))
 
     def mode(self):
         first = self.threads[0]

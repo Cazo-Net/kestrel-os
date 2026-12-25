@@ -5,6 +5,7 @@ import re
 import time
 from pathlib import Path
 
+import surface
 from PySide6.QtCore import QEvent, QLocale, QProcess, QSocketNotifier, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QGridLayout, QMenu, QScrollArea, QSplitter, QStackedWidget, QWidget
@@ -198,9 +199,16 @@ class Page(QWidget):
         self.trouble.setText(why)
         self.stack.setCurrentIndex(1)
 
+    def give_up(self, why):
+        """The counter is gone. A recording ends with it, and without a window the whole program does, so the user hears of it first."""
+        self.fail(why)      # before the message: while it is read, the window can be opened again and count again
+        if self.record and self.keep(self.record.flush):
+            self.record = None
+            ui.tell(self, "The recording has stopped", why)
+        self.show_record()
+
     def silence(self):
-        self.end_record()
-        self.fail("The traffic counter does not answer. “sudo journalctl -u valcon-traffic” can say why.")
+        self.give_up("The traffic counter does not answer. “sudo journalctl -u valcon-traffic” can say why.")
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -218,8 +226,7 @@ class Page(QWidget):
         try:
             second = [self.traffic.take(m) for m in self.counter.read()]
         except NoCounter as e:
-            self.end_record()
-            self.fail(str(e))
+            self.give_up(str(e))
             return
         seen = self.isVisible() and self.window_.windowHandle().isExposed()
         if not any(second):
@@ -372,7 +379,7 @@ class Page(QWidget):
             facts["First seen"], facts["Last seen"] = clock(min(x.began for x in talks)), clock(max(x.seen for x in talks))
         if app:
             facts["Program"] = app.title if name is not None else ""
-            facts["Program file"] = "\n".join(list(app.files)[:4])
+            facts["Program file"] = "\n".join(plain(f) for f in list(app.files)[:4])
         if name is not None:
             addresses = [a for talk in talks for a in talk.addresses]
             owner, code = self.owner(first)
@@ -492,7 +499,7 @@ class Page(QWidget):
             try:
                 self.watch.forget()
             except OSError as e:
-                ui.tell(self, "The file could not be deleted", plain(e.strerror))
+                ui.tell(self, "The file could not be deleted", surface.reason(e))
 
     def show_program(self):
         app = self.pick[0]
@@ -544,8 +551,8 @@ class Page(QWidget):
             return True
         except OSError as e:
             self.record = None
-            self.show_record()
-            ui.tell(self, "The recording has stopped", f"The table could not be written: {plain(e.strerror)}.")
+            ui.tell(self, "The recording has stopped", f"The table could not be written. {surface.reason(e)}.")
+            self.show_record()     # last, because the program ends here if its window is closed
             return False
 
     def toggle_record(self):
@@ -571,7 +578,7 @@ class Page(QWidget):
         self.window_.show_recording(on)
 
     def open_recordings(self):
-        if Record.FOLDER.is_dir():
+        if os.path.isdir(Record.FOLDER):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(Record.FOLDER)))
         else:
             ui.tell(self, "There are no recordings yet", "Turn on Record to keep a table of who talks to whom.")
@@ -584,7 +591,7 @@ class Page(QWidget):
                 with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", newline="") as f:
                     tables.write(f, self.traffic.rows())
             except OSError as e:
-                ui.tell(self, "The table could not be saved", plain(e.strerror))
+                ui.tell(self, "The table could not be saved", surface.reason(e))
 
     def summary(self):
         """The traffic in words, for work notes."""

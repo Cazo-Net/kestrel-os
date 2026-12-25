@@ -52,6 +52,8 @@ def add(finding, evidence):
 
 def at(offset, length, note=""):
     """Evidence that is in the file itself. The caller reads these bytes again."""
+    if offset >= len(data):     # a false address, or the end of a file that is analyzed in part
+        return inside("a place after the analyzed bytes", note or f"byte {offset:,}")
     return {"offset": offset, "length": min(length, 200), "note": note}
 
 
@@ -527,7 +529,7 @@ def zip_archive():
         try:
             with z.open(m) as f:
                 body = f.read(DECODED_ONE)
-        except (zipfile.BadZipFile, NotImplementedError, zlib.error, EOFError, OSError, ValueError):
+        except (zipfile.BadZipFile, RuntimeError, zlib.error, lzma.LZMAError, struct.error, EOFError, OSError, ValueError):
             gap("archive-skipped")
             continue
         decoded += len(body)

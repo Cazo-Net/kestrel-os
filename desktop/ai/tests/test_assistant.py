@@ -259,6 +259,22 @@ class ChatTest(unittest.TestCase):
     def events(self):
         return [json.loads(s)["event"] for s in (self.e.folder / "log.jsonl").read_text().splitlines()]
 
+    def test_a_full_disk_leaves_nothing_that_blocks_the_folder(self):
+        class Full:
+            """A file on a disk without room: writing seems to work, and the end of it fails."""
+            def __init__(self, f): self.f = f
+            def __enter__(self): return self
+            def __exit__(self, *_): self.f.close()
+            def write(self, text): self.f.write(text[:10])
+            def flush(self): raise OSError(28, "No space left on device")
+        real = open
+        with mock.patch("builtins.open", lambda *a, **k: Full(real(*a, **k))), self.assertRaises(OSError):
+            Engagement.create(self.dir / "full", "Ex", "PO-2", ["example.com"], [])
+        e = Engagement.create(self.dir / "full", "Ex", "PO-2", ["example.com"], [])
+        (e.runs_dir / "001-nmap.txt").write_text("")
+        (e.runs_dir / "001-nmap.json").write_text('{"run": 1, "comm')    # cut short
+        self.assertEqual((e.runs(), e.next_run()), ([], 2))
+
     def test_runs_after_a_yes(self):
         self.answers = [True]
         with mock.patch.dict("os.environ", {"HTTPS_PROXY": "http://p", "SECRET": "s3cret"}):
@@ -631,6 +647,15 @@ class BoundaryTest(unittest.TestCase):
             self.assertTrue(sandbox.safe(folder), folder)
         with mock.patch("shutil.which", return_value="/usr/bin/bwrap"):
             self.assertNotIn("/run/user/1000", sandbox.wrap(["true"], cwd="/run/user/1000"))
+
+    def test_the_environment_stays_outside(self):
+        if not shutil.which("bwrap"):
+            self.skipTest("needs bubblewrap")
+        with mock.patch.dict(os.environ, SOME_KEY="outside only"):
+            p = subprocess.run(sandbox.wrap(["cat", "/proc/1/environ"]), capture_output=True, text=True, timeout=30)   # process 1 is bubblewrap
+        if "bwrap:" in p.stderr:
+            self.skipTest("bubblewrap cannot make namespaces here")
+        self.assertEqual((p.returncode, "outside only" in p.stdout), (0, False), p.stderr)
 
     def test_a_socket_under_run_cannot_be_reached(self):
         if not shutil.which("bwrap") or not os.access("/run/lock", os.W_OK):

@@ -17,7 +17,7 @@ LINGER = 20            # seconds that something stays after its last packet
 GLIDE = .35            # seconds for a move to a new place
 FRAME = 50             # milliseconds between two pictures while something moves
 SPARK = 9              # radius of a moving dot with its glow
-MORE = "more"
+MORE = ("more",)       # and not text, which could be the name of a computer
 
 
 class Node:

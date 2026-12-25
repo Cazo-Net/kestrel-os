@@ -186,11 +186,17 @@ about 5,000 together.
   publishes them there, then from Debian, then from Flathub's community.
 - Debian's apps ask for your password and are updated with the system. Flathub's are installed
   for you only: **Updates** shows when they have a new version, above all of your apps.
+- Search as you would ask a person: "obs", "discrod", "photo shop" and "app to edit videos" all find the right
+  app. The best known apps come first. The store also shows the tools that Valcon has already, opens web sites such as
+  Netflix in the browser, and says where a game comes from or why it can't run.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
   ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
 - Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
   [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
-- **Search every Debian package** also finds tools for the terminal.
+- A tool for the terminal that is in no list of apps shows up when you type its exact name, such as "hydra".
+  **Search every Debian package** finds the others.
+- If the internet goes away during a download, the button says **No internet**, and the download goes on by itself later.
+  An install that a power cut left half done is completed the next time you install or remove an app from Debian.
 - Double-click a program or an installer for Windows (`.exe` or `.msi`), and the store shows the app for
   Valcon, or the closest one. It takes the name from the file's name and from the product name inside, and
   says so when only the name is similar. The Windows version can [run here too](#programs-for-windows), but
@@ -198,6 +204,9 @@ about 5,000 together.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
   Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
+- An app from Debian brings what Debian recommends beside it, such as a compiler for Code::Blocks. When you remove the app, what came along
+  goes too, unless something else on the computer uses or recommends it.
+- If you remove an app from Flathub that is open, the store asks before it closes it. If an app doesn't start, the store says why.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
@@ -213,7 +222,10 @@ about 5,000 together.
 
 - `look.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
   while nothing changes, and there are no movements if the system's settings turn animations
-  off. Sizes follow the system's font. `window.py` decides what happens.
+  off. Sizes follow the system's font. `window.py` decides what happens. `finding.py` works out what a
+  search means, and `trouble.py` puts the errors of flatpak and apt into plain words.
+- flatpak answers "nothing to update" and "no such app" when it has no network. So `flathub.py` asks Flathub itself
+  before the store says either.
 - The glass logos of the featured apps are in `valcon_store/art/`. `art/glass.py` makes them from
   the outlines in [Simple Icons](https://simpleicons.org) (CC0). The logos are trademarks of their
   owners and stand only for the apps themselves.
@@ -247,13 +259,18 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
 - The installer of a newer version offers to update the app that is here, which keeps its settings.
 - If a program can't start because a file is missing, you are told which one.
+- **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
+  10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
+- A program that needs no installer appears in the Start menu too, once it ran.
+- If a program closes at once without a word, Valcon says so. After a crash it is tried once more.
 - Games with protection against cheating are left to [Valcon Gaming](../gaming/README.md).
 
 **My apps** in the store lists these programs, and removes each with all that it wrote. Removing
 "Windows support" there removes everything except your folder `Windows`.
 
 Each program lives behind a seal of its own (`valcon_windows/seal.py`, with bubblewrap). It has its own small
-Windows and sees one folder of yours, `~/Windows`, which is its Documents and Downloads. It sees no other
+Windows and sees one folder of yours, `~/Windows`, which is its Documents, Downloads, Music, Pictures and Videos. What it saves on
+its Desktop is moved there when it closes. It sees no other
 files, no client folders, no passwords, no other programs, and no other program's Windows. If it needs the files beside it, it can
 read that one folder, and what it writes there goes into a copy. This is never offered for your home folder itself, for folders
 where all kinds of files lie, such as Downloads, or for clients' folders. A filter keeps it from rare parts of the
@@ -265,13 +282,15 @@ What the seal does not cover:
   Wayland, which are most in Valcon, are safe from that.
 - They share your network, so they reach the internet and your local network, and services on this computer.
 - They can use the sound, and so also the microphone.
+- They can ask for a web page, which opens in your browser. At most one page a second, and only from the web.
 - They share the kernel. For a file that you don't trust, use Valcon Inspector or the throwaway sandbox instead.
 
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
-the newest Office and Adobe's. Game controllers are not passed on. Games run better through Steam or Heroic.
+the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
 `valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine,
-`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. All of it lies in
+`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
+made with GTK 3, and `link.py` hands web pages out. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
 
 ### Programs downloaded for Linux
@@ -281,7 +300,7 @@ that one is kept up to date. The file itself can be used too:
 
 - **AppImage, "Run it":** it runs behind a seal of its own, like the programs for Windows. It sees itself, a home folder
   of its own and one folder of yours, `~/Apps`. A web page that it opens comes up in your own browser.
-  What it saves in Downloads or Documents lies in `~/Apps` too.
+  What it saves in Downloads or Documents lies in `~/Apps` too. Files there lose the right to be run while such a program is open.
 - **AppImage, "Run it with your files":** it runs like any program that you start, without a seal. A double-click
   later opens it the same way as the last time.
 - **`.deb`, "Install this file":** apt installs it with what it needs from Debian, and asks for your password each time. It
@@ -307,7 +326,7 @@ part behind the seal, and `package.py` is the only part that runs as root.
 the same to other programs: `side` (`windows`, `linux`, `game`, `client`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
 `valcon_apps/way.py`, which asks each side. Nothing of it runs in the background.
 
-A program in a client's `home`, `work` or `inbox` folder can come from another one that was taken over. So `valcon-open` and the store never run it
+A program in a client's `home`, `work`, `inbox` or `tool-home` folder can come from another one that was taken over. So `valcon-open` and the store never run it
 on the usual desktop: they open that client's workspace ([Client mode](../recon/README.md)), and the program is started there by hand. To use it
 outside, copy it out first. Valcon Files doesn't offer to run scripts and other programs from there either. Usual files, such as pictures and
 text, still open with their own apps on the usual desktop.

@@ -3,6 +3,7 @@
 
 Needs a display, bubblewrap, iproute2 and a system where users can make namespaces.
 """
+import asyncio
 import json
 import os
 import pathlib
@@ -135,6 +136,105 @@ class TestAnswers(unittest.TestCase):
         self.assertFalse({515, 9100, *range(9100, 9108)} & (ports.WEB | ports.TLS))
 
 
+    def test_records_of_another_shape(self):
+        self.net.close()
+        self.net.file.write_text('{"devices": {}, "places": [], "scans": [{}]}')
+        self.net = space.Network(self.net.folder)
+        self.assertEqual((self.net.scans, self.net.number), ([], 0))
+
+    def test_lines_that_break_the_reader(self):
+        self.feed(kind="device", address="10.0.0.5", mac="", maker="")
+        for text in ('{"kind": "port", "address": "10.0.0.5", "port": Infinity, "text": ""}', "[" * 100_000):
+            self.assertIsNone(self.net.feed(text))
+
+
+class TestCards(unittest.TestCase):
+    """This computer's own network cards, in a namespace without a way out."""
+
+    def setUp(self):
+        network_lab.ip("link", "set", "lo", "up")
+        network_lab.ip("link", "add", "lan0", "address", "02:00:00:00:00:07", "type", "bridge")
+        network_lab.ip("addr", "add", "10.7.0.1/24", "dev", "lan0")
+        network_lab.ip("link", "set", "lan0", "up")
+        network_lab.ip("link", "add", "vpn0", "type", "bridge")
+        network_lab.ip("link", "set", "vpn0", "arp", "off", "up")       # as WireGuard and OpenVPN are
+        network_lab.ip("addr", "add", "10.8.0.1/24", "dev", "vpn0")
+        network_lab.ip("route", "add", "default", "dev", "vpn0")
+
+    def tearDown(self):
+        for name in ("lan0", "vpn0"):
+            network_lab.ip("link", "del", name)
+
+    def test_this_computer_is_known_on_each_network(self):
+        """With a VPN, the way out has another address than the local network, and this computer would look like a stranger there."""
+        nets = space.networks(scope("10.7.0.0/24", "10.8.0.0/24"))
+        self.assertEqual(space.own_addresses(nets), {"10.7.0.1", "10.8.0.1"})
+
+    def test_a_vpn_has_no_hardware_addresses(self):
+        self.assertEqual([str(n) for n in engine.local_networks()], ["10.7.0.0/24"])
+        tried = []
+
+        async def connect(address, port, wait=0):
+            tried.append(port)
+            return "closed" if port == engine.FIND[-1] else "silent", None
+        with mock.patch.object(engine, "connect", connect), mock.patch.object(engine, "say"):
+            self.assertEqual(asyncio.run(engine.find(["10.8.0.5"])), ["10.8.0.5"])
+
+
+class TestWindow(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(space.HOME, ignore_errors=True)
+        folder = space.HOME / "home"
+        space.Engagement.create(folder, "Home", "Mine", ["10.0.0.0/24"], [])
+        self.w = window.Window()
+        self.addCleanup(self.w.close)
+        self.w.show()
+        self.w.open(folder)
+
+    def texts(self):
+        app.processEvents()
+        return [x.text() for x in self.w.findChildren(QLabel) if x.isVisible()]
+
+    def seen(self, result):
+        """Two scans. The second found nobody."""
+        net = self.w.net
+        net.begin("Quick")
+        net.feed('{"kind": "device", "address": "10.0.0.5", "mac": "", "maker": ""}')
+        net.finish("done")
+        net.begin("Quick")
+        net.finish(result)
+        self.w.fill()
+        self.w.list.setCurrentRow(0)
+        return self.w.list.item(0).data(ui.Rows.NOTE)
+
+    def test_one_unreadable_scope_does_not_hide_the_others(self):
+        (space.HOME / "other").mkdir()
+        (space.HOME / "other/scope.toml").write_bytes('client = "Bäcker"'.encode("latin-1"))
+        self.assertEqual([s.client for _, s in space.saved()], ["Home"])
+
+    def test_a_scan_that_finds_nothing_says_so(self):
+        self.w.net.begin("Quick")
+        self.w.net.finish("done")
+        self.w.fill()
+        self.assertTrue(any("No device answered" in t for t in self.texts()), self.texts())
+
+    def test_a_stopped_scan_does_not_say_that_devices_were_silent(self):
+        self.assertIn("Not reached yet", self.seen("stopped"))     # and not that it was never seen
+        self.assertFalse(any("did not answer" in t for t in self.texts()))
+
+    def test_a_finished_scan_does(self):
+        self.assertIn("Did not answer", self.seen("done"))
+        self.assertTrue(any("did not answer" in t for t in self.texts()))
+
+    def test_a_name_that_is_typed_when_the_window_closes(self):
+        self.seen("done")
+        file = self.w.net.file
+        self.w.label_field.setFocus()
+        self.w.label_field.setText("Kitchen printer")
+        self.w.close()
+        self.assertEqual(json.loads(file.read_text())["devices"]["10.0.0.5"]["label"], "Kitchen printer")
+
+
 class TestScan(unittest.TestCase):
     """The window and the engine, in its sandbox, on the made-up network."""
 
@@ -179,7 +279,7 @@ class TestScan(unittest.TestCase):
                 w.approve()
                 self.assertIn(words, w.problem.text())
                 self.assertEqual(w.pages.currentIndex(), 0)
-                shutil.rmtree(space.HOME, ignore_errors=True)
+                self.assertFalse(any(space.HOME.glob("*")))     # nothing is left that would block the name
             w.addresses.setText(lab.network)
             w.approve()
             self.assertEqual(w.pages.currentIndex(), 1)

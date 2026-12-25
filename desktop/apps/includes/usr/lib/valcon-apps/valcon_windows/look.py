@@ -1,4 +1,5 @@
 """What a file for Windows is, by its content and not by its name. The file is only read, and all of it is hostile."""
+import functools
 import hashlib
 import os
 import pathlib
@@ -22,7 +23,21 @@ def read(path, size):
 
 
 def key(path):
-    """The same program is known again after it was moved or renamed."""
+    """The same program is known again after it was moved or renamed. All of the file counts, or another one that begins like it would open in its place."""
+    about = os.stat(path)
+    return whole(os.path.abspath(path), about.st_dev, about.st_ino, about.st_size, about.st_mtime_ns, about.st_ctime_ns)
+
+
+@functools.lru_cache(20)
+def whole(path, *_state):
+    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise OSError("not a file")
+        return hashlib.file_digest(file, "sha256").hexdigest()[:24]
+
+
+def old_key(path):
+    """How Valcon knew a program before, so that what is installed is found once more."""
     start, size = read(path, 1 << 20)
     return hashlib.sha256(start + str(size).encode()).hexdigest()[:24]
 
@@ -68,7 +83,18 @@ def product(path):
 
 def imports(path):
     """The libraries that a program names as needed, in small letters."""
-    data, _size = read(path, 64 << 20)
+    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb", buffering=0) as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise OSError("not a file")
+
+        def part(place, size):
+            return os.pread(file.fileno(), size, place)
+        return imported(part)
+
+
+def imported(part):
+    """The same, from a function that reads a part of the file. Some programs have all that they need in one file of hundreds of MB."""
+    data = part(0, 1 << 16)
     try:
         pe = struct.unpack_from("<I", data, 60)[0]
         sections, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
@@ -79,12 +105,11 @@ def imports(path):
             return next(raw + address - start for size, start, raw_size, raw in table if start <= address < start + max(size, raw_size))
         at, found = offset(struct.unpack_from("<I", data, pe + 24 + (112 if wide else 96) + 8)[0]), set()
         for n in range(300):
-            if not (name := struct.unpack_from("<I", data, at + 20 * n + 12)[0]):
+            if not (name := struct.unpack("<I", part(at + 20 * n + 12, 4))[0]):
                 break
-            start = offset(name)
-            found.add(data[start:start + 100].partition(b"\0")[0].decode("ascii", "replace").lower())
+            found.add(part(offset(name), 100).partition(b"\0")[0].decode("ascii", "replace").lower())
         return found
-    except (struct.error, StopIteration):
+    except (struct.error, StopIteration, OverflowError):
         return set()
 
 
@@ -98,8 +123,24 @@ def beside(path):
                 if len(near) > 3000:
                     break
         needed = imports(path)
+        near |= {f"bin/{name.lower()}": f"bin/{name}" for name in (os.listdir(path.parent / "bin")[:3000] if "bin" in near else ())}
     except OSError:
         return ""
     stem = path.stem.lower()
-    own = [f"{stem}_data", f"{stem}.dll", f"{stem}.runtimeconfig.json", f"{stem}.exe.config", f"{stem}.pak", f"{stem}.pck", f"{stem}.dat", f"{stem}.ini"]
-    return next((near[name] for name in [*sorted(needed), *own] if name in near), "")
+    own = [f"{stem}_data", f"{stem}.dll", f"{stem}.runtimeconfig.json", f"{stem}.exe.config", f"{stem}.pak", f"{stem}.pck", f"{stem}.dat", f"{stem}.ini",
+           f"bin/{stem}.dll"]
+    found = next((near[name] for name in [*sorted(needed), *own] if name in near), "")
+    # Libraries that it only opens later, and a folder that has its name, such as "ventoy" beside Ventoy2Disk.exe.
+    return found or next((near[name] for name in sorted(near) if name.endswith(".dll") or
+                          len(name) > 4 and stem.startswith(name) and (path.parent / near[name]).is_dir()), "")
+
+
+def installs(path):
+    """True if the file seems to be an installer, by its name or by the program that made it."""
+    if str(path).lower().endswith(".msi") or re.search(r"setup|install", f"{os.path.basename(path)} {windows.product(path)}", re.I):
+        return True
+    try:
+        start, _size = read(path, 2 << 20)
+    except OSError:
+        return False
+    return any(maker in start for maker in (b"Inno Setup", b"Nullsoft", b"InstallShield", b"WixBurn", b".wixburn"))

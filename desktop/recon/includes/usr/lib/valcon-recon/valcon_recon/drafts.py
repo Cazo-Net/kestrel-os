@@ -5,9 +5,12 @@ knows. The hunter says how the bug works and what it is good for, because no sca
 """
 import datetime
 import difflib
+import html
 import json
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
+from urllib.parse import unquote
 
 from valcon_ai.scope import ScopeError, Target, matches, parse_host
 from valcon_ai.text import clean, line
@@ -28,14 +31,28 @@ SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | 
 # A setting with a password or key, as in a file that a server gave away. A value of stars is covered already. A value without
 # quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
 NAME = r"""(?:passw(?:or)?d|passphrase|(?:(?<![a-z])|db|user|root|admin|mail|smtp)pass(?![a-z])|pwd(?!\s*=\s*/)|secret|token|(?:api|app|access|private|encryption)[_-]?key)[\w-]{0,40}"""
-VALUES = [re.compile(x, re.I) for x in (
+BLOCK, PART, QUOTED, QUERY, ELEMENT, BARE, LOGIN = VALUES = [re.compile(x, re.I) for x in (
+    # name: | with the value in the lines below, which stand further in
+    rf"""(?m:^)((?P<in>[^\S\n]*)(?:- )?\\?["']?[\w.-]{{0,99}}?{NAME}\\?["']?[^\S\n]*:[^\S\n]*[|>][^\n]*\n)(?P=in)[^\S\n]+\S[^\n]*(?:\n(?:[^\S\n]*\n)*(?P=in)[^\S\n]+\S[^\n]*)*""",
+    # a part of a form that is sent in parts: the value stands below an empty line
+    rf"""(\bform-data;[^\n]{{0,200}}?\bname=\\?["']?[\w.\[-]{{0,40}}?{NAME}\]?\\?["']?[^\n]*\n(?:[^\r\n]+\r?\n)*\r?\n)(?!\*+\r?(?:\n|$))(?:(?!\r?\n--)[\s\S])+""",
     # name = "value", "name": "value", 'name' => 'value', ['name'] = 'value', define('name', 'value'), name="..." value="..."
     rf"""({NAME}(?:\\?["']\]?)?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
     rf"""([?&][\w.%\[-]{{0,40}}?{NAME}(?:\]|%5D)?=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
     rf"""(<[\w:.-]{{0,40}}?{NAME}>)(?!\*+<)[^<\n]+""",
     rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|&[\w.%\[\]-]+=|$))(?!\\?["'])[^\s][^\n]*""",
     r"""(\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@\[]*:)(?!\*+@)(?!\d{1,5}(?:[/"',?#)\s]|$))[^\s"<>]+(?=@)""")]
+# In a form, "&" ends a value. Not so after a colon. pwd is a password there, never a folder.
+AFTER_COLON = re.compile(rf"""({NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=?)[^\S\n]*)(?!\*+(?:[\s"'),;}}@&]|$))(?!\\?["'])[^\s][^\n]*""", re.I)
+FIELD = re.compile(rf"""({NAME.replace(r"(?!\s*=\s*/)", "")}[\w.%\[\]-]*\s*=).+""", re.I)
 SECRETS += [("a password or key", look) for look in VALUES]
+
+# The patterns above miss some forms, whatever they are. So this one only finds the lines that a person has to look at, and is broad on purpose:
+# a word for something secret, without asking what follows, and stars, which can also have replaced too little or too much.
+LOOK = re.compile(r"""\*{4}|(?<!by)(?<!com)pass(?!ed\b|es\b|ing\b|ive|age|enger|port)|(?:kenn|pass)wort|contrase|senha|parola|mot[ ]de[ ]passe|пароль|كلمة[ ](?:ال)?(?:مرور|سر)|密码|パスワード|비밀번호
+    |pwd|psk|\bpin\b|\botp\b|secret|token|credential|\bcreds?\b|key\W{0,8}[:=]|[_-]key|(?:api|access|private|encryption)[ ]?key|cookie|sess(?:ion)?[ _-]?id|bearer|jwt
+    |authori[sz]ation|\bauth\b|auth[_-]|\bhash|\bsalt\b|signature|\bsig=|community|:[$]\w{1,8}[$]|\bAKIA|\beyJ
+    |(?<!\S)(?:-u|--user|--proxy-user)\b|(?<!\S)-p[^\s\d]|[^\s/:@]{1,60}[:/][^\s/@]{1,200}@|//[^\s/@]{1,200}@""", re.I | re.X)
 
 
 @dataclass
@@ -116,13 +133,24 @@ def held(text):
     return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
 
 
+def to_look_at(text):
+    """The lines of a text that can hold something secret, each with the line below it, as the value can stand there."""
+    lines, found = text.split("\n"), []
+    for n, row in enumerate(lines):
+        # also as a browser or a server reads it: &quot;password&quot;, p%61ssword, and letters that only look like others
+        if any(LOOK.search(unicodedata.normalize("NFKC", x)) for x in dict.fromkeys((row, html.unescape(row), unquote(row), unquote(html.unescape(row))))):
+            found += [n, n + 1]
+    kept = [lines[n] for n in dict.fromkeys(found) if n < len(lines) and lines[n].strip()]
+    return kept or (text.split("\n")[:1] if held(text) else [])
+
+
 def mask_body(text):
     """The same for what a request sends: a form, or an address with one. There, a value ends at the next & and nowhere else."""
-    address, form = re.match(r"([a-z]+://[^?\s]*\?)?(.*)", text, re.S).groups()
-    if not re.match(r"[\w.%\[\]-]+=[^\n]*\Z", form):
+    if "\n" in text.rstrip("\r\n"):
         return mask(text)
-    parts = [part.partition("=") for part in form.split("&")]
-    return mask(address or "") + "&".join(f"{name}=********" if value and re.search(NAME, name, re.I) else mask(name + sep + value) for name, sep, value in parts)
+    for look in (QUOTED, ELEMENT, LOGIN, AFTER_COLON):      # these can hold a & themselves
+        text = look.sub(r"\1********", text)
+    return "&".join(mask(FIELD.sub(r"\1********", part)) for part in text.split("&"))
 
 
 def mask(text):

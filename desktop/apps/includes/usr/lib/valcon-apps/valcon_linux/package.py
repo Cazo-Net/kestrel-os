@@ -18,7 +18,7 @@ import tempfile
 sys.path.insert(0, "/usr/lib/valcon-apps")
 
 from valcon_store import debian  # noqa: E402
-from valcon_store.debian import Refused, say  # noqa: E402
+from valcon_store.debian import Failed, Refused, say  # noqa: E402
 
 LARGEST = 4 << 30
 
@@ -49,14 +49,22 @@ def name_of(path):
     return name
 
 
-def check(path, name, mine):
-    """Raise Refused when the package would touch Valcon itself or push something out."""
+def state(name):
+    """What dpkg says about this package: how far it is installed, and in which version."""
+    status, _, version = ask("/usr/bin/dpkg-query", "--show", "--showformat=${db:Status-Status} ${Version}", name).partition(" ")
+    return status, version
+
+
+def check(path, name, mine, missing=""):
+    """Raise Refused when the package would touch Valcon itself or push something out. missing: why Debian's lists couldn't be fetched."""
     if name in mine:
         raise Refused(f"{name} is a part of Valcon, and gets its updates with the system")
     code, new, gone, errors = debian.plan("install", path)
     new, gone = ({n.split(":")[0] for n in names} for names in (new, gone))
     if gone:
         raise Refused("It doesn't fit beside: " + ", ".join(sorted(gone)[:5]))
+    if code and missing and "downgraded" not in errors:
+        raise Failed(missing)   # what it needs may be in the lists that didn't come
     if code or name not in new:
         if "Unmet dependencies" in errors or "unmet dependencies" in errors or "Depends" in errors:
             raise Refused("It needs parts that this system doesn't have. It may be made for another version of Debian or for Ubuntu")
@@ -82,16 +90,23 @@ def main(argv):
                     raise Refused("The file has changed. Open it again")
             name = name_of(path)
             say(percent=0)
-            fresh = debian.fetch_lists()
-            check(path, name, mine)
-            before = ask("/usr/bin/dpkg-query", "--show", "--showformat=${db:Status-Status}", name)
+            missing = debian.fetch_lists()
+            if debian.broken():   # before anything is asked, because what was cut off may be this very package
+                debian.mend()
+                if state(name) == ("installed", ask("/usr/bin/dpkg-deb", "--field", path, "Version")):
+                    say(done=True, package=name)
+                    return 0
+            check(path, name, mine, missing)
+            before = state(name)[0]
             code, errors = debian.act("install", path)
             if code:
                 if before != "installed":   # half of it would make apt fail for every other package from then on
                     ask(*debian.APT, "remove", "--", name)
-                lines = [line.removeprefix("E: ") for line in errors.splitlines() if line.startswith("E: ")]
-                raise Refused(lines[0] if lines and fresh else "The package could not be installed. Is the internet connected?")
-    except (Refused, OSError) as e:
+                raise Failed(debian.reason(errors))
+    except Refused as e:
+        say(error=str(e), final=True)
+        return 1
+    except (Failed, OSError) as e:
         say(error=str(e))
         return 1
     say(done=True, package=name)

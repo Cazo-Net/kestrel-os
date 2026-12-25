@@ -232,7 +232,9 @@ def layout():
         return   # it only crashed while it was asked to stop or restart
     config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
     mine = config / "plasma-org.kde.plasma.desktop-appletsrc"
-    kept = mine.with_name(mine.name + ".before-crash")
+    # One from an earlier day can be the user's own, and the one that crashes now the standard one.
+    names = (mine.with_name(f"{mine.name}.before-crash{n}") for n in ("", *(f"-{n}" for n in range(2, 1000))))
+    kept = next(name for name in names if not name.exists())
     tried = STATE / "layout-tried"
     reset = mine.exists() and not tried.exists()
     if reset:

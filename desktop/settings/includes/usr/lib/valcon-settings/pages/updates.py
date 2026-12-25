@@ -3,6 +3,7 @@ import datetime
 import json
 import pathlib
 import re
+import time
 
 from PySide6.QtWidgets import QInputDialog
 
@@ -12,6 +13,8 @@ from widgets import Page, Row, Switch, button
 LISTS = pathlib.Path("/var/lib/apt/lists")
 STATUS = pathlib.Path("/var/lib/dpkg/status")
 RESTART = pathlib.Path("/run/reboot-required")
+INFO = pathlib.Path("/var/lib/dpkg/info")
+SHARED = "libc6", "libssl3t64", "libgnutls30t64", "libglib2.0-0t64", "libsystemd0"     # nearly every program holds one of them open
 UNDO = "/usr/bin/valcon-undo"
 LOCKS = pathlib.Path("/var/lib/dpkg/lock-frontend"), LISTS / "lock", pathlib.Path("/var/cache/apt/archives/lock")
 OTHER = "Another program is installing something, for example the automatic security updates. Valcon waits until it is done, then "
@@ -49,6 +52,13 @@ def in_use(table=pathlib.Path("/proc/locks")):
     """Does another program install something? Only root may open apt's locks, but the kernel's table names their files."""
     held = set(re.findall(r"^\d+: POSIX +ADVISORY +WRITE +-?\d+ \S+:(\d+) ", table.read_text(), re.M))
     return any(str(path.stat().st_ino) in held for path in LOCKS if path.exists())
+
+
+def restart():
+    """Does an update wait for a restart? Linux says so itself. The libraries don't, but running programs keep the old ones."""
+    started = time.time() - float(pathlib.Path("/proc/uptime").read_text().split()[0])
+    lists = (INFO / f"{name}:amd64.list" for name in SHARED)     # dpkg writes these when it installs a package
+    return RESTART.exists() or any(path.stat().st_mtime > started for path in lists if path.exists())
 
 
 def by_itself():
@@ -93,7 +103,7 @@ class Updates(Page):
         self.list = self.card("Waiting")
 
     def load(self):
-        return {"waiting": waiting(), "checked": checked(), "auto": by_itself() if has("unattended-upgrade") else None, "restart": RESTART.exists(), "live": live(), "past": earlier()}
+        return {"waiting": waiting(), "checked": checked(), "auto": by_itself() if has("unattended-upgrade") else None, "restart": restart(), "live": live(), "past": earlier()}
 
     def show_state(self, state):
         found, when = state["waiting"], state["checked"]

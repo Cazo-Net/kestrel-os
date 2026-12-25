@@ -25,7 +25,7 @@ os.environ.pop("XDG_DATA_HOME", None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
-from valcon_apps import way
+from valcon_apps import sandbox, way
 from valcon_apps.addon import Problem
 from valcon_linux import apps, look, package, seal
 from valcon_store import debian
@@ -152,7 +152,7 @@ class TestLook(Base):
         """What the part that runs as root lets through. apt itself is played here."""
         plans = {"good-tool": (0, {"good-tool", "libx:amd64"}, set(), ""), "pushy": (0, {"pushy"}, {"firefox-esr"}, ""), "again": (0, set(), set(), ""),
                  "lost": (100, set(), set(), "The following packages have unmet dependencies"), "valcon-system": (0, {"valcon-system"}, set(), "")}
-        said, did = [], []
+        said, did, missing, cut = [], [], "", False
         part = HOME / "part"
         part.write_text("valcon-system\nfirefox-esr\n")
         make = tempfile.TemporaryDirectory
@@ -161,7 +161,8 @@ class TestLook(Base):
             did.append((job, path, os.stat(path).st_uid, os.path.dirname(path) != str(self.downloads)))
             return 0, ""
         with mock.patch.object(debian, "PART_OF_VALCON", str(part)), mock.patch.object(package, "say", lambda **w: said.append(w)), \
-                mock.patch.object(debian, "fetch_lists", lambda: True), mock.patch.object(debian, "act", act), mock.patch.object(package.signal, "signal"), \
+                mock.patch.object(debian, "fetch_lists", lambda: missing), mock.patch.object(debian, "broken", lambda: bool(cut)), \
+                mock.patch.object(debian, "mend", lambda: did.append("mend")), mock.patch.object(debian, "act", act), mock.patch.object(package.signal, "signal"), \
                 mock.patch.object(package.tempfile, "TemporaryDirectory", lambda dir, prefix: make(prefix=prefix)):
             for name, words in (("good-tool", None), ("pushy", "beside: firefox-esr"), ("again", "newer one is here"), ("lost", "parts that this system"),
                                 ("valcon-system", "part of Valcon")):
@@ -181,6 +182,18 @@ class TestLook(Base):
             self.assertEqual(package.main([str(self.deb()), "a" * 24]), 1)   # exchanged after the store showed it
             self.assertIn("has changed", said[-1]["error"])
             self.assertEqual(len(did), 1)
+            # A power cut stopped the last try. What is repaired may be this package already, or something else.
+            cut, path = True, self.deb()
+            for state, does in ((("installed", "1.0"), ["mend"]), (("installed", "0.9"), ["mend", "install"]), (("", ""), ["mend", "install"])):
+                did.clear()
+                with mock.patch.object(package, "state", lambda _n: state), mock.patch.object(debian, "plan", lambda job, path: plans["good-tool"]):
+                    self.assertEqual(package.main([str(path), apps.key_of(path)]), 0)
+                self.assertEqual([d if d == "mend" else d[0] for d in did], does)
+            # Without Debian's lists nobody knows whether it fits.
+            cut, missing, path = False, "Failed to fetch https://deb.debian.org/x", self.deb("lost")
+            with mock.patch.object(debian, "plan", lambda job, path: plans["lost"]):
+                self.assertEqual(package.main([str(path), apps.key_of(path)]), 1)
+            self.assertEqual(said[-1], {"error": missing})
 
 
 class TestWay(Base):
@@ -198,11 +211,11 @@ class TestWay(Base):
 
     def test_files_of_a_client(self):
         one = HOME / "engagements/one"
-        for folder in ("home/Downloads", "work", "inbox", "screenshots"):
+        for folder in ("home/Downloads", "work", "inbox", "tool-home", "screenshots"):
             (one / folder).mkdir(parents=True)
         (one / "scope.toml").touch()
         (HOME / "engagements/notes/home").mkdir(parents=True)   # not a client
-        for name in ("home/Downloads/a", "work/a", "inbox/a"):
+        for name in ("home/Downloads/a", "work/a", "inbox/a", "tool-home/a"):
             (one / name).write_bytes(appimage())
             self.assertEqual(way.decide(str(one / name))["side"], "client", name)
         (self.downloads / "in").symlink_to(one / "work/a")
@@ -282,6 +295,11 @@ class TestApps(Base):
         if not pathlib.Path(seal.INSIDE).exists():
             self.skipTest("needs Valcon's files in /usr/lib")
 
+    def test_the_sandbox_for_reading_a_package(self):
+        with mock.patch.dict(os.environ, SOME_KEY="outside only"):
+            p = subprocess.run(sandbox.wrap(["cat", "/proc/1/environ"]), capture_output=True, text=True)   # process 1 is bubblewrap
+        self.assertEqual((p.returncode, "outside only" in p.stdout), (0, False), p.stderr)
+
     def test_a_program_that_attacks(self):
         listeners = []
         for name in ("\0valcon-test", str(HOME / "bus")):
@@ -360,6 +378,11 @@ class TestApps(Base):
             self.assertEqual(apps.open_file(path, everything), 0)
             self.assertTrue((apps.FILES / "late").exists())
             (apps.FILES / "late").unlink()
+
+    def test_saved_files_can_not_run_outside(self):
+        path = self.file("a.AppImage", appimage(RUN + "(home / 'Apps/new').write_text('#!/bin/sh'); (home / 'Apps/new').chmod(0o755)\n"))
+        self.assertEqual(apps.open_file(path), 0)
+        self.assertEqual(oct((apps.FILES / "new").stat().st_mode & 0o777), oct(0o644))
 
     def test_what_a_program_learns_about_its_user(self):
         path = self.file("a.AppImage", appimage(RUN + "import pwd, re\nwho = pwd.getpwuid(os.getuid())\n"

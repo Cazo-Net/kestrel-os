@@ -67,6 +67,8 @@ public:
 	/** Go there in the active folder. A file is chosen in its folder. */
 	void go(const QUrl &url);
 	void open(const KFileItemList &items);
+	/** The same, however many they are. */
+	void openAll(const KFileItemList &items);
 	/** Come to the front. */
 	void raiseHere();
 	/** The menu for the chosen files, or for the folder. The caller owns it. */
@@ -142,4 +144,5 @@ private:
 	bool m_wantsPlaces, m_wantsDetails, m_atStart = false;
 	int m_room = 0;	// that the buttons need with their words
 	int m_erasing = 0;	// jobs
+	QSet<QUrl> m_leaving;	// files that they work on
 };
