@@ -39,7 +39,9 @@ class Waiting(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.log = pathlib.Path(self.folder.name, "log/updates.log")
-        self.admin["updates"].__globals__.update(OLDER_LINUX="/none", LOG=self.log)
+        self.ready, self.archives, self.power = (pathlib.Path(self.folder.name, name) for name in ("ready", "archives", "power"))
+        self.archives.mkdir()
+        self.admin["updates"].__globals__.update(OLDER_LINUX="/none", LOG=self.log, READY=self.ready, ARCHIVES=self.archives, POWER=self.power)
         self.clock, self.ran = 0, []
 
     def apt(self, what="install", **answers):
@@ -121,6 +123,11 @@ class Waiting(unittest.TestCase):
         self.apt("check", list=["E: Failed to fetch https://host/apt/dists/trixie/InRelease  503  Service Unavailable\nE: Some index files failed to download.", ""])
         self.assertEqual((self.ran, self.clock), (["list", "list"], 5))
 
+    def test_without_a_connection_it_says_so_at_once(self):
+        with self.assertRaises(SystemExit):
+            self.apt("check", list=["E: Failed to fetch http://deb.debian.org/debian/dists/trixie/InRelease  Temporary failure resolving 'deb.debian.org'"])
+        self.assertEqual((self.ran, self.clock), (["list"], 0))
+
     def test_more_tries_are_no_help_for_a_full_disk(self):
         self.assertRegex(self.failed(download=["E: You don't have enough free space in /var/cache/apt/archives/."]), "^The disk is too full.*Nothing was changed")
         self.assertEqual((self.ran.count("download"), self.clock), (1, 0))
@@ -162,6 +169,26 @@ class Waiting(unittest.TestCase):
         self.assertEqual(self.background(auto='APT::Periodic::Unattended-Upgrade "0";'), [])
         self.assertEqual(self.background(auto=""), [])
         self.assertEqual(self.background(live="/"), [])     # from a stick, where downloads are gone after a restart
+
+    def cable(self, plugged):
+        for name, kind, state in (("AC", "Mains", plugged), ("BAT0", "Battery", "1")):
+            (self.power / name).mkdir(parents=True, exist_ok=True)
+            (self.power / name / "type").write_text(kind + "\n")
+            (self.power / name / "online").write_text(state + "\n")
+
+    def test_the_background_waits_on_battery(self):
+        self.cable("0")
+        self.assertEqual(self.background(), [])
+        self.cable("1")
+        self.assertEqual(self.background(), ["list", "download"])
+
+    def test_the_install_takes_what_the_background_downloaded(self):
+        self.background()
+        (self.ready / "a_2_all.deb").write_text("package")
+        (self.ready / "partial/b_2_all.deb").write_text("half")
+        self.apt()
+        self.assertEqual(sorted(path.name for path in self.archives.iterdir()), ["a_2_all.deb"])
+        self.assertEqual(sorted(path.name for path in self.ready.iterdir()), ["partial"])
 
     def test_the_background_never_waits_and_never_speaks(self):
         self.assertEqual(self.background(list=[TAKEN[1]]), ["list"])
