@@ -14,6 +14,10 @@ from .text import line
 FILE = "bounty.json"             # the program's rules, in the client's folder
 RATE = 10                        # requests a second, until the hunter enters what the program allows
 TEMPLATES = "/usr/share/nuclei-templates"
+# Databases, containers and control panels that are often open by mistake. naabu's list of common ports misses most of them, even
+# the one of 1,000. Ports of machines in factories and hospitals are left out on purpose, as some of those can't stand a scan.
+EXPOSED = ("1099,1521,1883,2181,2222,2375,2376,2379,4040,4369,4443,4848,5555,5601,5672,5984,5985,5986,6066,6379,6443,7001,7443,7474,8086,8089,"
+           "8123,8161,8200,8291,8500,8834,8983,9000,9001,9042,9090,9092,9200,9300,9443,10250,10255,10443,11211,11434,15672,27017,50000,61616")
 HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
 FIXED = re.compile(r"""^ *(?:@Host:|-) *["']?https?://[A-Za-z0-9]""")     # a fixed address in a check
 

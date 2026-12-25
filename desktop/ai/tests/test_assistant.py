@@ -119,9 +119,15 @@ class ToolsTest(unittest.TestCase):
                 of(name, target)
 
     def test_options_that_a_tool_needs_for_a_right_result(self):
-        self.assertEqual(self.build("naabu", ["example.com"])[0][-2:], ["-eh", "203.0.113.8/29"])
+        self.assertIn("-eh 203.0.113.8/29", " ".join(self.build("naabu", ["example.com"])[0]))
         self.assertNotIn("-eh", self.build("naabu", ["example.com"], s=scope(exclude=["pay.example.com"]))[0])
         self.assertNotIn("-json", self.build("naabu", ["203.0.113.1"])[0])
+        for options, top in (([], "100"), (["top=1000"], "1000")):
+            argv = self.build("naabu", ["203.0.113.1"], options)[0]
+            self.assertEqual((argv.count("-top-ports"), argv[argv.index("-top-ports") + 1]), (1, top))
+            self.assertIn("6379", argv[argv.index("-p") + 1].split(","))      # Redis is in neither list
+        argv = self.build("naabu", ["203.0.113.1"], ["ports=80"])[0]
+        self.assertEqual((argv.count("-p"), "-top-ports" in argv), (1, False))
         self.assertIn("-json", self.build("naabu", ["2001:db8::1"])[0])
         self.assertIn("-nfs", self.build("httpx", ["http://example.com"])[0])
         self.assertNotIn("-nfs", self.build("httpx", ["http://example.com"], ["ports=8080"])[0])
@@ -432,6 +438,12 @@ class ChatTest(unittest.TestCase):
         self.assertIn("could not reach the targets", self.model.seen[-1][-1]["content"])
         self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
         self.assertNotIn("could not reach the targets", self.model.seen[-1][-1]["content"])
+
+    def test_nucleis_results_are_not_called_complete(self):
+        self.tool("nuclei", "echo '[test-check] [http] [low] http://www.example.com'")
+        self.answers = [True]
+        self.chat(("run_tool", {"tool": "nuclei", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertIn("this list may not be complete", self.model.seen[-1][-1]["content"])
 
     def test_targets_from_an_earlier_run_are_filtered(self):
         self.tool("subfinder", "printf 'a.example.com\\nevil.net\\nb.example.com\\n'")
