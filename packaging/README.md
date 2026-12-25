@@ -41,7 +41,8 @@ the four packages with it, and put them into `OUT`. `update-files.sh` stops unti
 
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
 to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
-way of its own in `valcon-system.postinst`, or a package of its own.
+way of its own in `valcon-system.postinst`, or a package of its own. A commit whose message ends with the line
+`Image-Build-Only: yes` is left out: it changes how an image is built, but nothing that an installed system needs.
 
 A file that the image has in no package, such as `/etc/xdg/mimeapps.list`, needs one line in `update-files.sh` that gives
 it a `path` in `$files_in`. The update then puts it in place, but only where its content is one that Valcon gave it

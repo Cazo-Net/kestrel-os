@@ -29,12 +29,16 @@ apt-get update
 apt-get install -y --no-install-recommends build-essential cmake dpkg-dev pkgconf \
 	"libggml1=$ggml" "libggml-dev=$ggml"
 
-src=$(mktemp -d)
+src=/tmp/valcon-build	# always the same, because its name ends up in compiled programs
+rm -rf "$src"
+mkdir "$src"
 cd "$src"
 chmod 755 "$src"
 apt-get source "llama.cpp=$llama"
 apt-get download "libggml1=$ggml"
 cd llama.cpp-*/
+# The files in the package get the time of Debian's source, not of today, so that every build gives the same package.
+export SOURCE_DATE_EPOCH=$(dpkg-parsechangelog -S Timestamp)
 
 # Only the server, with its own libraries linked in. The web page, model downloads over
 # HTTPS and the RPC code are not needed, so they are left out.

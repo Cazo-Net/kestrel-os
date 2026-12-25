@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
-# Names this build of the image, so that a stick notices when it holds a newer one.
-cat /proc/sys/kernel/random/uuid > /usr/share/valcon/image-id
+# Names this image, so that a stick notices when it holds a newer one. It comes from what is in the image:
+# build.sh wrote a checksum of Valcon's own files here, and Debian's packages are added to it.
+id=$({ cat /usr/share/valcon/image-id; dpkg-query -W; } | sha256sum | cut -c1-32)
+echo "$id" > /usr/share/valcon/image-id
 # The start of the live system asks for the passphrase, so it needs cryptsetup.
 echo 'CRYPTSETUP=y' >> /etc/cryptsetup-initramfs/conf-hook
 chmod +x /usr/bin/valcon-storage /usr/bin/valcon-storage-window /etc/initramfs-tools/hooks/valcon-storage \

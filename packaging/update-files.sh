@@ -9,6 +9,8 @@
 # A file that was changed once stays in the list for good, also when a later commit takes the
 # change back: dpkg deletes a file that is missing from the next version of its package.
 # It stops at a change that an update can't carry, so that none is left out without a word.
+# A commit that only changes how an image is built, and not what is in it, says so with the line
+# "Image-Build-Only: yes" at the end of its message. An update leaves it out.
 # Needs the repository's history back to that image.
 set -eu
 top=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,7 +36,8 @@ taken_back() {
 # So the number has to be newer than the last change of the file.
 kde_programs() {
 	raised=$(git -C "$top" log -1 --format=%H -G '^version=' "$base..HEAD" -- "$kde/apps/build.sh")
-	[ -n "$raised" ] && git -C "$top" diff --quiet "$raised" HEAD -- "$1" ||
+	[ -n "$raised" ] && later=$(git -C "$top" log --no-merges --invert-grep --grep='^Image-Build-Only: yes$' --format=%h "$raised..HEAD" -- "$1") &&
+		[ -z "$later" ] ||
 		stop "$1" "raise the number after ~valcon in $kde/apps/build.sh, and add those packages to the update"
 }
 
@@ -48,7 +51,7 @@ known() {
 }
 
 list() {
-	changed=$(git -C "$top" log --no-renames --format= --name-only -c "$base..HEAD" -- desktop) || exit 1
+	changed=$(git -C "$top" log --invert-grep --grep='^Image-Build-Only: yes$' --no-renames --format= --name-only -c "$base..HEAD" -- desktop) || exit 1
 	printf '%s\n' "$changed" | LC_ALL=C sort -u |
 	while read -r file; do
 		case $file in
@@ -75,7 +78,8 @@ list() {
 			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/hooks/9910-valcon-qml.hook.chroot) continue ;;    # an installed system compiles at the first login
 			desktop/desktops/kde/prepare.sh | desktop/common/hooks/0900-valcon-fast-boot.hook.chroot)    # for that hook, and for live systems
-				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" > "$kept"
+				# The same sound with another number of the file
+				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" | sed 's/^\(oggenc .*\) -s 1 /\1 /' > "$kept"
 				git -C "$top" show "$base:$file" | cmp -s - "$kept" && continue
 				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built

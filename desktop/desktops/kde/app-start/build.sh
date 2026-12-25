@@ -15,6 +15,8 @@
 set -eu
 
 snapshot=20261220T000000Z
+# The time of the files in the packages. That of the changelog below came later than the first builds.
+export SOURCE_DATE_EPOCH=1798000000
 
 here=$(realpath "$(dirname "$0")")
 out=$1
@@ -23,7 +25,9 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=noautodbg
 
 list=/etc/apt/sources.list.d/valcon-app-start.list
 echo "deb-src [check-valid-until=no] http://snapshot.debian.org/archive/debian/$snapshot trixie main" > "$list"
-src=$(mktemp -d)
+src=/tmp/valcon-build	# always the same, because its name ends up in compiled programs
+rm -rf "$src"
+mkdir "$src"
 trap 'rm -rf "$list" "$src"' EXIT
 chmod 755 "$src"
 apt-get update
