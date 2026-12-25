@@ -372,6 +372,24 @@ class Findings(Base):
         self.assertEqual([i["reported"] for i in r.issues], [True, False])
         self.assertNotIn("admin", json.dumps(self.space.findings()))
 
+    def test_a_result_whose_data_changes_is_still_confirmed_if_it_is_the_only_one(self):
+        r = self.with_issue()
+        first = {k: v for k, v in r.issues[0].items() if k not in ("id", "reported")}
+        shows = lambda *texts: [r.issues.clear(), *(r.add_issue(first | {"shown": [t]}) for t in texts)] and [i["reported"] for i in r.issues]
+        shows("monday")
+        r.to_report(r.issues[0], "Secrets", "high", "", "")
+        self.assertEqual(shows("tuesday"), [True])
+        self.assertEqual(shows("tuesday", "monday"), [False, True])
+        self.assertEqual(shows("tuesday", "wednesday"), [False, False])
+        self.space.write_findings([f | {"from": [o[:3] for o in f["from"]]} for f in self.space.findings()])      # as PR 147 kept it
+        self.assertEqual(shows("tuesday"), [True])
+        r.out_of_report(findings.put(self.space, 1, None))
+        self.assertEqual(shows("tuesday"), [False])
+        shows("admin", "root")
+        r.to_report(r.issues[0], "Secrets", "high", "", "")
+        self.assertEqual(shows("root"), [False])        # the one that nobody confirmed
+        self.assertEqual(shows("root", "admin"), [False, True])
+
     def test_a_finding_from_an_earlier_valcon_gives_its_issue_back(self):
         r = self.with_issue()
         r.add_issue({**r.issues[0], "check": "other", "title": "Other"})
@@ -413,7 +431,7 @@ class Findings(Base):
 
     def test_passwords_are_covered_to_their_end(self):
         for text in ("DB_PASSWORD=Hunter&2024", "DB_PASSWORD=Hu&nter2024", "DB_PASS=Hunter 2024, x", "define('DB_PASSWORD', 'Hu,nter&2024');", "password: it'sHunter2024",
-                     "mysql://user:Hu@nter2024@db.test/shop", "redis://:Hunter2024@h", '"password": "Hu\\"nter2024", "a": 1', r'{\"secret\":\"Hunter2024\"}', "'password' => 'Hunter2024',",
+                     "mysql://user:Hu@nter2024@db.test/shop", "redis://:Hunter2024@h", '"password": "Hu\\"nter2024", "a": 1', r'{\"secret\":\"Hunter2024\"}', "'password' => 'Hunter2024',", "$config['db_password'] = 'Hunter2024';", '$c["db_password"] = Hunter&2024',
                      "<password>Hunter2024</password>", '<add key="DbPassword" value="Hunter2024"/>', "password: 'it''sHunter2024'", 'PASSWORD="Hunter 2024', "Server=db;Pwd=Hunter2024;Database=x",
                      "https://a.test/?id=1&token=Hunter2024&b=2", "spring.datasource.password=Hunter2024", "-----BEGIN RSA PRIVATE KEY-----\nHunter2024\n-----END RSA PRIVATE KEY-----"):
             with self.subTest(text):
@@ -427,6 +445,13 @@ class Findings(Base):
             self.assertEqual((drafts.mask(text), drafts.held(text)), (text, []))
         step = findings.first_step({"at": "https://a.test/", "repeat": "curl -X 'POST' -d 'user=a&password=x&y' -H 'X-Api-Key: abc' 'https://a.test/'"})
         self.assertEqual(step, "1. Run: curl -X 'POST' -d 'user=a&password=********&y' -H 'X-Api-Key: ********' 'https://a.test/'")
+        for body, covered in (("password=admin&username=root&go=1", "password=********&username=root&go=1"), ('{"password":"a&b","x":1}', '{"password":"********","x":1}'), ("login[password]=a", "login[password]=********")):
+            step = findings.first_step({"at": "https://a.test/", "repeat": f"curl -X 'POST' -d '{body}' 'https://a.test/'"})
+            self.assertEqual(step, f"1. Run: curl -X 'POST' -d '{covered}' 'https://a.test/'")
+        began = time.monotonic()
+        drafts.held("\n" * 48000)
+        drafts.mask("password" + "\n" * 48000)
+        self.assertLess(time.monotonic() - began, 5)
 
     def test_one_finding_can_be_in_several_places(self):
         r = self.with_issue()
@@ -783,6 +808,29 @@ class Window(Base):
         self.assertEqual((f["impact"], f["target"], w.unsaved), ("Only here.", "https://www.example.com:443/.env", {}))
         w.recon.add_issue({k: v for k, v in gone.items() if k not in ("id", "reported")})
         self.assertTrue(w.recon.issues[0]["reported"])
+
+    def test_an_issue_that_arrives_while_its_text_is_open_is_confirmed(self):
+        self.with_issue()
+        w = self.open(None)
+        gone = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
+        for shown in ([], ["other"]):
+            w.recon.issues.clear()
+            w.recon.add_issue(gone | {"shown": []})
+            w.confirm(w.recon.issues[0])
+            self.texts_of(w)["Why it matters"].setPlainText("Only here.")
+            w.show_report()
+            w.recon.issues.clear()
+            if shown:       # the issue is back, with other data
+                w.recon.add_issue(gone | {"shown": shown})
+                w.show_report()
+            app.processEvents()
+            next(r for r in w.side.findChildren(window.ReportRow) if r.isVisible() and "Not saved" in r.accessibleName()).click()
+            self.assertEqual(self.texts_of(w)["Why it matters"].toPlainText(), "Only here.")
+            if not shown:   # it arrives now
+                w.recon.add_issue(gone)
+            self.button(w, "Add it").click()
+            self.assertEqual(([i["reported"] for i in w.recon.issues], len(w.space.findings()), w.unsaved), ([True], 1, {}))
+            w.recon.out_of_report(findings.put(w.space, findings.every(w.space)[0]["id"], None))
 
     def test_a_finding_that_is_too_long_stays_in_the_form(self):
         w = self.open(None)
