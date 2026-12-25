@@ -405,8 +405,12 @@ def install(vm, a, check):
         time.sleep(2 * SLOW)
     if a.windows and not a.bitlocker:  # last, because "Encrypt system" takes the choice back
         x, y = vm.find("After", whole=True)  # the label, not the hint that names it
-        vm.click(x + WIDTH / 6, y - 77)  # the Windows partition in the bar "Current"
-        time.sleep(3 * SLOW)
+        for up in (94, 77, 110):  # the Windows partition in the bar "Current"; its height follows the font
+            vm.click(x + WIDTH / 6, y - up)
+            time.sleep(3 * SLOW)
+            vm.words()
+            if vm.button:
+                break
     if a.encrypt:
         vm.words()
         check("The installer takes a disk passphrase", vm.button is not None)
@@ -467,8 +471,8 @@ def start_windows(vm, check):
     """Choose Windows in the boot menu, then restart the machine."""
     boot_menu(vm)
     vm.screenshot("20-choose-system")
-    # The menu's thin font can read as "Hindows".
-    check("The start menu offers Valcon and Windows", vm.find("Boot Manager (on") is not None and vm.find("Advanced options for Valcon") is not None)
+    # The menu's thin font can read as "Hindows", and its "(on" as "{on".
+    check("The start menu offers Valcon and Windows", vm.find("Boot Manager") is not None and vm.find("Advanced options for Valcon") is not None)
     for k in ("down", "down", "ret"):
         vm.key(k)
         time.sleep(0.5)
@@ -602,7 +606,7 @@ def main():
         root = out.splitlines()[-1]
         check("It runs from the disk", "btrfs" in root and "[/@]" in root, root)
         (results / "disks.txt").write_text(out + "\n")
-        rc, out = vm.sh("for p in $(lsblk -nro NAME,TYPE,PTTYPE,PARTLABEL /dev/vda | awk '$2 == \"part\" && ($3 == \"dos\" || $4 ~ /^valcon/) {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && test -f /usr/sbin/ntfsresize && ! ls /usr/sbin/*.distrib")
+        rc, out = vm.sh("for p in $(lsblk -nro NAME,TYPE,PTTYPE,PARTLABEL /dev/vda | awk '$2 == \"part\" && ($3 == \"dos\" || $4 ~ /^valcon/) {print $1}'); do cat /sys/class/block/$p/start; done; test -f /usr/sbin/sfdisk && test -f /usr/sbin/ntfsresize && ! ls /usr/sbin/*.distrib > /dev/null 2>&1")
         check("Valcon's partitions start at full MiB, and the installer's own tools are gone", rc == 0 and out.split() != [] and all(int(s) % 2048 == 0 for s in out.split()), out)
         needs = [l for l in (TOP / "desktop/undo/packages.list").read_text().split("\n") if l and l[0] != "#"]
         rc, out = vm.sh(f"apt-mark showmanual {' '.join(needs)} | wc -l; swapon --show=NAME,SIZE --noheadings; valcon-undo list --json")
