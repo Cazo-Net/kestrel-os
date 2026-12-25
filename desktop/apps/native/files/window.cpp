@@ -48,6 +48,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
@@ -67,12 +68,14 @@
 #include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 using namespace std::chrono_literals;
 using Ask = KIO::AskUserActionInterface;
 
 static const int WIDE = 900, MIDDLE = 620;	// from these widths on there is room for the details, and for the places
 static const int MANY_COPIED = 1000;
+static const QString HINT = QStringLiteral("x-kde-passwordManagerHint");
 static const int MANY = 8;	// so many files open at once without a question
 static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
@@ -1702,6 +1705,19 @@ void Window::undo()
 	}
 }
 
+/** The history does not keep so many files. So without a window, this program goes on until something else is copied. */
+static void stay()
+{
+	static QEventLoopLocker *s_stay = nullptr;
+	static const auto s_until = QObject::connect(QApplication::clipboard(), &QClipboard::dataChanged, qApp, [] {
+		const QClipboard *board = QApplication::clipboard();
+		if (!board->ownsClipboard() || !board->mimeData()->hasFormat(HINT))
+			delete std::exchange(s_stay, nullptr);
+	});
+	if (!s_stay)
+		s_stay = new QEventLoopLocker;
+}
+
 void Window::copy(bool cut)
 {
 	const KFileItemList items = pane()->view()->chosen();
@@ -1709,9 +1725,12 @@ void Window::copy(bool cut)
 		return;
 	QMimeData *data = FolderModel::mimeData(items);
 	KIO::setClipboardDataCut(data, cut);
-	if (items.size() > MANY_COPIED)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
-		data->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+	const bool many = items.size() > MANY_COPIED;
+	if (many)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
+		data->setData(HINT, QByteArrayLiteral("secret"));
 	QApplication::clipboard()->setMimeData(data);
+	if (many)
+		stay();
 }
 
 /** Files that were cut look pale until they are pasted. */
