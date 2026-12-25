@@ -132,7 +132,8 @@ def controllers(state):
         CONTROLLERS.unlink(missing_ok=True)
         run("udevadm", "control", "--reload")
         # udev remembers a device's marks, and would give its rights back later. "remove" makes it forget them.
-        run("udevadm", "trigger", "--settle", "--action=remove", "--tag-match=valcon_steam", "--subsystem-match=hidraw", "--subsystem-match=misc")
+        run("udevadm", "trigger", "--settle", "--action=remove", "--tag-match=valcon_steam", "--subsystem-match=hidraw", "--subsystem-match=misc",
+            "--subsystem-match=usb")
         pathlib.Path("/run/udev/static_node-tags/uaccess/uinput").unlink(missing_ok=True)
         for device in filter(pathlib.Path.exists, devices):
             device.chmod(0o600)
@@ -140,6 +141,7 @@ def controllers(state):
                 os.removexattr(device, "system.posix_acl_access")
     run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=hidraw")
     run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=misc", "--sysname-match=uinput")
+    run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=usb", "--attr-match=idVendor=057e")    # for the Switch 2
 
 
 COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,

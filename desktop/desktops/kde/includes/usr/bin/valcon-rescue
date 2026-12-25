@@ -203,6 +203,10 @@ def crashed():
         head, text = f"{name} was closed", "The part of Valcon that draws the screen crashed and started again, and this app could not stay open."
     elif status in CRASHES or status in CRASH_CODES:
         head, text = f"{name} crashed", "It stopped because of a fault in the app. The rest of the computer is fine."
+    elif status == "127":  # this and 126 are what the shell says about a program that it can't start
+        head, text = f"{name} did not start", "A part that it needs is missing on this computer."
+    elif status == "126":
+        head, text = f"{name} did not start", "This computer can't run its file. It may be damaged, or made for another kind of computer."
     else:
         return
     # A crash within a minute of the last one adds nothing. Later ones get a new message, because

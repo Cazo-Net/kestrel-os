@@ -7,8 +7,10 @@ runs in the background, except for one sleeping thread in the window manager.
 | --- | --- |
 | An app freezes | `Meta+Shift+Q` asks, then ends it with everything it started, and offers to open it again |
 | A Steam game freezes | The same. The game and its Windows helpers end, Steam stays open |
+| A Windows game without Steam freezes | The same. Only that game ends |
 | An app in Client mode freezes | The question says that all windows of this client close, and then ends the workspace |
 | An app crashes | One sentence says so, with an **Open again** button |
+| An app doesn't start because a part is missing, or its file can't run here | One sentence says so |
 | The bar crashes | It comes back. If it keeps crashing, it comes back with the standard layout, and yours is kept |
 | The bar freezes | `Meta+Shift+Q` with no app active, or **Restart the Bar and Desktop** in the launcher |
 | The window manager crashes, or hangs for 30 seconds | It starts again. Apps made with Qt, such as Valcon's own, stay open. Others, such as Firefox and games, close |
