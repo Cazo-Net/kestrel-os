@@ -131,7 +131,7 @@ class ToolsTest(unittest.TestCase):
         argv, targets = self.build("nuclei", ["www.example.com"], ["severity=high,critical"])
         self.assertEqual(argv[:3], ["nuclei", "-l", "/tmp/list"])
         self.assertIn("-ni", argv)
-        self.assertEqual(argv[-2:], ["-severity", "high,critical"])
+        self.assertEqual(argv[argv.index("-severity") + 1], "high,critical")  # "-eid" follows where Nuclei's checks are installed
         self.assertEqual(targets, ["www.example.com"])
         argv, _ = self.build("ffuf", ["www.example.com"])
         self.assertIn("https://www.example.com/FUZZ", argv)

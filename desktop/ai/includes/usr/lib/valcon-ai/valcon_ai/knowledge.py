@@ -47,7 +47,7 @@ please put really right same say says see she should so some something still suc
 there these they thing things this those through to too try trying up us use used using ve very want wanted wants was way we well were
 what when where which while who whole why will with without won work working works would yet you your valcon
 wheres whats hows whos theres heres im ive id dont cant wont didnt isnt arent doesnt wasnt couldnt shouldnt wouldnt havent hasnt gonna wanna
-pls plz thx anyone someone somehow actually basically""".split())
+pls plz thx anyone someone somehow actually basically explain""".split())
 # What people say, and what Valcon's texts call it
 MEANS = {
     "app": "program", "application": "program", "software": "program", "uninstall": "remove", "delete": "remove", "exe": "windows program",
@@ -299,8 +299,8 @@ def titled(question, folder=FOLDER):
 def unsure(parts):
     """Where to look when no part surely answers a question."""
     pages = "".join(f"{i}. {named(s)}\n" for i, s in enumerate(parts, 1))
-    return ("I don't know. Nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\n"
-            + (f"These parts come nearest. Type a number to read one:\n\n{pages}\n" if pages else "")
+    return ("I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\n"
+            + (f"One of these parts may help. Type its number to read it:\n\n{pages}\n" if pages else "")
             + f"You can also search in Valcon Settings (Meta+Shift+X), or read {SITE}.")
 
 

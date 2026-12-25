@@ -252,3 +252,12 @@ With Wireshark from the Start menu: double-click the network card, and stop with
 - `tshark -D`: List the network cards.
 - `tshark -i eth0 -a duration:10 -w test.pcapng`: Capture 10 seconds on one of them into a file. Wireshark opens it.
 A capture can hold passwords and client data, so keep it with care. Capture other people's traffic only with permission.
+
+## Do findings get new numbers when I remove one?
+Keywords: finding number, f2 f3, renumbered, removed finding, false positive, numbering in the report, deleted finding, gap in numbers
+No. Each finding keeps its number, and the number of a removed one isn't given to another. So F3 stays F3, and F2 is missing in the next report.
+
+## The assistant won't save my finding
+Keywords: run doesnt show this evidence, finding refused, evidence not found, saw it in the browser, manual finding, add finding by hand, assistant finding error
+It saves a finding only if the saved output of a run shows the evidence, on a line about that target. No setting turns that off.
+For something that you saw yourself, open the client in Recon, press **Report**, then **Add a finding of your own**. Give a target from the scope and your own proof, such as a screenshot.

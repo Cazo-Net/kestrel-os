@@ -272,3 +272,11 @@ OpenRGB reaches gear connected over USB. The lights of memory modules and most m
 ## Which graphics card and driver do I have?
 Keywords: what gpu do i have, which driver am i using, check driver, driver version, nouveau or nvidia, am i on nvidia, show graphics card, current driver
 Open **Graphics** from the applications menu: it names your card and its driver. In a terminal, `valcon-graphics status` shows the same.
+
+## Heroic doesn't find a game that is in Downloads
+Keywords: heroic game not available, import game, folder in downloads, heroic cant see folder, game files heroic, move game, epic game already downloaded
+Heroic runs in a sandbox and doesn't see Downloads. Move the game's folder to `~/Games/Heroic`, or to a drive under `/mnt`, `/media` or `/run/media`, and import it from there.
+
+## Which Proton does Valcon use for games from files?
+Keywords: ge-proton, umu, proton version exe, same proton as steam, valve proton, what runs my windows games, glorious eggroll, wine version for games
+GE-Proton, for Windows games from files in the separate account for games. Valcon names one version of it, and the window offers "Get the newer version of what runs them" when there is a newer one. Steam uses Valve's own Proton, so the two are not the same.

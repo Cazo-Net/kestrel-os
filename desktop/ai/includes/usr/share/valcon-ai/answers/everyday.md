@@ -297,3 +297,25 @@ The program runs apart from your files: it sees only the folder `Windows` in you
 ## How do I hide the dock automatically?
 Keywords: autohide, auto hide dock, hide taskbar, dock only when i need it, more room, dock hides itself, show dock on hover, make dock disappear
 Open Valcon Customize (Meta+C), Bars, and choose "Only at the edge" under "When the dock shows". Move the pointer to that edge of the screen, and the dock comes back.
+
+## Where does a Windows program save my files?
+Keywords: windows program saved my work, cant find the file, my documents of a windows program, open file shows nothing, program doesnt see my documents, exe files location
+In the folder `Windows` in your home folder. That is the program's Documents, Downloads and Pictures, and the only folder of yours that it sees. So copy a file there before you want to open it in the program, and look there for what it saved.
+
+## Is my backup passphrase stored on this computer?
+Keywords: backup passphrase saved, stolen laptop, thief, where is the passphrase kept, disk not encrypted, daily backup password, read my passphrase
+Yes, if the backups start by themselves: it lies readable in `~/.config/valcon-backup/passphrase`. Whoever takes a disk that isn't encrypted can read it, and your files on that disk too. If you choose "Only when I start it" beside "When", it isn't kept.
+An encrypted disk protects both when the laptop is stolen.
+
+## How do I get an older version of a file from the backup?
+Keywords: overwritten file, previous version, file from weeks ago, last month, old version of a document, saved over, history, valcon backup, go back in time
+Open Valcon Backup, press "Restore files", choose a backup from before the change, search for the file and restore it to a new folder. So the present one stays.
+Valcon Backup keeps everything of the last 2 days, then one backup for each of 14 days, 8 weeks and 24 months. A version that existed only between two of those is gone.
+
+## How do I make a scanned page searchable?
+Keywords: ocr, recognize text in scans, scan to text, scanned letter, searchable pdf, german scan, garbage text, tesseract, copy text from scan
+Choose the language of the page. Open Valcon Settings (Meta+Shift+X), Devices, Printers and scanners, and add it beside "Recognize text in scans". That needs the internet, and only English is there at first. Then choose that language in the scanner program when you save the scan as a PDF.
+
+## The screen flickers or freezes when I don't touch anything
+Keywords: laptop screen flickers, freezes for a second, fine when i move the mouse, panel self refresh, flicker when idle, screen stutters, flashing
+Open Valcon Settings (Meta+Shift+X), Desktop and screen, Screen, and turn off "Let the screen rest while nothing moves". It works after a restart, and the battery lasts a little shorter.
