@@ -38,6 +38,8 @@ class ProtonPages:
             return self.offer(problem or text, Main("Try again" if problem else "Get it", self.fetch), links, accent=bool(problem))
         if not proton.current():
             links.insert(0, Link("Get the newer version of what runs them", self.fetch))
+        elif problem and self.damaged:
+            links.insert(0, Link("Get what runs them again", self.fetch))
         if not game:
             text = "Add a game from its installer or from its folder, or get Battle.net."
             return self.offer(problem or text, Main("Add a game", self.ask_file), links, accent=bool(problem))
