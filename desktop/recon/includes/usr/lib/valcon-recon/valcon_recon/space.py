@@ -4,6 +4,7 @@ import ipaddress
 import os
 import re
 import shutil
+import socket
 from pathlib import Path
 
 from valcon_ai.engagement import Engagement
@@ -17,6 +18,16 @@ BLOCKED = "/tmp/blocked.yaml"   # what nuclei knows a server by that slowed or b
 FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Written permission", "Contract or letter, and its date"),
           ("Approved targets", "example.com *.example.com 203.0.113.0/24"), ("Excluded targets", "Optional"),
           ("First day", "2027-01-31, optional"), ("Last day", "2027-01-31, optional"))
+# fingerprintx waits for ever for a server that breaks off in the middle of an answer. So it runs once for each port, which ends in time.
+# A port that never answers takes it 65 seconds.
+LONGEST = 180
+EACH = f"""failed=0
+while read -r target; do
+    timeout -k 5 "$LONGEST" "$@" -t "$target" </dev/null; code=$?
+    [ $code != 124 ] && [ $code != 137 ] || echo "gave up on $target"
+    [ $code = 0 ] || [ $code = 124 ] || [ $code = 137 ] || failed=$code
+done <{TARGETS}
+exit $failed"""
 API_KEY = ".config/valcon/api-key"   # for the CAZO server, and only the valcon command gets it
 KEYS = ".config/subfinder/provider-config.yaml"  # the user's own keys for public sources
 
@@ -40,6 +51,19 @@ def nameservers(path="/etc/resolv.conf"):
         if "%" not in text:  # the tools cannot use fe80::1%eth0
             servers.append(str(address))
     return servers
+
+
+def ways(addresses):
+    """This computer's own address on the way to each of these, or None where there is no way. To ask sends nothing."""
+    found = {}
+    for a in addresses:
+        try:
+            with socket.socket(socket.AF_INET6 if ":" in a else socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((a, 9))
+                found[a] = "yes" if ":" in a else s.getsockname()[0]      # an IPv6 address of one's own changes by itself
+        except OSError:
+            found[a] = None
+    return found
 
 
 def hold(path, message):
@@ -99,6 +123,9 @@ class Space(Engagement):
         for name, value in (("PATH", PATH), ("HOME", HOME), ("TERM", "dumb"), ("LC_ALL", "C.UTF-8"),
                             ("HF_MAX_HOSTS", "10000000")):    # or the scanners read only 4096 names of the hosts file, and ask DNS for the rest. HF_LOAD_ALL would let the names expire after 5 minutes:
             args += ["--setenv", name, value]
+        if argv[0] == "fingerprintx":
+            args += ["--setenv", "LONGEST", str(LONGEST)]
+            argv = ["sh", "-c", EACH, "sh", *(a for a in argv if a not in ("-l", TARGETS))]
         return [*args, "--chdir", "/tmp", "--", *argv]
 
     def run(self, number, argv, targets, timeout):
@@ -107,4 +134,5 @@ class Space(Engagement):
         if self.pins and argv[0] == "naabu":
             self.address_list(number, targets, self.pins)
         quiet = shutil.which("valcon-quiet", path=PATH)  # pauses background work during the scan
-        return self._run(number, [*([quiet] if quiet else []), *self.wrap(number, argv)], argv, targets, timeout)
+        # bubblewrap ends with Recon, but it takes a while until it runs. Without setpriv, a crash before that would leave a scan that nobody can stop.
+        return self._run(number, ["/usr/bin/setpriv", "--pdeathsig", "KILL", *([quiet] if quiet else []), *self.wrap(number, argv)], argv, targets, timeout)
