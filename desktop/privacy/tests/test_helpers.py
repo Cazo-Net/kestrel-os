@@ -266,7 +266,7 @@ class SignIn(unittest.TestCase):
         self.assertIn("VPN did not come back", words)
         self.assertEqual(self.open("yes")[0], "yes")
 
-    def look(self, answer, proxy="0", before=None, there=True):
+    def look(self, answer, proxy="0", before=None, there=True, address="http://proxy.work 8080"):
         """What is said after joining a network."""
         here = {"name": "<b>Café</b>", "uuid": "u", "joined": "/3", "dns": ["192.0.2.1"]}
         ask = mock.Mock(**{"poll.return_value": 0, "stdout.read.return_value": "open"})
@@ -279,7 +279,7 @@ class SignIn(unittest.TestCase):
                                 "check": lambda *_: answer}.items():
                 stack.enter_context(mock.patch.object(signin, name, value))
             stack.enter_context(mock.patch.object(signin.time, "sleep"))
-            keys = {"ProxyType": proxy, "httpProxy": "http://proxy.work 8080"}
+            keys = {"ProxyType": proxy, "httpProxy": address}
             stack.enter_context(mock.patch.object(signin.subprocess, "run", side_effect=lambda command, **_: said(0, keys[command[command.index("--key") + 1]])))
             stack.enter_context(mock.patch.object(signin.socket, "create_connection", side_effect=None if there else OSError))
             started = stack.enter_context(mock.patch.object(signin.subprocess, "Popen", return_value=ask))
@@ -306,6 +306,7 @@ class SignIn(unittest.TestCase):
         self.assertEqual(self.look("yes", proxy="1"), [])
         self.assertIn("This network wants you to sign in", self.look("portal", proxy="1", there=False)[0])
         self.assertEqual(self.look("", proxy="2", there=False), [], "a file says which proxy, and nobody reads it here")
+        self.assertEqual(self.look("yes", proxy="1", there=False, address=""), [], "only SOCKS, or no address at all")
 
     def test_the_same_network_joined_again_is_looked_at_again(self):
         self.assertEqual(self.look("portal", before={"joined": "/3"}), [])
