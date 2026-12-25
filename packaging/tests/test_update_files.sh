@@ -23,6 +23,7 @@ cd "$work/valcon"
 commit desktop/common/packages.list old-package
 commit desktop/common/hooks/0100-old.hook.chroot
 commit desktop/desktops/kde/apps/build.sh 'version=$source+~valcon1'
+commit desktop/apps/includes/etc/xdg/mimeapps.list first
 mkdir packaging
 sed "s/^base=.*/base=$(git rev-parse HEAD)/" "$top/packaging/update-files.sh" > packaging/update-files.sh
 
@@ -44,12 +45,25 @@ git -c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commi
 [ "$(sh packaging/update-files.sh --list | grep -c 'md$')" = 1 ] || fail "it leaves out a text of Valcon AI, or takes a README"
 pass "it takes the texts of Valcon AI, and goes on after a change that was taken back"
 
+# A file of the image that is in no package, and one that came later.
+commit desktop/apps/includes/etc/xdg/mimeapps.list second
+commit desktop/apps/includes/etc/xdg/mimeapps.list third
+commit desktop/desktops/kde/includes/etc/xdg/haruna/haruna.conf
+sh packaging/update-files.sh "$work/kept"
+known=$work/kept/usr/share/valcon-system/files.known
+[ "$(grep -c '^image' "$known")" = 1 ] && [ "$(grep -vc '^image' "$known")" = 4 ] || fail "it doesn't know every content that a file had"
+for file in etc/xdg/mimeapps.list etc/xdg/haruna/haruna.conf; do
+	grep -qxF "$(sha256sum < "$work/kept/usr/share/valcon-system/files/$file" | cut -d' ' -f1)  /$file" "$known" || fail "it doesn't know the newest $file"
+done
+pass "it knows every content that Valcon gave to a file which is in no package"
+
 # Two files of one part, and one that two parts share.
 commit desktop/apps/native/files/window.cpp
 commit desktop/apps/native/files/view.cpp
 commit desktop/desktops/kde/x11pid.h
 commit desktop/desktops/kde/rescue/rescue.cpp
-[ "$(sh packaging/update-files.sh --list | grep '^+' | LC_ALL=C sort | tr '\n' ' ')" = "+desktop/apps/native +desktop/desktops/kde/games +desktop/desktops/kde/rescue " ] ||
+commit desktop/desktops/kde/startup/boot-end.c
+[ "$(sh packaging/update-files.sh --list | grep '^+' | LC_ALL=C sort | tr '\n' ' ')" = "+boot-end +desktop/apps/native +desktop/desktops/kde/games +desktop/desktops/kde/rescue " ] ||
 	fail "it doesn't name each compiled part once"
 pass "it names each compiled part once"
 

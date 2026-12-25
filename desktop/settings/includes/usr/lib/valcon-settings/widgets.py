@@ -1,6 +1,6 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
@@ -111,7 +111,8 @@ class Choice(QComboBox):
 
 
 class Tabs(Segments):
-    """The pages of a group, side by side, with light on the open one."""
+    """The pages of a group, side by side. They move closer together where there is little room, and then into a second line."""
+    HIGH = 38
 
     def __init__(self):
         super().__init__((), room=28)
@@ -120,14 +121,19 @@ class Tabs(Segments):
         super().set_options(options)
         self.setVisible(len(self.options) > 1)
 
-    def set_room(self, room):
-        open_one = self.value() if self.at >= 0 else None
-        self.room = room
-        self.set_options(self.options)
-        self.show_value(open_one)
-
-    def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 38)
+    def set_room(self, room, width):
+        """room is what is best around the words, and width is how much all tabs may take."""
+        measure = QFontMetrics(QApplication.font())
+        spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
+        fitting = spare // max(1, len(self.options))
+        if fitting >= 8:     # or they stand in two lines, with all the room around them
+            room = min(room, fitting)
+        if room != self.room:
+            open_one = self.value() if self.at >= 0 else None
+            self.room = room
+            self.set_options(self.options)
+            self.show_value(open_one)
+        self.arrange(width)
 
 
 def button(words, action, icon=None, main=False):
@@ -151,6 +157,10 @@ class Row(surface.Row):
         self.title_text, self.advanced = title, advanced
         self.available = True
         self.flash = 0
+        # An Arabic network's name would otherwise stand at the far end of the row, away from what is said about it.
+        side = Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft
+        for label in (self.title, self.note):
+            label.setAlignment(side | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter)
 
     def set_available(self, available):
         """Hide a control that this computer has no hardware for."""

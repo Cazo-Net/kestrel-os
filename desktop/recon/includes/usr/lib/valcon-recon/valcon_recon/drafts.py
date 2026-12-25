@@ -10,7 +10,6 @@ import json
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
-from itertools import islice
 from urllib.parse import unquote
 
 from valcon_ai.scope import ScopeError, Target, matches, parse_host
@@ -27,7 +26,13 @@ LONGEST = {"bugcrowd": 25_000, "bugcrowd-eu": 25_000}      # characters that the
 SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
            ("a login header", re.compile(r"\bauthorization\s*:\s*(?:basic|bearer|token|digest)\s+[A-Za-z0-9._~+/=:-]{8,}", re.I)),
            ("a token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
-           ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+           ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abeoprs]-[A-Za-z0-9-]{10,}|\bxapp-[A-Za-z0-9-]{10,}"
+                                      r"|\bgithub_pat_\w{20,}|\bgl[a-z]{2,6}-[\w-]{16,}|\bsk-[\w-]{20,}|\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_\w{16,}|\bnpm_[A-Za-z0-9]{30,}"
+                                      r"|\bpypi-[\w-]{30,}|\bAIza[\w-]{30,}|\bGOCSPX-[\w-]{20,}|\bSG\.[\w-]{16,}\.[\w-]{16,}|\bhf_[A-Za-z0-9]{30,}|\bdckr_pat_[\w-]{20,}"
+                                      r"|\bhooks\.slack\.com/(?:services|workflows)/[\w/-]{10,}|\bdiscord(?:app)?\.com/api/webhooks/[\w/-]{10,}")),
+           ("a password hash", re.compile(r"[$](?:[1-7y]|2[abxy]|P|H|S|apr1|scrypt|argon2\w*|pbkdf2[\w-]*|krb5\w*)[$][^\s\"':]{8,}|\{(?:s?sha\d*|s?md5|crypt|pbkdf2[\w-]*)\}[\w+/=$.]{8,}"
+                                          r"|\bscram-sha-\d+[$][^\s\"']{8,}|\bpbkdf2_\w+[$][^\s\"']{8,}", re.I)),
+           (MAYBE := "what can be a password hash", re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", re.I)),     # or a number of something else
            ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)"))]
 # A setting with a password or key, as in a file that a server gave away. A value of stars is covered already. A value without
 # quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
@@ -54,7 +59,11 @@ LOOK = re.compile(r"""\*{4}|(?<!by)(?<!com)pass(?!ed\b|es\b|ing\b|ive|age|enger|
     |pwd|psk|\bpin\b|\botp\b|secret|token|credential|\bcreds?\b|key\W{0,8}[:=]|[_-]key|(?:api|access|private|encryption)[ ]?key|cookie|sess(?:ion)?[ _-]?id|bearer|jwt
     |authori[sz]ation|\bauth\b|auth[_-]|\bhash|\bsalt\b|signature|\bsig=|community|[$][\w-]{1,12}[$]|\bAKIA|\bAIza|\beyJ|\bbasic\s+[\w+/=]{6}
     |(?<![a-z])(?:pw|pswd|mdp|clave)(?![a-z])|(?<![0-9a-f])[0-9a-f]{32}
+    |scram-sha|\{s?(?:sha|md5)|\{crypt|github_pat|\bgl[a-z]{2,6}-\w|\bsk-\w|\b[rs]k_\w|\bnpm_\w|webhook|hooks[.]slack
     |(?<!\S)(?:-u|--user|--proxy-user)\b|(?<!\S)-p[^\s\d]|[^\s/:@]{1,60}[:/][^\s/@]{1,200}@|//[^\s/@]{1,200}@""", re.I | re.X)
+# Most keys are long and mix digits, large and small letters. This also finds those of a service that nobody listed here.
+PICTURED = re.compile(r"(\bdata:image/[\w.+-]{1,20};base64,)([\w+/=]{40,})", re.I)      # a page's source can hold thousands of such lines
+RANDOM = re.compile(r"(?<!\w)(?=\w*[0-9])(?=\w*[A-Z])(?=\w*[a-z])\w{20,}")
 
 
 @dataclass
@@ -125,7 +134,7 @@ def delete(folder, d):
 def from_issue(i):
     """A report that begins with what a scan reported. It still lacks what only the hunter can say."""
     steps = f"1. Open {i['at']}\n2. "
-    shown = mask("\n".join(i["shown"]))
+    shown = mask("\n".join([*i["shown"], *i.get("matched", [])]))
     return Draft(title=line(f"{i['title']} on {i['host']}", 200), target=i["at"], severity=i["severity"] if i["severity"] in SEVERITIES else "",
                  summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
 
@@ -135,22 +144,46 @@ def held(text):
     return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
 
 
+def alike(one, two):
+    """Whether two paragraphs look like entries of the same list."""
+    begins = [p[0].strip()[0] for p in (one, two)]
+    return len(one) == len(two) and (begins[0] == begins[1] if not all(c.isalnum() for c in begins) else max(len(x.split()) for x in one + two) < 4)
+
+
 def to_look_at(text):
-    """The lines of a text that can hold something secret, each with the lines below it where the value can stand: the next three, or the whole table."""
-    lines, found, table = text.split("\n"), set(), 0
+    """The lines of a text that can hold something secret, each with what stands below it, up to the next empty line. If that is less than three lines, the next paragraph too,
+    and those after it that look the same, because a list can have an empty line after each entry.
+    """
+    text = PICTURED.sub(lambda m: f"{m[1]}[{len(m[2])} characters of a picture]", text)
+    lines, found = text.split("\n"), set()
+    parts, start = [], None       # where each paragraph begins and ends
+    for n, row in enumerate([*lines, ""]):
+        if row.strip():
+            start = n if start is None else start
+        elif start is not None:
+            parts.append((start, n))
+            start = None
+    ends = list(range(len(parts)))      # with which paragraph the list of each one ends
+    for k in reversed(ends[:-1]):
+        if alike(lines[slice(*parts[k])], lines[slice(*parts[k + 1])]):
+            ends[k] = ends[k + 1]
+    part, last = 0, 0
     for _, look in SECRETS:      # these also know keys that no word tells
         for m in look.finditer(text):
             first = text.count("\n", 0, m.start())
             found.update(range(first, first + m[0].count("\n") + 1))
     for n, row in enumerate(lines):
         # also as a browser or a server reads it: &quot;password&quot;, p%61ssword, and letters that only look like others
-        if any(LOOK.search(unicodedata.normalize("NFKC", x)) for x in dict.fromkeys((row, html.unescape(row), unquote(row), unquote(html.unescape(row))))):
-            found.update([n, *islice((k for k in range(n + 1, len(lines)) if lines[k].strip()), 3)])
-            between = next((x for x in ("|", "\t", ";", ",", "  ") if x in row.strip()), None)
-            table = max(table, n + 1)
-            while between and table < len(lines) and (between in lines[table].strip() or re.fullmatch(r"[\s+|=:-]+", lines[table]) and lines[table].strip()):
-                table += 1
-            found.update(range(n, table))
+        if any(LOOK.search(unicodedata.normalize("NFKC", x)) or RANDOM.search(x) for x in dict.fromkeys((row, html.unescape(row), unquote(row), unquote(html.unescape(row))))):
+            while parts[part][1] <= n:
+                part += 1
+            below, to = parts[part][1] - n - 1, part
+            while below < 3 and to + 1 < len(parts):
+                to += 1
+                below += parts[to][1] - parts[to][0]
+            to = ends[to]
+            found.update(range(max(n, last), parts[to][1]))
+            last = max(last, parts[to][1])
     return [lines[n] for n in sorted(found) if lines[n].strip()]
 
 
@@ -168,7 +201,7 @@ def mask(text):
     for look in VALUES:
         text = look.sub(r"\1********", text)
     for what, look in SECRETS:
-        if what != "a cookie" and look not in VALUES:      # a cookie's name says something, so the tester covers that by hand
+        if what not in ("a cookie", MAYBE) and look not in VALUES:      # a cookie's name says something, so the tester covers that by hand
             text = look.sub("********", text)
     return text
 

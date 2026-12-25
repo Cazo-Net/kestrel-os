@@ -21,3 +21,5 @@ for package in anacron apport broadcom-sta gdm3 gnome-panel-data gnome-power-man
 	kdm lightdm lxdm nodm openssh-server slim ssl-cert xfce4-panel xinit xscreensaver; do
 	dpkg -s "$package" >/dev/null 2>&1 || rm -f /usr/lib/live/config/[0-9]*-"$package"
 done
+# This one makes a certificate while the whole start waits. valcon-own-certificate.service makes it later.
+rm -f /usr/lib/live/config/[0-9]*-ssl-cert

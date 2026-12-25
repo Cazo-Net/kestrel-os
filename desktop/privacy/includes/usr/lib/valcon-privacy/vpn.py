@@ -157,6 +157,12 @@ def load(path):
     return connection
 
 
+def asks_name(connection):
+    """Whether its server wants a user name that the file doesn't have. The desktop asks only for the password."""
+    vpn = connection.get_setting_vpn()
+    return bool(vpn) and vpn.get_data_item("connection-type") in ("password", "password-tls") and not vpn.get_data_item("username")
+
+
 def prepare(connection, name, user):
     """Settings that every VPN of the switch gets."""
     main = connection.get_setting_connection()
@@ -212,8 +218,12 @@ class Switch:
                 return a
         return None
 
-    def add(self, path, name=None):
+    def add(self, path, name=None, login=None):
         connection = load(path)
+        if asks_name(connection):
+            if not login:
+                raise Problem("The server of this VPN wants a user name. Add it: valcon-privacy import FILE NAME USER")
+            connection.get_setting_vpn().add_data_item("username", login)
         taken = {c.get_id() for c in self.client.get_connections()}
         base = name or connection.get_id() or "VPN"
         name = next(n for n in (base, *(f"{base} {i}" for i in range(2, 1000))) if n not in taken)

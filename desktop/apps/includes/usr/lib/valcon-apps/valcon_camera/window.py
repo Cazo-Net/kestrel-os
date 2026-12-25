@@ -211,7 +211,7 @@ class Window(QMainWindow):
         self.stage.addWidget(self.message)
 
         self.which = QComboBox()
-        self.which.setAccessibleName("Camera")
+        self.which.setAccessibleDescription("Camera")
         self.which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.which.setMinimumContentsLength(14)
         self.which.hide()       # until there is a choice

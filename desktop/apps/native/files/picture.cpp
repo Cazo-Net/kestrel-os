@@ -3,10 +3,16 @@
  * each file as an open descriptor, one after the other, and gives back nothing but points. */
 #include "picture.h"
 
+#include <KZip>
+#include <QBuffer>
+#include <QCollator>
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QPainter>
+#include <QUrl>
+#include <QXmlStreamReader>
 #include <poppler-qt6.h>
 
 extern "C" {
@@ -44,7 +50,7 @@ static QImage document(QFile &file, int size, int number, PictureReply &reply)
 	return page->renderToImage(dpi, dpi);
 }
 
-static QImage picture(QFile &file, int size, PictureReply &reply)
+static QImage picture(QIODevice &file, int size, PictureReply &reply)
 {
 	QImageReader reader(&file);
 	reader.setDecideFormatFromContent(true);
@@ -65,6 +71,88 @@ static QImage picture(QFile &file, int size, PictureReply &reply)
 	QImage image = reader.read();
 	if (image.width() > size || image.height() > size)
 		image = image.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	return image;
+}
+
+/** A file in an archive, up to a size that a page has. An archive can say anything about how large its files get. */
+static QByteArray unpack(const KArchiveDirectory *in, const QString &path)
+{
+	constexpr qint64 MOST = 64'000'000;
+	const KArchiveFile *file = in->file(path);
+	const std::unique_ptr<QIODevice> data(file ? file->createDevice() : nullptr);
+	return data ? data->read(MOST) : QByteArray();
+}
+
+/** Where the cover of a book is. Its list of contents says so, in one of two ways. */
+static QString cover(const KArchiveDirectory *in)
+{
+	QString list, chosen, byName;
+	for (QXmlStreamReader xml(unpack(in, QStringLiteral("META-INF/container.xml"))); list.isEmpty() && !xml.atEnd();) {
+		if (xml.readNext() == QXmlStreamReader::StartElement)
+			list = xml.attributes().value(QLatin1String("full-path")).toString();
+	}
+	QHash<QString, QString> files;
+	for (QXmlStreamReader xml(unpack(in, list)); !xml.atEnd();) {
+		if (xml.readNext() != QXmlStreamReader::StartElement)
+			continue;
+		const QXmlStreamAttributes a = xml.attributes();
+		if (xml.name() == QLatin1String("meta") && a.value(QLatin1String("name")) == QLatin1String("cover"))
+			byName = a.value(QLatin1String("content")).toString();
+		if (xml.name() != QLatin1String("item"))
+			continue;
+		const QString file = a.value(QLatin1String("href")).toString();
+		files.insert(a.value(QLatin1String("id")).toString(), file);
+		if (a.value(QLatin1String("properties")).toString().split(QLatin1Char(' ')).contains(QLatin1String("cover-image")))
+			chosen = file;
+	}
+	if (chosen.isEmpty())
+		chosen = files.value(byName);
+	return chosen.isEmpty() ? QString() : QDir::cleanPath(list.left(list.lastIndexOf(QLatin1Char('/')) + 1) + QUrl::fromPercentEncoding(chosen.toUtf8()));
+}
+
+/** The first page of a comic, which is nothing but pictures with numbers. */
+static void firstPage(const KArchiveDirectory *in, const QString &above, int depth, const QCollator &order, QString &first)
+{
+	for (const QString &name : in->entries()) {
+		const KArchiveEntry *entry = in->entry(name);
+		const QString path = above + name;
+		if (entry->isDirectory()) {
+			if (depth < 8 && name != QLatin1String("__MACOSX"))
+				firstPage(static_cast<const KArchiveDirectory *>(entry), path + QLatin1Char('/'), depth + 1, order, first);
+		} else if (!name.startsWith(QLatin1Char('.')) && QImageReader::supportedImageFormats().contains(name.mid(name.lastIndexOf(QLatin1Char('.')) + 1).toLower().toLatin1())
+				   && (first.isEmpty() || order.compare(path, first) < 0)) {
+			first = path;
+		}
+	}
+}
+
+/** The picture that an office document, a book or a comic has of itself. */
+static QImage inside(QFile &file, int size, PictureReply &reply)
+{
+	KZip zip(&file);
+	if (!zip.open(QIODevice::ReadOnly))
+		return {};
+	const KArchiveDirectory *all = zip.directory();
+	QByteArray data;
+	if (all->entry(QStringLiteral("META-INF/container.xml"))) {
+		data = unpack(all, cover(all));
+	} else {
+		for (const char *path : {"docProps/thumbnail.jpeg", "docProps/thumbnail.jpg", "docProps/thumbnail.png", "Thumbnails/thumbnail.png", "preview.jpg", "QuickLook/Thumbnail.jpg"}) {
+			if (data = unpack(all, QString::fromLatin1(path)); !data.isEmpty())
+				break;
+		}
+		if (data.isEmpty() && !all->entry(QStringLiteral("[Content_Types].xml")) && !all->entry(QStringLiteral("mimetype"))) {	// or the first picture in a document would look like its first page
+			QCollator order(QLocale(QLocale::English));
+			order.setNumericMode(true);
+			QString first;
+			firstPage(all, {}, 0, order, first);
+			data = unpack(all, first);
+		}
+	}
+	QBuffer buffer(&data);
+	buffer.open(QIODevice::ReadOnly);
+	const QImage image = data.isEmpty() ? QImage() : picture(buffer, size, reply);
+	reply.fullWidth = reply.fullHeight = 0;	// this is not the size of the document
 	return image;
 }
 
@@ -259,6 +347,8 @@ int main(int argc, char **argv)
 			if (file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
 				if (wish.film)
 					image = film(file, size, reply);
+				else if (file.peek(4) == "PK\3\4")
+					image = inside(file, size, reply);
 				else
 					image = file.peek(1024).contains("%PDF-") ? document(file, size, int(std::min<std::uint32_t>(wish.page, INT_MAX)), reply) : picture(file, size, reply);
 			}

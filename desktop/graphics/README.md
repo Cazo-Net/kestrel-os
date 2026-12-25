@@ -48,6 +48,8 @@ the next Debian. `../common/archives/valcon-linux.pref` limits apt to them:
   updates, because fixes for these parts arrive only there. Debian's security team doesn't look after
   backports, so a fix can take days or weeks longer than for Debian 13's own kernel. A new version can also be a
   larger step, such as from 7.3 to 7.4.
+- **Nothing else from the backports.** What Valcon has from Debian 13 stays there, also when an automatic update fails or is held
+  back. At the login, "updates could not be installed automatically" only counts what is really held back.
 - **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, for a
   computer where the newest one doesn't work. After the automatic updates, and after **Install updates** in Valcon Settings,
   `/usr/lib/valcon/older-linux` puts Debian's newest 6.12 in the place of the one before it. If you remove it, it stays away. The live image has it too, as **Older Linux**. Undo for updates brings back the kernel from before an

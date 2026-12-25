@@ -3,7 +3,7 @@ import grp
 import os
 import pwd
 
-from system import Failed, call, get_all, open_app, open_module
+from system import Failed, call, get_all, open_app, open_module, run
 from widgets import Page, Row, button
 
 ACCOUNTS = "org.freedesktop.Accounts"
@@ -28,6 +28,13 @@ def people():
     return sorted(found, key=lambda user: (user["Uid"] != mine, user["Uid"]))
 
 
+def switch():
+    """Lock this session and show the login screen, where another person can log in. What is open here stays open."""
+    seat = os.environ.get("XDG_SEAT_PATH", "/org/freedesktop/DisplayManager/Seat0")
+    run("loginctl", "lock-session")
+    call("org.freedesktop.DisplayManager", seat, "org.freedesktop.DisplayManager.Seat", "SwitchToGreeter", system=True)
+
+
 def fingers():
     """How many of the user's fingers the fingerprint reader knows, or None without a reader."""
     try:
@@ -45,7 +52,7 @@ class Users(Page):
     name, title, icon = "users", "Users", "user-symbolic"
     also = ("accounts", "password")
     note = "Your name, picture and password, and other people's accounts."
-    words = "account password login name picture avatar guest administrator"
+    words = "account password login name picture avatar guest administrator sign in options family switch user"
     more = (("kcm_sddm", "Login screen and automatic login"), ("kcm_smserver", "Restore programs after login"))
 
     def build(self):
@@ -56,6 +63,8 @@ class Users(Page):
         self.finger = card.row("Fingerprint", "", button("Open", lambda: self.do(lambda: open_module("kcm_users"))), words="finger biometric unlock reader")
         self.finger.set_available(False)
         card.row("Lock the screen now", "", button("Lock", lambda: self.do(lambda: open_app("loginctl", "lock-session"))), words="away")
+        self.other = card.row("Switch user", "Someone else logs in. Your programs stay open.", button("Switch", lambda: self.do(switch)), words="person log")
+        self.other.set_available(False)
 
     def load(self):
         return people(), fingers()
@@ -66,6 +75,7 @@ class Users(Page):
         if known is not None:
             self.finger.set_note("Unlock the screen with a finger. Your password still works, and you need it to log in." if not known else
                                  f"{known} finger{'s' if known > 1 else ''} can unlock the screen. Your password still works, and you need it to log in.")
+        self.other.set_available(len(users) > 1)
         rows = []
         for user in users:
             parts = [user["UserName"], "administrator" if user["AccountType"] == 1 else "standard account",

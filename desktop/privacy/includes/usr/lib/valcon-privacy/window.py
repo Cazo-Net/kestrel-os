@@ -7,7 +7,7 @@ import sys
 
 from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QInputDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
 
 sys.path.append("/usr/lib/valcon-apps")
 from valcon_apps import ui  # noqa: E402
@@ -55,7 +55,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.choice = QComboBox()
         self.choice.setMinimumWidth(180)
         self.choice.activated.connect(self.chosen)
-        self.choice.setAccessibleName("VPN")
+        self.choice.setAccessibleDescription("VPN")
         self.add, self.remove = ui.button("Add a VPN…", self.add_file), ui.button("Remove", self.remove_vpn)
         self.free = ui.button("Get a free VPN…", self.get_free)
         self.block = surface.Switch("Block everything outside the VPN")
@@ -124,7 +124,17 @@ class Window(ui.ThemeWatch, QWidget):
 
     def add_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "Add a VPN", "", "VPN files (*.conf *.ovpn);;All files (*)")
-        if path:
+        if not path:
+            return
+        try:
+            asks = vpn.asks_name(connection := vpn.load(path))
+        except vpn.Problem:
+            asks = False   # the command says what is wrong
+        if asks:
+            login, going = QInputDialog.getText(self, "Add a VPN", "Your user name for this VPN. It asks for the password when you turn it on.")
+            if going and login.strip():
+                self.run("import", path, connection.get_id() or "VPN", login.strip())
+        else:
             self.run("import", path)
 
     def get_free(self):

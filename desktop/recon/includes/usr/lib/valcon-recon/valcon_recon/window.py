@@ -1,18 +1,21 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
 import contextlib
+import datetime
 import functools
 import locale
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QLabel, QLineEdit,
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableView, QVBoxLayout, QWidget)
 
 from valcon_ai.engagement import HOME, Damaged, create
 from valcon_ai.scope import Scope, ScopeError
@@ -23,10 +26,13 @@ from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
-from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
+from .recon import AGAIN, CAZO, FIRST, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name
 from .space import FIELDS, Busy, Space
 
 HOURS = 8   # the longest that one tool may run
+LONGEST = 10_000_000    # bytes of one line of a tool's output. A longer one is not a result
+PART = 1 << 16      # bytes of a tool's output that are read at once
+MOMENT = .1         # seconds that the window may spend on them before it looks after the user again
 ICONS = {"ports": "plug-connected", "services": "message-circle", "web": "world", "checks": "shield-check"}
 LOGO = "/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
 
@@ -37,13 +43,21 @@ class Runner(QThread):
 
     def __init__(self, space, number, argv, targets):
         super().__init__()
-        self.space, self.job = space, (number, argv, targets, HOURS * 3600)
+        limit, end = HOURS * 3600, space.scope.end
+        if end:     # nothing goes on after the last approved day
+            limit = max(1, min(limit, (datetime.datetime.combine(end, datetime.time.max) - datetime.datetime.now()).total_seconds()))
+        self.space, self.job = space, (number, argv, targets, limit)
 
     def run(self):
         try:
             self.ended.emit(self.space.run(*self.job))
         except OSError as e:
             self.ended.emit({"result": clean(surface.reason(e))})
+
+    def stop(self):
+        """End the command, from another thread. It may not have started yet, so ask until it is over."""
+        while not self.wait(100):
+            self.space.stop()
 
 
 class Issue(QAbstractButton):
@@ -80,6 +94,50 @@ class Issue(QAbstractButton):
             paint.drawText(inside, where, QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, round(inside.width())))
 
 
+class Rows(QAbstractTableModel):
+    """What a table shows. It works out only the rows on screen, because a large company has thousands of hosts."""
+
+    def __init__(self, names, marked, texts, parent):
+        """texts returns the texts and the severity for one of the things in the table. marked is the column with its mark."""
+        super().__init__(parent)
+        self.names, self.marked, self.texts, self.things = names, marked, texts, []
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.things)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.names)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            return self.names[section]
+        return super().headerData(section, orientation, role)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            text = self.texts(self.things[index.row()])[0][index.column()]
+            return text if role == Qt.ItemDataRole.DisplayRole else text.replace("<", "‹")
+        if role == Qt.ItemDataRole.DecorationRole and index.column() == self.marked:
+            severity = self.texts(self.things[index.row()])[1]
+            return mark(severity) if severity else None
+        return None
+
+    def put(self, things):
+        """Rows come and go at the end, so that the table keeps its place and its selection."""
+        old, new = len(self.things), len(things)
+        if new > old:
+            self.beginInsertRows(QModelIndex(), old, new - 1)
+            self.things = things
+            self.endInsertRows()
+        elif new < old:
+            self.beginRemoveRows(QModelIndex(), new, old - 1)
+            self.things = things
+            self.endRemoveRows()
+        self.things = things
+        if new:
+            self.dataChanged.emit(self.index(0, 0), self.index(new - 1, len(self.names) - 1))
+
+
 class Window(ui.ThemeWatch, QMainWindow):
     def __init__(self, folder=None, explainer=None, bounty=False):
         super().__init__()
@@ -87,6 +145,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.setWindowIcon(QIcon.fromTheme("valcon-recon", QIcon(LOGO)))
         self.resize(1320, 820)
         self.space = self.recon = self.runner = self.source = None
+        self.filling = self.changed = False     # changed: read() has found something that is not shown yet
+        self.again = 0      # when it may show that
         self.queue, self.stage, self.stopped, self.picked, self.words = [], None, False, ("", None), {}
         self.typing, self.unsaved, self.restored = None, {}, set()      # the open form of a finding, and the texts that wait for their form
         self.explainer = explainer or explain.Explainer()
@@ -203,6 +263,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.pick("")
         self.refresh()
         self.go.setFocus()
+        if recon.damaged:
+            self.tell("The last scan can't be read", f"Its file is damaged. It was kept as {recon.damaged.name}, and the client is open without it.")
 
     def leave(self):
         if self.space:
@@ -222,10 +284,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.steps = {s.key: Step(s.title, s.tool, s.does) for s in STAGES}
         self.map = Map()
         self.map.picked.connect(self.pick)
-        self.hosts = self.table(("Host", "State", "Address", "Open ports", "Web", "Reported"))
-        self.hosts.itemSelectionChanged.connect(lambda: self.from_table(self.hosts))
-        self.issues = self.table(("Severity", "Reported issue", "Where", "In the report"))
-        self.issues.itemSelectionChanged.connect(lambda: self.from_table(self.issues))
+        self.hosts = self.table(("Host", "State", "Address", "Open ports", "Web", "Reported"), 5, self.host_row)
+        self.issues = self.table(("Severity", "Reported issue", "Where", "In the report"), 0, self.issue_row)
         self.view = QStackedWidget()
         for w in (self.map, *(ui.Card(t, margins=(8, 6, 8, 12)) for t in (self.hosts, self.issues))):
             self.view.addWidget(w)
@@ -242,17 +302,18 @@ class Window(ui.ThemeWatch, QMainWindow):
         super().resizeEvent(event)
         self.side.setFixedWidth(max(300, min(400, round(self.width() * .3))))
 
-    def table(self, names):
-        t = QTableWidget(0, len(names))
-        t.setHorizontalHeaderLabels(names)
+    def table(self, names, marked, texts):
+        t = QTableView()
+        t.setModel(Rows(names, marked, texts, t))
+        t.selectionModel().selectionChanged.connect(lambda *_: self.from_table(t))
         t.verticalHeader().hide()
         t.setShowGrid(False)
         t.setFrameShape(QFrame.Shape.NoFrame)
         for w in (t, t.horizontalHeader()):     # both stand on a lit card
             w.viewport().setAutoFillBackground(False)
-        t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        t.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        t.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        t.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        t.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
         t.setTabKeyNavigation(False)
         t.horizontalHeader().setStretchLastSection(True)
         t.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -333,16 +394,16 @@ class Window(ui.ThemeWatch, QMainWindow):
         if self.runner:
             self.stopped = True
             self.go.setEnabled(False)
-            threading.Thread(target=self.space.stop, daemon=True).start()
+            threading.Thread(target=self.runner.stop, daemon=True).start()
             return
         try:
             self.recon.begin()
+            self.space.log("approved", scan="lookup", targets=self.space.scope.targets)
         except (ScopeError, OSError) as e:
             self.problem(e)
             return
         self.words = {}
         self.map.show_recon(self.recon)
-        self.space.log("approved", scan="lookup", targets=self.space.scope.targets)
         self.pick("")
         self.follow(FIRST)
 
@@ -374,23 +435,23 @@ class Window(ui.ThemeWatch, QMainWindow):
             try:
                 self.space.reload_scope()  # it may have been edited, or have ended, since the last stage
                 argv, targets = self.recon.command(stage)
+                if not targets:
+                    self.finish(stage, "nothing to do")
+                    continue
+                if not shutil.which(argv[0], path="/usr/local/bin:/usr/bin:/bin"):
+                    self.finish(stage, f"{stage.tool} is not installed")
+                    self.need(stage)
+                    continue
+                self.launch(stage, argv, targets)
+                return
             except (ScopeError, OSError) as e:
                 self.finish(stage, line(e))
                 self.queue = []
                 self.problem(e)
                 break
-            if not targets:
-                self.finish(stage, "nothing to do")
-                continue
-            if not shutil.which(argv[0], path="/usr/local/bin:/usr/bin:/bin"):
-                self.finish(stage, f"{stage.tool} is not installed")
-                self.need(stage)
-                continue
-            self.launch(stage, argv, targets)
-            return
         self.stage = None
         self.refresh()
-        if not self.stopped and self.recon.done.get("dns") and "ports" not in self.recon.done:
+        if self.waiting():
             self.review()
 
     def need(self, stage):
@@ -418,40 +479,56 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.refresh()
 
     def read(self, last=False):
-        """Take in what the running tool has printed since the last look."""
+        """Take in what the running tool has printed since the last look, but no longer than a moment. Returns if that was all."""
+        if self.stage is CAZO:
+            return True     # its result comes as a whole, at the end
+        new, end = b"", time.monotonic() + MOMENT
         try:
             with open(self.source, "rb") as f:
                 f.seek(self.offset)
-                new = f.read()
+                while new := f.read(PART):
+                    self.offset += len(new)
+                    *lines, self.rest = (self.rest + new).split(b"\n")
+                    if len(self.rest) > LONGEST:
+                        self.rest = b"{!"       # its end will not be read as a result either, and it is counted as lost
+                    for text in lines:
+                        self.changed = bool(self.recon.feed(self.stage, text.decode(errors="replace"))) or self.changed
+                    if time.monotonic() > end:
+                        break
         except FileNotFoundError:
-            return
-        self.offset += len(new)
-        if self.stage is CAZO:
-            return  # its result comes as a whole, at the end
-        *lines, self.rest = (self.rest + new).split(b"\n")
-        if last and self.rest:
-            lines.append(self.rest)
-        changed = [n for text in lines for n in self.recon.feed(self.stage, text.decode(errors="replace"))]
-        if changed or self.recon.percent is not None:
-            self.refresh(bool(changed))
+            return True
+        if last and not new and self.rest:
+            self.changed = bool(self.recon.feed(self.stage, self.rest.decode(errors="replace"))) or self.changed
+            self.rest = b""
+        now = time.monotonic()
+        if (self.changed or self.recon.percent is not None) and now >= self.again:
+            self.refresh(self.changed)
+            self.changed, took = False, time.monotonic() - now
+            self.again = now + 6 * took     # in a large company it takes longer, and must leave time for the user
+        return not new
 
     def on_ended(self, record):
+        if not self.runner:
+            return      # the window was closed
         self.reader.stop()
         self.runner.wait()
-        self.read(last=True)
+        if not self.read(last=True):
+            QTimer.singleShot(0, lambda: self.on_ended(record))
+            return
         result = "stopped" if self.stopped else "done" if record["result"] == "exit 0" else record["result"]
-        if result not in ("done", "stopped"):
+        if result.startswith("exit "):
             result = self.reason() or result
         self.runner = None
+        self.go.setEnabled(True)
+        self.finish(self.stage, result)
+        result = self.recon.done[self.stage.key]
         with contextlib.suppress(OSError):   # finish() says it
             self.space.log("finished", stage=self.stage.key, result=result)
-        self.finish(self.stage, result)
-        self.go.setEnabled(True)
         if self.stage is CAZO:
             if result == "done":
                 try:
                     self.recon.take_cazo(self.recon.numbers["cazo"])
-                except (ValueError, KeyError, TypeError) as e:
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
                     self.finish(CAZO, f"the answer could not be read: {line(e, 100)}")
             self.stage = None
             self.refresh()
@@ -463,10 +540,17 @@ class Window(ui.ThemeWatch, QMainWindow):
     def reason(self):
         """The last thing a failed tool said that is not a result."""
         try:
-            said = [t for t in clean(self.source.read_text(errors="replace")).splitlines() if t.strip() and not t.startswith("{")]
+            with open(self.source, "rb") as f:
+                size = f.seek(0, 2)
+                f.seek(max(0, size - (1 << 20)))    # a scan's output can be very long
+                text = f.read().decode(errors="replace")
         except OSError:
             return ""
-        return line(said[-1], 160) if said else ""
+        if size > 1 << 20:
+            text = text.partition("\n")[2]
+        said = [t for t in clean(text).splitlines() if t.strip() and not t.startswith("{")]
+        fatal = [t for t in said if re.match(r"\[FTL\]|Error: |panic: |fatal error: ", t)]    # some print how to use them after it
+        return line((fatal or said)[-1], 160) if said else ""
 
     def ask_cazo(self):
         """Offer a scan by CAZO's servers. It is asked for each time, because it sends the domain's name away."""
@@ -500,10 +584,13 @@ class Window(ui.ThemeWatch, QMainWindow):
             if not shutil.which("valcon", path="/usr/local/bin:/usr/bin:/bin"):
                 self.problem("The valcon command is not installed.")
                 return
-            settings.save(saved | {"server": server.text().strip()})
-            self.space.log("approved", scan="CAZO EASM", targets=targets, server=server.text().strip())
-            self.stopped, self.picked = False, ("host", "")
-            self.launch(CAZO, argv, targets)
+            try:
+                settings.save(saved | {"server": server.text().strip()})
+                self.space.log("approved", scan="CAZO EASM", targets=targets, server=server.text().strip())
+                self.stopped, self.picked = False, ("host", "")
+                self.launch(CAZO, argv, targets)
+            except OSError as e:
+                self.problem(e)
         yes = button("Send the name and scan", start, main=True)
         yes.setEnabled(False)
         QTimer.singleShot(700, lambda: self.picked[0] == "cazo" and yes.setEnabled(True))
@@ -544,6 +631,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.show_report()      # it shows the lines
                 return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
+            if findings.not_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
+                path.unlink()       # Valcon AI added something while the report was being made
+                self.show_report()
+                return
         except (OSError, ValueError) as e:
             self.show_report()
             self.tell("The report was not written", clean(surface.reason(e)))
@@ -682,7 +773,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
-        shown = drafts.mask("\n".join(i["shown"]))
+        shown = drafts.mask("\n".join(findings.shown(i)))
         refs = "\n".join([*i.get("numbers", []), *i["links"]])
         self.write_finding({"title": i["title"], "severity": i["severity"], "about": i["about"], "fix": i["fix"], "steps": findings.first_step(i), "proof": shown, "refs": refs}, issue=i)
 
@@ -877,6 +968,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if not live:
             self.add(label("No hosts to test", "heading"))
             self.add(label("No approved name has a public address. The Hosts table says why for each one.", "muted"))
+            self.show_unfinished()
             return
         self.add(label("Test these hosts?", "heading"))
         self.add(label(f"So far nothing has connected to the {'program' if self.recon.program else 'client'}'s systems. These steps do, and their monitoring may notice:", "muted"))
@@ -925,6 +1017,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add(card(*rows))
         for state in dict.fromkeys(kept):
             self.add(label(f"Left out: {kept.count(state)}. {STATES[state]}.", "small"))
+        self.show_unfinished()
         self.count(ready=False)
 
     def count(self, *_, ready=True):
@@ -937,22 +1030,26 @@ class Window(ui.ThemeWatch, QMainWindow):
     def approve(self):
         if self.runner:
             return
-        if self.recon.program:
-            self.space.log("rules read", program=self.recon.program["name"], automated_scans=self.allowed.isChecked())
-        self.recon.rate = self.rate.value()
-        self.recon.approve({n for n, b in self.boxes.items() if b.isChecked()}, self.depth.currentData(), self.ports.currentData())
+        try:
+            if self.recon.program:
+                self.space.log("rules read", program=self.recon.program["name"], automated_scans=self.allowed.isChecked())
+            self.recon.rate = self.rate.value()
+            self.recon.approve({n for n, b in self.boxes.items() if b.isChecked()}, self.depth.currentData(), self.ports.currentData())
+        except OSError as e:
+            self.problem(e)
+            return
         self.picked = ("host", "")
-        self.follow([AGAIN, *SECOND])
+        self.follow([AGAIN, *SECOND, LOOK])
 
     def from_table(self, table):
         rows = table.selectionModel().selectedRows()
-        if rows:
-            kind, value = table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
-            self.pick(value) if kind == "host" else self.pick_issue(value)
+        if rows and not self.filling:
+            thing = table.model().things[rows[0].row()]
+            self.pick(thing[0]) if table is self.hosts else self.pick_issue(thing["id"])
 
     def waiting(self):
         """Whether the scan waits for the tester's approval."""
-        return not self.runner and self.recon.done.get("dns") == "done" and "ports" not in self.recon.done
+        return not self.runner and self.recon.done.get("dns") not in (None, "stopped") and "ports" not in self.recon.done
 
     def pick(self, name):
         self.map.selected = name
@@ -984,7 +1081,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             facts.append(label("Nearly every port answers. A firewall is probably replying for all of them.", "muted"))
         if facts:
             self.add(card(*facts))
-        self.issue_rows([i for i in r.issues if i["host"] == name])
+        self.issue_rows(r.issues_of(name))
         for port, p in sorted(h["ports"].items(), key=lambda x: int(x[0])):
             title = f"Port {port}" + (f"   {p['service']}" if p.get("service") else "")
             rest = [label(t, "muted", True) for t in (p.get("title"), p.get("product"), ", ".join(p.get("tech", []))) if t]
@@ -1032,17 +1129,28 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.issue_rows(sorted(issues, key=lambda i: list(SEVERITY).index(i["severity"]))[:40])
         elif r.done.get("checks") == "done":
             self.add(label("The checks reported nothing. That does not prove that the systems are secure.", "muted"))
+        elif r.done.get("ports") == "done" and not r.counts()["ports"]:
+            self.add(label("No host had an open port, so there was nothing to check. That can also mean that this computer had no connection to them, "
+                           "or that a firewall blocked it.", "muted"))
         else:
             self.add(label("Select a host on the map to see what is known about it.", "muted"))
-        bad = [(s.title, r.done[s.key]) for s in [*STAGES, CAZO] if r.done.get(s.key, "done") not in ("done", "nothing to do")]
-        if bad:
-            self.add(card(label("Not complete", "strong"), *[label(f"{a}: {b}", "muted") for a, b in bad]))
+        self.show_unfinished()
         if r.left_out:
             self.add(card(label(f"{len(r.left_out)} names found that are not approved", "strong"),
                                       label("They are not tested. If one should be, the client has to approve it in writing.", "small"),
                                       label(", ".join(r.left_out[:30]), "muted", True)))
         if self.runner is None:
             self.add(button("Scan with CAZO EASM...", self.ask_cazo))
+
+    def show_unfinished(self):
+        r = self.recon
+        found = r.unfinished(running=self.runner is not None or self.waiting())
+        if found:
+            parts = [label(f"{a}: {b}", "muted") for a, b in found]
+            if any(f"these servers {REFUSED}" in b for _, b in found):
+                parts.append(label("Scan again with fewer requests a second." if r.program else
+                                   "Ask the client to let this computer through, or scan again with fewer requests a second."))
+            self.add(card(label("Not complete", "strong"), *parts))
 
     def show_news(self):
         """What the scan before this one did not have, because that is where few have looked yet."""
@@ -1072,7 +1180,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add_back(i["host"], i["host"])
         self.add(label(i["title"], "heading", True))
         self.add(label(f"{i['severity'].capitalize()}, reported by the check {i['check']}", "muted", True))
-        self.add(Code(i["at"]), *map(Code, i["shown"]))
+        self.add(Code(i["at"]), *map(Code, findings.shown(i)))
         if i["about"]:
             self.add(label(i["about"], selectable=True))
         if i["fix"]:
@@ -1127,7 +1235,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         counts = r.counts()
         waiting = self.waiting()
         for s in STAGES:
-            running = (self.stage is s or self.stage is AGAIN and s.key == "dns") and self.runner is not None
+            running = (self.stage is s or self.stage is AGAIN and s.key == "dns" or self.stage is LOOK and s.key == "checks") and self.runner is not None
             done = r.done.get(s.key)
             state = "running" if running else "failed" if done not in (None, "done", "nothing to do", "stopped") else done or "idle"
             text = ("Running" + (f", {r.percent}%" if r.percent is not None else "") if running else
@@ -1153,40 +1261,31 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.show_host()
                 QTimer.singleShot(0, lambda: self.side.verticalScrollBar().setValue(place))
 
-    def fill_tables(self):
-        r = self.recon
-        rows = []
-        for name in sorted(r.hosts, key=sort_name):
-            h = r.hosts[name]
-            web = next((p["title"] for p in h["ports"].values() if p.get("title")), "")
-            found = [i["severity"] for i in r.issues if i["host"] == name]
-            rows.append((("host", name), (name, STATES[h["state"]], ", ".join(h["addresses"]), ", ".join(sorted(h["ports"], key=int)), web,
-                                          ", ".join(f"{found.count(s)} {s}" for s in SEVERITY if s in found)), r.severity(name)))
-        self.fill(self.hosts, rows, 5, (250, 200, 150, 150, 190))
-        rows = [(("issue", i["id"]), (i["severity"].capitalize(), i["title"], i["at"], "Yes" if i["reported"] else "No"), i["severity"])
-                for i in sorted(r.issues, key=lambda i: list(SEVERITY).index(i["severity"]))]
-        self.fill(self.issues, rows, 0, (110, 340, 360))
+    def host_row(self, host):
+        name, h = host      # the table can still hold the hosts of the scan before
+        found = [i["severity"] for i in self.recon.issues_of(name)] if self.recon else []
+        web = next((p["title"] for p in h["ports"].values() if p.get("title")), "")
+        return ((name, STATES[h["state"]], ", ".join(h["addresses"]), ", ".join(sorted(h["ports"], key=int)), web,
+                 ", ".join(f"{found.count(s)} {s}" for s in SEVERITY if s in found)), next((s for s in SEVERITY if s in found), None))
 
-    def fill(self, table, rows, marked, widths):
-        table.blockSignals(True)
-        chosen = table.currentRow()
-        first = table.rowCount() == 0
-        table.setRowCount(len(rows))
-        for y, (key, texts, severity) in enumerate(rows):
-            for x, text in enumerate(texts):
-                item = QTableWidgetItem(text)
-                item.setToolTip(text.replace("<", "‹"))
-                if x == 0:
-                    item.setData(Qt.ItemDataRole.UserRole, key)
-                if x == marked and severity:
-                    item.setIcon(mark(severity))
-                table.setItem(y, x, item)
+    def issue_row(self, i):
+        return (i["severity"].capitalize(), i["title"], i["at"], "Yes" if i["reported"] else "No"), i["severity"]
+
+    def fill_tables(self):
+        self.fill(self.hosts, sorted(self.recon.hosts.items(), key=lambda x: sort_name(x[0])), (250, 200, 150, 150, 190))
+        self.fill(self.issues, sorted(self.recon.issues, key=lambda i: list(SEVERITY).index(i["severity"])), (110, 340, 360))
+
+    def fill(self, table, things, widths):
+        self.filling = True
+        chosen = table.currentIndex().row()
+        first = table.model().rowCount() == 0
+        table.model().put(things)
         if first:
             for x, w in enumerate(widths):
                 table.setColumnWidth(x, w)
-        if 0 <= chosen < len(rows) and not first:
+        if 0 <= chosen < len(things) and not first:
             table.selectRow(chosen)
-        table.blockSignals(False)
+        self.filling = False
 
     def closeEvent(self, event):
         if not self.may_leave():
@@ -1198,11 +1297,13 @@ class Window(ui.ThemeWatch, QMainWindow):
                 event.ignore()
                 return
             self.stopped, self.queue = True, []
-            self.space.stop()
-            self.runner.wait()
-            self.reader.stop()
-            self.read(last=True)
-            self.recon.finish(self.stage, "stopped")
+            if self.runner:     # it may have ended while the question was open
+                self.runner.stop()
+                self.reader.stop()
+                while not self.read(last=True):
+                    pass
+                self.runner = None
+                self.finish(self.stage, "stopped")
         self.explainer.close()
         if "bounty" in vars(self):
             self.bounty.wait()

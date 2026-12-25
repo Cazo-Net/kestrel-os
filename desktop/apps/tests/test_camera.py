@@ -310,8 +310,9 @@ class TestWindow(unittest.TestCase):
         self.w.resize(self.w.minimumSize())
         self.w.photo()
         self.shot("small")
-        for part in (self.w.shutter, self.w.mirror, self.w.last, self.w.kind, self.w.which):
+        for part in (self.w.shutter, self.w.mirror, self.w.last, self.w.kind):
             self.assertTrue(part.accessibleName(), part)
+        self.assertTrue(self.w.which.accessibleDescription())      # its name is the camera that it shows
         for part in (self.w.shutter, self.w.mirror, self.w.last, self.w.kind):
             self.assertGreaterEqual(part.width(), part.minimumSizeHint().width())
         for p in pathlib.Path(home.name).rglob("Camera/*.jpg"):

@@ -415,7 +415,7 @@ class Chat:
         e.reload_scope()
         now = tools.build(name, targets, options, e.scope, e.list_file(number), self.settings["rate_limit"], program.load(e.folder))
         if now != (argv, targets):
-            raise ScopeError("the program's rules changed while the question was open. Suggest the scan again")
+            raise ScopeError("the program's rules changed, or this computer's DNS servers, while the question was open. Suggest the scan again")
         pins = {} if tools.TOOLS[name].passive else e.scope.check_addresses(targets)
         self.ui.ran(shlex.join(argv))
         return self.finish(name, e.run(number, argv, targets, self.settings["tool_timeout"] * 60, pins))
@@ -470,6 +470,9 @@ class Chat:
         self.ui.say(f"Run {number} is done ({record['result']}). Full output: {w.runs_dir / record['output']}")
         output = w.output(number)
         result = self.shown(f"Run {number}: {name}, {record['result']}", number, output)
+        if name != "command" and not re.sub(r"^WARNING: sonic.*", "", output, flags=re.M).strip():  # what a part of nuclei says on every start
+            result += (f"\nIt printed no result. {name} also ends like this when it could not reach the targets, so this does not show "
+                       "that nothing is there or that nothing is wrong. Say that to the user.")
         if name == "command" and not output.strip():
             result += ("\nIt printed nothing. That can mean that there is nothing, or that the command was wrong. Check the command "
                        "itself: if it was wrong, call run_command again with a corrected one.")

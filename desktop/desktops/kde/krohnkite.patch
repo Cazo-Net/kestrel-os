@@ -30,9 +30,34 @@ before KWin had put them back. Wait half a second for it.
 A window on its way to full screen could be sent back to its tile meanwhile. It then filled only the
 tile, with the bar and the wallpaper around it, as the image viewer did. Let it fill the screen.
 
+At the edge of a display, "move left", "right", "up" and "down" did nothing, so no key brought a tile to
+another display. Let it go on to the one on that side, as KWin does with a window that isn't one.
+
 --- a/contents/code/script.js
 +++ b/contents/code/script.js
-@@ -1307,7 +1307,60 @@
+@@ -1267,6 +1267,21 @@
+         if (this.workspace.currentActivity !== ksrf.activity)
+             this.workspace.currentActivity = ksrf.activity;
+     }
++    moveToScreen(window, dir) { // the nearest one on this side
++        const client = window.window.window;
++        const from = client.output.geometry;
++        const vertical = dir === "up" || dir === "down";
++        const far = (area) => dir === "left" ? from.left - area.right : dir === "right" ? area.left - from.right
++            : dir === "up" ? from.top - area.bottom : area.top - from.bottom;
++        const beside = this.workspace.screens.filter((screen) => {
++            const area = screen.geometry;
++            return far(area) >= 0 && (vertical ? area.left < from.right && from.left < area.right : area.top < from.bottom && from.top < area.bottom);
++        });
++        if (beside.length > 0) { // after this key: the tiles are arranged at its end, which would take the window back
++            const next = beside.sort((a, b) => far(a.geometry) - far(b.geometry))[0];
++            KWinSetTimeout(() => this.workspace.sendClientToScreen(client, next), 0);
++        }
++    }
+     get currentWindow() {
+         const client = this.workspace.activeWindow;
+         return client ? this.windowMap.get(client) : null;
+@@ -1307,7 +1322,60 @@
              this.addWindow(clients[i]);
          }
      }
@@ -93,7 +118,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          if (!client.deleted &&
              client.pid >= 0 &&
              !client.popupWindow &&
-@@ -1315,10 +1368,21 @@
+@@ -1315,10 +1383,21 @@
              !client.hidden &&
              client.width * client.height > 10) {
              const window = this.windowMap.add(client);
@@ -116,7 +141,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
                      client.setMaximize(false, false);
                  LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.newWindowAdded, "", debugWin(client), {
                      winClass: [`${client.resourceClass}`],
-@@ -1492,7 +1556,13 @@
+@@ -1492,7 +1571,13 @@
      bindEvents() {
          this.connect(this.workspace.screensChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.screensChanged, "eventFired");
@@ -131,7 +156,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          });
          this.connect(this.workspace.virtualScreenGeometryChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.virtualScreenGeometryChanged, "eventFired");
-@@ -1526,6 +1596,8 @@
+@@ -1526,6 +1611,8 @@
              if (!client)
                  return;
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.windowRemoved, "eventFired", `window: caption:${client.caption} internalID:${client.internalId}`, { winClass: [`${client.resourceClass}`] });
@@ -140,7 +165,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
              const window = this.windowMap.get(client);
              if (window) {
                  this.control.onWindowRemoved(this, window);
-@@ -1547,8 +1619,11 @@
+@@ -1547,8 +1634,11 @@
              else if (resizing)
                  this.control.onWindowResize(this, window);
              else {
@@ -153,7 +178,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
              }
          });
          this.connect(client.desktopsChanged, () => {
-@@ -1558,6 +1633,7 @@
+@@ -1558,6 +1648,7 @@
          this.connect(client.fullScreenChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.fullScreenChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId}, fullscreen: ${client.fullScreen}`, { winClass: [`${client.resourceClass}`] });
              this.control.onWindowChanged(this, window, "fullscreen=" + client.fullScreen);
@@ -161,7 +186,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          });
          this.connect(client.interactiveMoveResizeStepped, (geometry) => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.interactiveMoveResizeStepped, "eventFired", `window: caption:${client.caption} internalID:${client.internalId},interactiveMoveResizeStepped:${geometry}`, { winClass: [`${client.resourceClass}`] });
-@@ -1601,6 +1677,14 @@
+@@ -1601,6 +1692,14 @@
                      this.control.onWindowResizeOver(this, window);
              }
          });
@@ -176,7 +201,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          this.connect(client.outputChanged, () => {
              LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.outputChanged, "eventFired", `window: caption:${client.caption} internalID:${client.internalId} output: ${client.output.name}`, { winClass: [`${client.resourceClass}`] });
              this.control.onWindowChanged(this, window, "screen=" + client.output.name);
-@@ -1804,10 +1888,11 @@
+@@ -1804,10 +1903,11 @@
                  this.window.keepAbove = true;
              else if (windowLayer === 0)
                  this.window.keepBelow = true;
@@ -189,7 +214,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          }
          if (geometry !== undefined) {
              geometry = this.adjustGeometry(geometry);
-@@ -2074,10 +2159,12 @@
+@@ -2074,10 +2174,12 @@
              if (window.floatGeometry.height > workingArea.height) {
                  window.floatGeometry.height = workingArea.height;
              }
@@ -206,7 +231,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
              this.engine.arrange(ctx);
          }
      }
-@@ -2388,6 +2475,8 @@
+@@ -2388,6 +2490,8 @@
              this.resizeTile(window, dir, step);
      }
      arrange(ctx) {
@@ -215,7 +240,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          ctx.screens.forEach((srf) => {
              this.arrangeScreen(ctx, srf);
          });
-@@ -2450,7 +2539,7 @@
+@@ -2450,7 +2554,7 @@
      enforceSize(ctx, window) {
          if (window.tiled && !window.actualGeometry.equals(window.geometry))
              ctx.setTimeout(() => {
@@ -224,7 +249,16 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
                      window.commit();
              }, 10);
      }
-@@ -4004,6 +4093,11 @@
+@@ -2529,6 +2633,8 @@
+         const neighbor = this.getNeighborByDirection(ctx, window, dir);
+         if (neighbor)
+             this.windows.swap(window, neighbor);
++        else
++            ctx.moveToScreen(window, dir);
+     }
+     moveFloat(window, dir) {
+         const srf = window.surface;
+@@ -4004,6 +4110,11 @@
          this.primarySize = 1;
          this.ratio = 0.5;
      }
@@ -236,7 +270,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
      adjust(area, tiles, basis, delta, gap) {
          const basisIndex = tiles.indexOf(basis);
          if (basisIndex < 0)
-@@ -4022,6 +4116,7 @@
+@@ -4022,6 +4133,7 @@
              else {
                  delta = this.secondary.adjust(area, tiles.slice(this.primarySize), basis, delta, gap);
              }
@@ -244,7 +278,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
              this.ratio = LayoutUtils.adjustAreaHalfWeights(area, this.reversed ? 1 - this.ratio : this.ratio, gap, this.reversed ? 1 - targetIndex : targetIndex, delta, this.horizontal);
              if (this.reversed)
                  this.ratio = 1 - this.ratio;
-@@ -4054,7 +4149,8 @@
+@@ -4054,7 +4166,8 @@
          }
          else {
              const reversed = this.reversed;
@@ -254,7 +288,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
              const [area1, area2] = LayoutUtils.splitAreaHalfWeighted(area, ratio, gap, this.horizontal);
              const result1 = this.primary.apply(reversed ? area2 : area1, tiles.slice(0, this.primarySize), gap);
              const result2 = this.secondary.apply(reversed ? area1 : area2, tiles.slice(this.primarySize), gap);
-@@ -4063,8 +4159,11 @@
+@@ -4063,8 +4176,11 @@
      }
  }
  class StackLayoutPart {
@@ -267,7 +301,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          weights.forEach((weight, i) => {
              tiles[i].weight = weight * tiles.length;
          });
-@@ -4072,8 +4171,7 @@
+@@ -4072,8 +4188,7 @@
          return new RectDelta(delta.east, delta.west, idx === tiles.length - 1 ? delta.south : 0, idx === 0 ? delta.north : 0);
      }
      apply(area, tiles, gap) {
@@ -277,7 +311,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
      }
  }
  class RotateLayoutPart {
-@@ -4081,6 +4179,10 @@
+@@ -4081,6 +4196,10 @@
          this.inner = inner;
          this.angle = angle;
      }
@@ -288,7 +322,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
      adjust(area, tiles, basis, delta, gap) {
          switch (this.angle) {
              case 0:
-@@ -4097,7 +4199,9 @@
+@@ -4097,7 +4216,9 @@
                  delta = new RectDelta(delta.north, delta.south, delta.east, delta.west);
                  break;
          }
@@ -298,7 +332,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          switch (this.angle) {
              case 0:
                  delta = delta;
-@@ -4127,7 +4231,9 @@
+@@ -4127,7 +4248,9 @@
                  area = new Rect(area.y, area.x, area.height, area.width);
                  break;
          }
@@ -308,7 +342,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
          switch (this.angle) {
              case 0:
                  return innerResult;
-@@ -4157,6 +4263,23 @@
+@@ -4157,6 +4280,23 @@
      }
  }
  class LayoutUtils {
@@ -332,7 +366,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
      static splitWeighted([begin, length], weights, gap) {
          gap = gap !== undefined ? gap : 0;
          const n = weights.length;
-@@ -4241,6 +4364,7 @@
+@@ -4241,6 +4381,7 @@
          return LayoutUtils.calculateWeights(parts);
      }
  }
@@ -340,7 +374,7 @@ tile, with the bar and the wallpaper around it, as the image viewer did. Let it 
  class MonocleLayout {
      constructor() {
          this.description = "Monocle";
-@@ -4702,12 +4826,21 @@
+@@ -4702,12 +4843,21 @@
              }
          }
      }

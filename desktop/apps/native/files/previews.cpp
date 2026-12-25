@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QImage>
+#include <QMimeType>
 #include <QProcess>
 #include <QSocketNotifier>
 #include <QThread>
@@ -193,6 +194,19 @@ static bool isFilm(const KFileItem &item)
 	return type.startsWith(QLatin1String("video/")) || type.startsWith(QLatin1String("audio/"));
 }
 
+/** Documents and books are ZIP archives that can have a picture of their first page or their cover inside. */
+static bool hasCover(const QMimeType &type)
+{
+	static const QStringList kinds = {QStringLiteral("application/vnd.openxmlformats-officedocument."), QStringLiteral("application/vnd.oasis.opendocument."),
+		QStringLiteral("application/vnd.apple."), QStringLiteral("application/epub+zip"), QStringLiteral("application/vnd.comicbook+zip"), QStringLiteral("application/x-cbz")};
+	const QStringList names = QStringList(type.name()) + type.allAncestors();	// those with macros are a kind of the others
+	return std::any_of(names.cbegin(), names.cend(), [](const QString &name) {
+		return std::any_of(kinds.cbegin(), kinds.cend(), [&name](const QString &kind) {
+			return name.startsWith(kind);
+		});
+	});
+}
+
 bool Previews::can(const KFileItem &item)
 {
 	if (item.isDir() || item.isSlow() || item.size() == 0)
@@ -200,7 +214,7 @@ bool Previews::can(const KFileItem &item)
 	bool local = false;
 	item.mostLocalUrl(&local);
 	const QString type = item.currentMimeType().name();
-	return local && (type.startsWith(QLatin1String("image/")) || type == QLatin1String("application/pdf") || isFilm(item));
+	return local && (type.startsWith(QLatin1String("image/")) || type == QLatin1String("application/pdf") || isFilm(item) || hasCover(item.currentMimeType()));
 }
 
 QStringList Previews::sandbox(const QString &program)

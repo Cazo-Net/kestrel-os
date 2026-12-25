@@ -7,6 +7,7 @@ tries and what is written down are real. What real programs do has to be tried i
 import json
 import os
 import pathlib
+import shutil
 import socket
 import struct
 import subprocess
@@ -44,6 +45,9 @@ if words[0] == "wineconsole":
 name = pathlib.Path(words[-1]).name
 if "only7" in name:
     sys.exit(0 if (home / "version").exists() and (home / "version").read_text() == "win7" else 1)
+if "onlyproton" in name:
+    if not os.path.isdir("/wine/lib/wine/i386-unix"): sys.exit(1)
+    (home / "Files/proton").write_text(" ".join(os.environ.get(n, "-") for n in ("WINEARCH", "WINEDLLPATH")) + " " + os.readlink(drive / "users/steamuser"))
 if "lonely" in name:
     print("0024:err:module:import_dll Library help.dll (which is needed by L\"Z:\\\\x.exe\") not found", file=sys.stderr); sys.exit(53)
 if "made for" in name and not os.path.exists("/dotnet/x64/host/fxr/" + ("8.0.34" if " 8" in name else "10.0.16")):
@@ -150,6 +154,10 @@ class Base(unittest.TestCase):
         patch = mock.patch.object(apps, "tell", lambda title, text="", icon="": self.told.append((title, text)))
         patch.start()
         self.addCleanup(patch.stop)
+        ask = apps.with_proton   # the question whether to get it would wait for an answer
+        patch = mock.patch.object(apps, "with_proton", lambda app, title, text: ask(app, title, text) if support.ready(proton=True) else self.told.append((title, text)))
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def file(self, name, folder=None, **how):
         path = (folder or self.downloads) / name
@@ -240,9 +248,8 @@ class TestApps(Base):
         entries = sorted(apps.MENU.iterdir())
         self.assertEqual(len(entries), 2)
         first = entries[0].read_text().split("\n")
-        self.assertEqual(sum(line.startswith("Exec=") for line in first), 1)
-        self.assertEqual(sum(line.startswith("[") for line in first), 1)
-        self.assertIn(f"Exec=/usr/bin/valcon-windows start {'a' * 24} 0", first)
+        self.assertEqual([line for line in first if line.startswith(("Exec=", "["))],
+                         ["[Desktop Entry]", f"Exec=/usr/bin/valcon-windows start {app.key} 0", "[Desktop Action proton]", f"Exec=/usr/bin/valcon-windows start --with proton {app.key} 0"])
         self.assertIn("TryExec=/usr/bin/valcon-windows", first)
         self.assertIn("Name=Back\\\\nslash", entries[1].read_text())
         app.got_programs([{"name": "Other", "path": "c.lnk", "icon": ""}])
@@ -288,6 +295,16 @@ class TestApps(Base):
         apps.LEARNED.write_text("[")
         self.assertEqual(apps.learned(), {})
 
+    def test_wine_or_proton(self):
+        for n, (choice, way, learned, expected) in enumerate((("", None, None, None), ("", "Windows 7", "Proton", "Windows 7"), ("", None, "Proton", "Proton"), ("", "Proton", None, "Proton"),
+                                               ("Wine", "Proton", "Proton", None), ("Wine", "Windows 7", None, "Windows 7"), ("Proton", "Windows 7", None, "Proton"))):
+            with self.subTest(choice=choice, way=way, learned=learned), mock.patch.object(apps, "learned", lambda: {"tool": learned} if learned else {}):
+                self.assertEqual(self.app(f"{n:024x}", choice=choice).way("tool", way), expected)
+        app = self.app(way="Windows 10", product="tool")
+        app.proton = False
+        apps.heard(app, {"event": "worked", "way": "Proton"}, "x.exe", None)   # a program can't have itself moved there
+        self.assertEqual(app.known["way"], "Windows 10")
+
     def test_the_main_program_names_the_app(self):
         for product, names, main in (("peazip", ["Add to archive...", "PeaZip"], "PeaZip"), ("scribus", ["Scribus 1.6 (console)", "Scribus 1.6"], "Scribus 1.6"),
                                      ("", ["B", "A"], "B"), ("other", ["B", "A"], "B")):
@@ -302,7 +319,7 @@ class TestApps(Base):
         self.assertEqual(apps.of_file(path).key, app.key)
         with mock.patch.object(support, "ready", lambda: HOME):
             self.assertFalse(apps.opens_at_once(path))
-            with mock.patch.object(apps, "run", lambda app, order, base, facts, *more: app.save(**facts)):
+            with mock.patch.object(apps, "run", lambda app, order, facts, *more: app.save(**facts)):
                 apps.open_file(path)
             self.assertTrue(apps.opens_at_once(path))
         app = apps.App(app.key)
@@ -392,6 +409,25 @@ class TestInside(unittest.TestCase):
             self.assertFalse(inside.only_a_document(shortcut))
 
 
+    def test_what_single_programs_need(self):
+        """By the name of the file, or of the entry in the Start menu, and also when another way is tried."""
+        with tempfile.TemporaryDirectory() as folder:
+            place, got = pathlib.Path(folder), []
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.quiet, starter.say = [], lambda **what: None
+            starter.attempt = lambda command, more, *rest: got.append(more) or ""
+            for name in ("GnuCash.lnk", "MuseScore4.exe", "other.exe"):
+                (place / name).touch()
+                with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"):
+                    starter.start({"path": place / name})
+            # They were found with Wine's own way to 3D and to letters.
+            with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"), mock.patch.object(inside, "proton", lambda: True):
+                starter.start({"path": place / "GnuCash.lnk"})
+        self.assertEqual(got.pop(), {})
+        self.assertEqual(got, [{"PANGOCAIRO_BACKEND": "fc"}, *({"QSG_RHI_BACKEND": "opengl", **more} for _version, more in inside.WAYS.values()),
+                               *(more for _version, more in inside.WAYS.values())])
+
+
 class TestNet(Base):
     def test_which_version(self):
         for kind, wanted, versions in (("x64", 3, [8]), ("x64", 8, [8]), ("x86", 9, [8, 10]), ("x64", 11, []), ("arm64", 8, [])):
@@ -436,6 +472,56 @@ class TestSeal(Base):
             (base / "wine/bin" / name).chmod(0o755)
         if not pathlib.Path(seal.INSIDE[2]).exists():
             self.skipTest("needs Valcon's files in /usr/lib")
+
+    @staticmethod
+    def add_proton():
+        """The play Wine again, in the form that Proton has."""
+        shutil.copytree(support.ready(), base := support.PLACE / f"proton-{support.PROTON_VERSION}")
+        (base / "wine/lib/wine/i386-unix").mkdir(parents=True)
+
+    def test_proton_when_wine_fails(self):
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        with mock.patch.object(support, "add_proton") as get:   # it is large, so the user is asked
+            with mock.patch.object(apps, "with_proton", return_value=False) as ask:
+                apps.open_file(path)
+            ask.assert_called_once()
+            get.assert_not_called()
+            app = apps.of_file(path)
+            self.assertEqual((app.known["proton"], app.home.exists(), apps.apps()), (True, False, []))
+            with mock.patch.object(apps, "with_proton", return_value=True):
+                get.side_effect = self.add_proton
+                apps.open_file(path)
+            get.assert_called_once()
+        self.assertEqual((apps.FILES / "proton").read_text(), "wow64 /wine/lib/vkd3d:/wine/lib/wine windows")
+        self.assertEqual((apps.of_file(path).known["way"], apps.learned()), ("Proton", {"goodtool": "Proton"}))
+        self.told.clear()
+        apps.open_file(self.file("next onlyproton.exe", product="Good Tool 2.0", subsystem=3))   # the next version starts right
+        self.assertEqual(self.told, [])
+        # By itself, now that Proton is here.
+        apps.open_file(other := self.file("other onlyproton.exe", product="Other 1.0", subsystem=3))
+        self.assertEqual(([title for title, *_ in self.told], apps.of_file(other).known["way"]), (["Trying Other 1.0 with Proton"], "Proton"))
+        # Nor does Proton run everything.
+        self.told.clear()
+        apps.open_file(self.file("quiet.exe"))
+        self.assertEqual([title for title, *_ in self.told], ["Trying quiet with Proton", "quiet closed again"])
+        apps.remove_all()
+        self.assertFalse(support.PLACE.exists())
+
+    def test_the_user_chooses_proton(self):
+        self.add_proton()
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        apps.open_file(path, choice="proton")
+        app = apps.of_file(path)
+        self.assertEqual((app.known["choice"], app.known["way"], list(app.offers())), ("Proton", "Proton", ["wine", "best"]))
+        entry = app.entry(0).read_text()
+        self.assertIn(f"\nActions=wine;best;\n\n[Desktop Action wine]\nName=Open with Wine from now on\nExec=/usr/bin/valcon-windows start --with wine {app.key} 0\n", entry)
+        apps.choose(app.key, "wine")
+        self.told.clear()
+        apps.start(app.key, 0)
+        self.assertEqual([title for title, *_ in self.told], ["Good Tool 1.0 did not start"])   # and it is not tried with Proton against the user's word
+        apps.choose(app.key, "best")
+        app = apps.of_file(path)
+        self.assertEqual((app.proton_next(), list(app.offers())), (True, ["wine"]))
 
     def test_a_program_that_attacks(self):
         listeners = []

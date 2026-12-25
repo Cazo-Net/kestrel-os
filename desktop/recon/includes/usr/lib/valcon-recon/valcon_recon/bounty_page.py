@@ -537,7 +537,8 @@ class Start(QWidget):
         self.chosen = label("", "muted")
         self.go = button("Use this scope and open" if known else "Start this bounty", lambda: self.create(False), main=True)
         self.seal = button("Start in a sealed workspace", lambda: self.create(True))
-        self.seal.setToolTip("Client mode: everything for this program stays in an encrypted workspace of its own.")
+        self.seal.setToolTip("Client mode: everything for this program stays in a sealed workspace of its own. "
+                             "Only disk encryption protects its files on this computer.")
         add(ui.Card(label("Ready?" if not known else "Go on", "heading"), self.chosen,
                     label("Header, if the program asks for one", "small"), self.header, label("Speed that it allows", "small"), self.rate, self.wrong,
                     self.go, self.seal, label("Nothing is scanned yet. Valcon asks you first.", "small"), gap=9, warm=.06))

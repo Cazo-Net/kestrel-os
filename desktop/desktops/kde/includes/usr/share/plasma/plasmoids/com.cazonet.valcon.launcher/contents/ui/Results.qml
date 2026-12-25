@@ -16,6 +16,10 @@ ListView {
     property bool web          // the first result searches the web
     readonly property bool offered: count > 0 && web && !/^\S+:/.test(launcher.runnerModel.query)
 
+    readonly property var asking: ({"valcon-settings.desktop": "", "valcon-store.desktop": "--find="})     // how they are told what to look for
+    // Words that mean the store itself, and no app in it
+    readonly property var itself: ["install", "uninstall", "remove", "program", "add or remove programs", "apps", "shop", "software", "package", "update", "flathub", "flatpak", "debian"]
+
     function move(step) {
         sheet.pointing = false;
         choose(currentIndex + step);
@@ -26,6 +30,16 @@ ListView {
     }
     function start() {
         const row = chosen ? currentIndex : offered ? -1 : 0;
+        // Settings and the store found by one of their keywords go straight to what was typed. "Uninstall" is no app to look for,
+        // and neither is "unins", which finds the store as well.
+        const words = launcher.runnerModel.query.trim().toLowerCase();
+        const asked = row >= 0 && currentItem ? asking[currentItem.app] : undefined;
+        const own = /install|remove|program/.test(words) || asked && itself.some(word => word.startsWith(words));
+        if (asked !== undefined && !own && !currentItem.Accessible.name.toLowerCase().includes(words)) {
+            System.Shell.start(currentItem.app.replace(".desktop", ""), [asked + words]);
+            launcher.close();
+            return;
+        }
         // A few results, such as the examples of the help, only change what is typed.
         if (row >= 0 && row < count && model.trigger(row, "", null)) {
             launcher.close();
@@ -70,6 +84,14 @@ ListView {
     onCurrentIndexChanged: Qt.callLater(selectBest)
     onCountChanged: Qt.callLater(selectBest)
     onOfferedChanged: Qt.callLater(selectBest)
+    // A screen reader says which result Enter opens, once the typing pauses. The focus stays in the search.
+    property string named: currentItem?.Accessible.name ?? ""
+    onNamedChanged: named ? tell.restart() : tell.stop()
+    Timer {
+        id: tell
+        interval: 400
+        onTriggered: if (list.Window.window?.visible) search.Accessible.announce(list.named)     // not also the one of Meta+Space
+    }
     PC3.ScrollBar.vertical: PC3.ScrollBar { id: bar }
 
     header: Item {
@@ -104,7 +126,7 @@ ListView {
         // Beside the scroll bar, not below it
         x: sheet.mirrored ? list.width - width : 0
         width: list.width - (bar.visible ? bar.width : 0)
-        height: 54
+        height: Math.max(54, sheet.size * 4.9)
         hoverEnabled: true
         onContainsMouseChanged: if (containsMouse && sheet.pointing) list.choose(index)
         onPositionChanged: if (sheet.pointing) list.choose(index)

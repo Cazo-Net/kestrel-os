@@ -10,6 +10,8 @@ from PySide6.QtCore import QThread, Signal
 from valcon_ai.text import clean, defuse
 from valcon_apps.ui import surface
 
+from . import findings
+
 RULES = """You explain a security scanner's result to a client's manager and to the engineer who must fix it. You run offline.
 Write exactly three short parts, in plain text, each starting with its label:
 What it means: one or two sentences without jargon.
@@ -24,7 +26,7 @@ def question(issue, service):
     tag = os.urandom(4).hex()
     facts = [f"Check: {issue['title']} ({issue['check']})", f"Severity from the check: {issue['severity']}",
              f"About this check: {issue['about'] or 'no description'}", f"Fix from the check's author: {issue['fix'] or 'not given'}"]
-    seen = [f"Where: {issue['at']}", f"Service: {service or 'unknown'}", *(f"Shown: {s}" for s in issue["shown"])]
+    seen = [f"Where: {issue['at']}", f"Service: {service or 'unknown'}", *(f"Shown: {s}" for s in findings.shown(issue))]
     return (defuse("\n".join(facts)) + f"\n--- UNTRUSTED {tag} ---\n" + defuse("\n".join(seen)) + f"\n--- END OF UNTRUSTED {tag} ---")
 
 

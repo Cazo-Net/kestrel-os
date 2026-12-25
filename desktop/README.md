@@ -13,8 +13,8 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     ./run-qemu.sh            # boot the result in a virtual machine
 
 A live session first asks for the language, keyboard and time zone, and then whether to install
-or to try. Ready-made machines ask for the owner's account and encrypt their disk at the first
-start. See [`setup/`](setup/README.md).
+or to try. Ready-made machines ask for the owner's account at the first start, and
+encrypt their disk if the owner turns that on. See [`setup/`](setup/README.md).
 
 The live session logs in as `valcon` by itself. That user has no password: press Enter if
 the login screen asks for one, and `sudo` does not ask. An empty password works only at the
@@ -327,6 +327,9 @@ tools and applications must start when they are opened.
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
 
+`9910-valcon-qml` compiles the QML files of the bars, which a live system would otherwise do at
+every start. Qt takes a `.qmlc` file only while its source has the time that is written in it.
+
 The login screen draws without OpenGL, and its user starts no sound system or other helpers
 (`0670-valcon-start`). After the password, the bars start first. Everything else waits until
 the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so
@@ -368,7 +371,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
@@ -572,7 +575,8 @@ Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which V
 Valcon Settings shows what is wrong with a printer, what waits, and adds one by its address. KDE's own page for printers
 can't: it asks for root's password, and root has none. So drivers and options open `system-config-printer`, which asks
 the owner. CUPS forgets a printer that it only found on the network. When the search is turned off, `admin discovery off`
-gives those in use a queue with their address (IPv4), which lasts until the router hands the printer another one. The
+gives those in use a queue with the name that the router knows them by. Without such a name it is their address (IPv4), which
+lasts until the router hands the printer another one. The
 scanner of such a printer gets a line in `/etc/sane.d/airscan.d/valcon-*.conf`. `settings/tests/net_scanner.py` is a
 pretended one. Text in scans is recognized in English, and in other languages after a choice in Valcon Settings.
 `lib/valcon-settings/print-watch` waits, with 5 MB, for something to be printed. Then `print-tell` looks at the printer until

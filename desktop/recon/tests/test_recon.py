@@ -32,7 +32,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QLabel, QLineEdi
 
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
-from valcon_recon import drafts, explain, findings, recon as core, report, settings, space as spaces, window  # noqa: E402
+from valcon_recon import drafts, explain, findings, look, recon as core, report, settings, space as spaces, window  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 locale.setlocale(locale.LC_TIME, "C")      # as the window does it
@@ -115,6 +115,7 @@ class Scope(Base):
         self.assertEqual(sorted(targets), ["gone.example.com", "moved.example.com", "same.example.com"])
         for host, found in (("same", "93.184.216.35"), ("moved", "198.51.100.4"), ("unasked", "93.184.216.34")):
             r.feed(core.AGAIN, json.dumps({"host": host + ".example.com", "a": [found]}))
+        r.feed(core.AGAIN, json.dumps({"host": "gone.example.com", "status_code": "NXDOMAIN"}))
         r.finish(core.AGAIN, "done")
         _, targets = r.command(PORTS)
         self.assertEqual([t for t in targets if "example" in t], ["same.example.com"])
@@ -136,6 +137,17 @@ class Scope(Base):
         for host in ("evil.test", "payroll.example.com", "198.51.100.4"):
             self.assertEqual(r.feed(PORTS, json.dumps({"host": host, "ip": host, "port": 80})), [])
         self.assertEqual(r.counts()["ports"], 0)
+
+    def test_issues_of_an_ipv6_address_are_kept(self):
+        self.targets = ["2001:db8::/126", "198.51.100.1"]
+        self.space = self.make("six")
+        r = self.scan({})
+        r.approve(set(r.hosts), "quick", "100")
+        for address in ("2001:db8::1", "198.51.100.1"):
+            r.feed(PORTS, json.dumps({"ip": address, "port": 80}))
+        for host in ("2001:db8::1", "[2001:db8::1]:80", "http://[2001:db8::1]:80", "198.51.100.1", "198.51.100.1:80", "2001:db9::1"):     # nuclei writes the first
+            r.feed(CHECKS, json.dumps({"template-id": "env-file", "host": host, "port": "80", "matched-at": f"{host} .env", "info": {"name": "Exposed file", "severity": "high"}}))
+        self.assertEqual([i["host"] for i in r.issues], ["2001:db8::1"] * 3 + ["198.51.100.1"] * 2)
 
     def test_odd_output_does_no_harm(self):
         r = self.scan()
@@ -163,10 +175,12 @@ class Scope(Base):
         r = self.with_issue()
         for depth in core.DEPTHS:
             r.depth = depth
-            argv, _ = r.command(CHECKS)
+            with mock.patch.object(core, "elsewhere", lambda: ["-eid", "others"]):
+                argv, _ = r.command(CHECKS)
             self.assertEqual(argv[argv.index("-etags") + 1], core.NEVER)
             for flag in ("-ni", "-dr"):
                 self.assertIn(flag, argv)
+            self.assertEqual(argv[argv.index("-eid") + 1], "others")       # checks that contact another company
 
     def test_names_that_share_an_address_share_its_ports(self):
         r = self.scan({"www.example.com": ["93.184.216.34"], "cdn.example.com": ["93.184.216.34"], "x.example.com": ["93.184.216.35"]})
@@ -181,12 +195,22 @@ class Scope(Base):
         for port in (22, 80, 443):
             r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
         self.assertEqual(r.command(WEB)[1], ["www.example.com:22", "www.example.com:80", "www.example.com:443"])
+        self.assertIn("-pr http2", " ".join(r.command(WEB)[0]))      # or a server that speaks only that is not found
         for port, scheme in ((80, "http"), (443, "https")):
             r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "scheme": scheme, "status_code": 200, "title": "Home"}))
         self.assertEqual(r.hosts["www.example.com"]["ports"]["443"]["service"], "https")
         argv, targets = r.command(SERVICES)
         self.assertEqual((argv, targets), (["fingerprintx", "-l", core.TARGETS, "--json"], ["www.example.com:22"]))
         self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "https://www.example.com:443", "www.example.com:22"])
+
+    def test_the_answer_of_another_port_is_not_taken_for_this_one(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        for port in (80, 443):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+            r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "port": "80", "url": "http://www.example.com:80", "scheme": "http", "status_code": 200, "title": "Home"}))
+        self.assertEqual(r.command(SERVICES)[1], ["www.example.com:443"])      # httpx asks port 80 when 443 speaks no TLS, such as SSH
+        self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "www.example.com:443"])
 
     def test_a_web_server_that_httpx_missed_is_still_checked(self):
         r = self.scan()
@@ -265,6 +289,17 @@ class Results(Base):
         r = self.with_issue()
         r.feed(CHECKS, self.space.output(r.numbers["checks"]))
         self.assertEqual(len(r.issues), 1)
+
+    def test_every_part_of_a_check_that_matched_is_kept(self):
+        r = self.with_issue()
+        found = {"template-id": "headers", "host": "www.example.com", "port": "443", "matched-at": "https://www.example.com", "info": {"name": "Missing headers", "severity": "info"}}
+        for name in ("x-frame-options", "content-security-policy", "x-frame-options"):
+            r.feed(CHECKS, json.dumps(found | {"matcher-name": name}))
+        self.assertEqual([i["check"] for i in r.issues], ["env-file", "headers"])       # one weakness, not one for each header
+        self.assertEqual(r.issues[1]["matched"], ["x-frame-options", "content-security-policy"])
+        self.assertEqual(r.issues[1]["shown"], [])      # this tells it apart in the next scan, so it stays
+        self.assertEqual(drafts.from_issue(r.issues[1]).evidence, "x-frame-options\ncontent-security-policy")
+        self.assertIn("Shown: content-security-policy", explain.question(r.issues[1], "https"))
 
     def test_an_earlier_scan_is_kept(self):
         r = self.with_issue()
@@ -532,14 +567,28 @@ class Findings(Base):
                      "machine a login b password Hu", "snmp-server community Hu RO", "root:$6$salt$Hu:19000", "net use x: /user:a Hu password", "Proxy-Authorization: Negotiate Hu", "AccountKey=Hu;", "string(8) password => Hu", "encryption key: Hu",
                      "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nHu", "https://hooks.test/?sig=Hu", "client.credentials(Hu)", "eyJhbGciOiJIUzI1NiJ9.Hu",
                      "a\nb\nghp_" + "a" * 32 + " Hu\npassword\nx\ny\nz\nz", "pw: Hu", "db_pw Hu", "pswd Hu", "mdp Hu", "clave Hu", "Basic YWRtaW46SHU Hu", "AIzaSyA Hu", "$P$Babc Hu", "admin:500:aad3b435b51404eeaad3b435b51404ee:Hu",
-                     "+---+---+\n| user | password |\n+---+---+\n" + "| a | b |\n" * 9 + "| admin | Hu |", "user,password\n" + "a,b\n" * 9 + "admin,Hu", "USER   PASSWORD\n" + "a   b\n" * 9 + "admin  Hu", "The password is:\n\n\nHu"):
+                     "+---+---+\n| user | password |\n+---+---+\n" + "| a | b |\n" * 9 + "| admin | Hu |", "user,password\n" + "a,b\n" * 9 + "admin,Hu", "USER   PASSWORD\n" + "a   b\n" * 9 + "admin  Hu", "The password is:\n\n\nHu",
+                     "email:password\n" + "a@b.test:c\n" * 9 + "d:Hu", "Table: passwords\n[9 entries]\n+--+--+\n| id | value |\n+--+--+\n" + "| 1 | a |\n" * 9 + "| 2 | Hu |", "Table: passwords\n\n+--+--+\n| id | value |\n+--+--+\n" + "| 1 | a |\n" * 9 + "| 2 | Hu |",
+                     "Passwords found\n" + "a\n" * 9 + "Hu", '"passwords": [\n' + '"a",\n' * 9 + '"Hu"]', "<th>Password</th>\n" + "<tr><td>a</td></tr>\n" * 9 + "<td>Hu</td>", "USER PASSWORD\n" + "a b\n" * 9 + "c Hu",
+                     "passwords: [\n\n" + '"a#b",\n\n' * 9 + '"Hu"\n\n]', "<th>Password</th>\n\n" + "<tr><td>a</td></tr>\n\n" * 9 + "<tr><td>Hu</td></tr>", "Passwords\n\n" + "a!b\n\n" * 9 + "Hu",
+                     "SCRAM-SHA-256$4096:Hu", "{SSHA}Hu", "{crypt}Hu", "github_pat_11ABCDEFG Hu", "glpat-abcdef Hu", "sk-proj-abc Hu", "rk_live_abc Hu", "npm_abc Hu", "https://hooks.slack.com/services/T0/B0/Hu", "x 9fKq2LmZ8Rt4Vw7Yp3Ns Hu"):
             with self.subTest(text):
                 self.assertIn("Hu", "\n".join(drafts.to_look_at(text)))
         for text in ("The server shows its version, Apache 2.4.49.", "Anyone who passes by can bypass the check.", "GET /passage HTTP/1.1", "nmap -p 443 a.test", "Update to version 2. Then test again.", "https://a.test:8443/x?id=1", "PWN"):
             self.assertEqual(drafts.to_look_at(text), [], text)
         self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b", "c"])
+        self.assertEqual(drafts.to_look_at("password\na\nb\nc\nd\n\ne"), ["password", "a", "b", "c", "d"])
+        self.assertEqual(drafts.to_look_at("password\na password:\n\nb"), ["password", "a password:", "b"])
         began = time.monotonic()
-        for part in ("password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
+        for text in ("github_pat_" + "a1" * 20, "glpat-" + "a1" * 10, "sk-proj-" + "a1-" * 10, "rk_live_" + "a1" * 10, "npm_" + "a1" * 18, "https://hooks.slack.com/services/T01/B01/abcdef12"):
+            self.assertNotIn("a1", drafts.mask(text))
+            self.assertEqual(drafts.held(text), ["an access key"])
+        for text in ("SCRAM-SHA-256$4096:c2FsdHNhbHQ=$c3RvcmVk:c2VydmVy", "{SSHA}c2FsdHNhbHRzYWx0", "$6$salt$abcdefghijkl", "$2b$12$abcdefghijklmnop"):
+            self.assertEqual((drafts.held(text), drafts.mask(text)), (["a password hash"], "********"))
+        for text in ("5f4dcc3b5aa765d61d8327deb882cf99", "admin:500:aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c:::"):       # it can also be something else, so it only warns
+            self.assertEqual((drafts.held(text), drafts.mask(text)), (["what can be a password hash"], text))
+        self.assertEqual(drafts.to_look_at("a\nbackground: url(data:image/png;base64," + "aA1/" * 900 + ")\nb"), [])
+        for part in ("password\n\n", "password\n\na\n\n", "a1", "password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
             drafts.to_look_at(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
 
@@ -658,6 +707,201 @@ class Findings(Base):
         with self.assertRaises(ValueError):
             findings.bring(self.space, self.home / "settings.json")
         self.assertIn("No longer there: gone.png", " ".join(findings.doubts(own | {"pictures": ["gone.png"]}, r)))
+class Trouble(Base):
+    """A scan that goes wrong must not look like one that found nothing."""
+
+    def tested(self):
+        """A scan whose second half has begun, with one web server."""
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 80}))
+        r.feed(WEB, json.dumps({"input": "www.example.com:80", "scheme": "http", "status_code": 200}))
+        r.command(CHECKS)
+        return r
+
+    def test_dns_that_does_not_answer_is_not_a_host_that_is_gone(self):
+        r = self.scan()
+        for host, code in (("broken", "SERVFAIL"), ("refused", "REFUSED"), ("away", "NXDOMAIN"), ("empty", "NOERROR"), ("silent", "")):
+            r.feed(NAMES, json.dumps({"host": host + ".example.com"}))
+            if code:        # dnsx says nothing about a name when the server did not answer
+                r.feed(DNS, json.dumps({"host": host + ".example.com", "status_code": code}))
+        r.finish(DNS, "done")
+        self.assertEqual({n.split(".")[0]: h["state"] for n, h in r.hosts.items() if n.count(".") == 2 and not n[0].isdigit()},
+                         {"www": "live", "broken": "unknown", "refused": "unknown", "away": "gone", "empty": "gone", "silent": "unknown"})
+        self.assertEqual(r.done["dns"], "done")
+        self.assertIn(("DNS", "no answer for 4 names"), r.unfinished())     # and example.com itself
+
+    def test_dns_that_is_down_is_a_failure(self):
+        r = core.Recon(self.space)
+        r.begin()
+        r.finish(DNS, "done")
+        self.assertEqual(r.done["dns"], core.NO_ANSWER)
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.feed(core.AGAIN, json.dumps({"host": "www.example.com", "status_code": "SERVFAIL"}))
+        r.finish(core.AGAIN, "done")
+        self.assertEqual(r.done["again"], core.NO_ANSWER)
+        self.assertEqual(r.hosts["www.example.com"]["state"], "live")       # so that it can be tried again
+
+    def test_a_name_without_an_answer_after_the_approval_is_not_tested(self):
+        r = self.scan({"a.example.com": ["93.184.216.34"], "b.example.com": ["93.184.216.35"]})
+        r.approve({"a.example.com", "b.example.com"}, "quick", "100")
+        r.feed(core.AGAIN, json.dumps({"host": "a.example.com", "a": ["93.184.216.34"]}))
+        r.finish(core.AGAIN, "done")
+        self.assertEqual(r.command(PORTS)[1], ["a.example.com"])
+        self.assertEqual(r.hosts["b.example.com"]["state"], "unknown")
+
+    def test_checks_that_gave_up_on_a_server_are_not_done(self):
+        r = self.tested()
+        for where in ("www.example.com:80", "www.example.com:80", "www.example.com:22", "evil.test:80"):
+            r.feed(CHECKS, f"[INF] Skipped {where} from target list as found unresponsive 30 times")
+        r.finish(CHECKS, "done")
+        self.assertEqual(r.done["checks"], "not every check ran, because these stopped answering: www.example.com:80")
+        self.assertNotIn("-silent", r.command(CHECKS)[0])       # it would hide that line
+
+    def test_a_server_that_slowed_the_checks_is_named(self):
+        r = self.tested()
+        refused = {"template-id": "valcon-blocked", "host": "www.example.com", "port": "80", "matched-at": "http://www.example.com:80/.env",
+                   "info": {"name": "The server slowed or blocked the scan", "severity": "high"}}
+        for host in ("www.example.com", "www.example.com", "evil.test"):
+            r.feed(CHECKS, json.dumps(refused | {"host": host}))
+        r.finish(CHECKS, "done")
+        self.assertEqual(r.issues, [])      # it is no weakness
+        self.assertEqual(r.done["checks"], "these servers slowed or blocked the scan, so weaknesses there can be missing: www.example.com:80 (2 requests)")
+        self.assertIn(("Checks", r.done["checks"]), r.unfinished())
+        self.assertEqual(r.command(core.LOOK)[1], [])       # it is known, so it is not asked again
+
+    def test_nuclei_gets_the_list_of_refusals_and_no_other_of_that_kind(self):
+        r = self.tested()
+        argv, _ = r.command(CHECKS)
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "-t"], [core.TEMPLATES, core.BLOCKED])
+        self.assertIn("-egm", argv)
+        self.space.pins = {}
+        self.space.claim(9, [])
+        (self.home / "http/global-matchers").mkdir(parents=True)
+        with mock.patch.object(spaces, "TEMPLATES", str(self.home)):
+            wrapped = self.space.wrap(9, argv)
+        self.assertIn(core.BLOCKED, wrapped)
+        self.assertEqual(wrapped[wrapped.index(str(self.home / "http/global-matchers")) - 1], "--tmpfs")
+        self.assertNotIn(core.BLOCKED, self.space.wrap(9, ["httpx"]))
+
+    def test_the_front_pages_are_asked_for_again_after_the_checks(self):
+        for before, after, result in ((200, 200, "done"), (200, 404, "done"), (403, 403, "done"), (200, 403, "slowed or blocked the scan"),
+                                      (302, 429, "slowed or blocked the scan"), (200, None, "stopped answering: www.example.com:80")):
+            with self.subTest(before=before, after=after):
+                r = self.scan()
+                r.approve({"www.example.com"}, "quick", "100")
+                for port in (22, 80):
+                    r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+                r.feed(WEB, json.dumps({"input": "www.example.com:80", "scheme": "http", "status_code": before}))
+                r.command(CHECKS)
+                r.finish(CHECKS, "done")
+                argv, targets = r.command(core.LOOK)
+                self.assertEqual((argv[0], targets), ("httpx", ["http://www.example.com:80"]))
+                self.assertEqual(self.space.pins, {"www.example.com": ["93.184.216.34"]})
+                if after:
+                    r.feed(core.LOOK, json.dumps({"input": "http://www.example.com:80", "scheme": "http", "port": "80", "status_code": after}))
+                r.finish(core.LOOK, "done")
+                (self.assertEqual if result == "done" else self.assertIn)(result, r.done["checks"])
+
+    def test_a_second_look_that_fails_is_told(self):
+        for ended, result in (("done", "it is not known if a server slowed or blocked the scan: exit 1"), ("exit 2", "exit 2; it is not known"), ("stopped", "stopped")):
+            r = self.tested()
+            r.finish(CHECKS, ended)
+            r.command(core.LOOK)
+            r.finish(core.LOOK, "exit 1")
+            self.assertTrue(r.done["checks"].startswith(result), r.done["checks"])
+
+    def test_no_public_source_could_be_reached(self):
+        row = " {}          4ms                 {}          {}          {}"
+        for rows, result in (([("crtsh", 0, 1, 2), ("anubis", 0, 1, 1), ("virustotal", 0, 0, 0)], "none of the public sources could be reached"),
+                             ([("crtsh", 0, 1, 1), ("anubis", 0, 1, 0)], "done"), ([], "done")):
+            r = core.Recon(self.space)
+            r.begin()
+            r.feed(NAMES, " Source               Duration      Results   Requests     Errors")
+            for each in rows:
+                r.feed(NAMES, row.format(*each))
+            r.finish(NAMES, "done")
+            self.assertEqual(r.done["names"], result)
+
+    def test_results_that_cannot_be_read_are_counted(self):
+        r = self.tested()
+        for text in ('{"template-id": "env-fi', "{" * 100_000, '{"a":' * 100_000, '{"percent": Infinity}', "[INF] Something"):
+            r.feed(CHECKS, text)
+        r.finish(CHECKS, "done")
+        self.assertEqual(r.done["checks"], "3 results could not be read")
+
+    def test_an_address_in_a_network_that_was_not_chosen_stays_out(self):
+        r = self.scan()
+        r.approve({"198.51.100.0/30"}, "quick", "100")
+        self.assertEqual(r.feed(PORTS, json.dumps({"ip": "198.51.100.6", "port": 80})), [])
+        self.assertEqual(r.feed(PORTS, json.dumps({"ip": "198.51.100.1", "port": 80})), ["198.51.100.1"])
+        self.assertNotIn("198.51.100.6", r.hosts)
+
+    def test_an_address_that_is_excluded_during_the_scan_is_not_tested(self):
+        r = self.scan({"a.example.com": ["93.184.216.34"], "b.example.com": ["93.184.216.35"]})
+        r.approve({"a.example.com", "b.example.com"}, "quick", "100")
+        path = self.space.folder / "scope.toml"
+        path.write_text(path.read_text().replace("exclude = [", 'exclude = ["93.184.216.34", '))
+        self.space.reload_scope()
+        self.assertEqual(r.command(PORTS)[1], ["b.example.com"])
+        self.assertEqual(list(self.space.pins), ["b.example.com"])
+
+    def test_a_damaged_scan_is_put_aside(self):
+        whole = self.with_issue().path.read_text()
+        for text in ("", whole[:200], "[]", "null", "[" * 100_000, whole.replace('"live"', '"odd"'), whole.replace('"run":', '"ran":'),
+                     whole.replace('"started": "2', '"started": "../../2')):
+            self.space.folder.joinpath("recon.json").write_text(text)
+            r = core.Recon(self.space)
+            self.assertEqual((r.hosts, r.issues, r.done, r.started), ({}, [], {}, None), text[:50])
+            self.assertEqual(r.damaged.read_text(), text)
+        self.space.folder.joinpath("recon.json").write_text(whole)
+        r = core.Recon(self.space)
+        self.assertEqual((r.damaged, len(r.issues)), (None, 1))
+
+    def test_a_scan_that_cannot_be_saved_does_not_replace_the_last_one(self):
+        r = self.with_issue()
+        with mock.patch.object(r, "save", side_effect=OSError(28, "No space left on device")), self.assertRaises(OSError):
+            r.begin()
+        self.assertEqual(len(r.issues), 1)
+
+    def test_a_scope_that_is_no_text_is_refused(self):
+        (self.space.folder / "scope.toml").write_bytes(b'client = "\xff"')
+        with self.assertRaises(ScopeError):
+            self.space.reload_scope()
+
+    def test_a_run_that_was_cut_off_keeps_its_number_and_its_place(self):
+        self.space.run(1, ["echo", "one"], ["www.example.com"], 20)
+        (self.space.runs_dir / "001-echo.json").write_text('{"run": 1, "comm')       # a full disk
+        (self.space.runs_dir / "002-naabu.txt").write_text("{")                      # killed, by an earlier version
+        self.assertEqual(self.space.next_run(), 3)
+        self.assertEqual([(r["run"], r["command"], r["result"]) for r in self.space.runs()], [(1, ["echo"], "its record can't be read")])
+        self.assertEqual(self.space.output(1), "one\n")
+        with mock.patch.object(subprocess.Popen, "wait", side_effect=SystemError), self.assertRaises(SystemError):
+            self.space.run(3, ["echo", "x"], ["www.example.com"], 20)
+        self.assertEqual((self.space.runs()[-1]["result"], self.space.runs()[-1]["targets"]), ("not finished", ["www.example.com"]))
+
+    def test_two_windows_cannot_take_the_same_run(self):
+        self.space.run(1, ["echo", "one"], ["www.example.com"], 20)
+        other = Engagement(self.space.folder)
+        for start in (lambda: other.run(1, ["echo", "two"], ["x.example.com"], 20), lambda: other.run_local(1, "echo two", 20)):
+            with self.assertRaisesRegex(OSError, "another window"):
+                start()
+        self.assertEqual(self.space.list_file(1).read_text(), "www.example.com\n")
+        self.assertEqual(self.space.output(1), "one\n")
+
+    def test_output_on_a_full_disk_is_not_complete(self):
+        with mock.patch("valcon_ai.engagement.shutil.disk_usage", return_value=mock.Mock(free=0)):
+            self.assertIn("disk is full", self.space.run(1, ["echo", "x"], ["www.example.com"], 20)["result"])
+
+    def test_a_scan_ends_with_the_last_approved_day(self):
+        import datetime
+        self.space.scope.end = datetime.date.today()
+        now = datetime.datetime.now()
+        left = window.Runner(self.space, 1, ["echo"], []).job[-1]
+        self.assertLessEqual(left, max(1, 86400 - now.hour * 3600 - now.minute * 60 - now.second))
+        self.space.scope.end = None
+        self.assertEqual(window.Runner(self.space, 1, ["echo"], []).job[-1], window.HOURS * 3600)
 
 
 class News(Base):
@@ -762,7 +1006,7 @@ class Scripted:
     close = stop
 
 
-class Window(Base):
+class Screen(Base):
     def spin(self, until, seconds=10):
         end = time.time() + seconds
         while time.time() < end and not until():
@@ -787,6 +1031,8 @@ class Window(Base):
         app.processEvents()
         return " | ".join(x.text() for x in w.side.findChildren(kind) if x.isVisible())
 
+
+class Window(Screen):
     def test_it_asks_before_it_connects(self):
         self.scan({"www.example.com": ["93.184.216.34"], "b.example.com": ["192.168.1.1"]})
         with mock.patch.object(window.QTimer, "singleShot") as later:   # a slow computer would be too late to look
@@ -818,6 +1064,100 @@ class Window(Base):
         self.assertNotIn("ports", w.recon.done)
         self.assertIn("Test these hosts?", self.texts(w))
 
+    def go(self, w, code, stage=CHECKS):
+        """Run a script in the place of a stage's tool."""
+        w.launch(stage, ["python3", "-c", code], ["www.example.com"])
+
+    def test_how_a_tool_ends_is_told(self):
+        self.with_issue()
+        w = self.open(None)
+        for code, result in (("print('{}')", "done"), ("import sys; print('[FTL] No templates'); print('Usage: x'); sys.exit(1)", "[FTL] No templates"),
+                             ("import sys; sys.exit(3)", "exit 3"), ("print('{\"half')", "1 result could not be read"),
+                             ("import os; os.kill(os.getpid(), 9)", "exit 137")):
+            self.go(w, code)
+            self.spin(lambda: not w.runner)
+            self.assertEqual(w.recon.done["checks"], result)
+        self.assertIn("Checks: exit 137", self.texts(w))
+        with mock.patch.object(window, "HOURS", .0001):
+            self.go(w, "print('[WRN] slow', flush=True); import time; time.sleep(60)")
+        self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "timed out")
+        refused = {"template-id": "valcon-blocked", "host": "www.example.com", "port": "443", "info": {}}
+        self.go(w, f"print({json.dumps(refused)!r})")
+        self.spin(lambda: not w.runner)
+        self.assertIn("www.example.com:443 (1 request)", self.texts(w))
+        self.assertIn("Ask the client to let this computer through", self.texts(w))
+
+    def test_an_enormous_line_is_not_kept(self):
+        self.with_issue()
+        w = self.open(None)
+        with mock.patch.object(window, "LONGEST", 1000):
+            self.go(w, "import time\nfor _ in range(5): print('{' + 'x' * 5000, end='', flush=True); time.sleep(.3)\nprint(); print('{}')")
+            self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "1 result could not be read")
+
+    def test_stop_works_before_the_tool_has_started(self):
+        self.with_issue()
+        w = self.open(None)
+        real = w.space.claim
+
+        def slow(*given):
+            time.sleep(.5)
+            real(*given)
+        with mock.patch.object(w.space, "claim", slow):
+            self.go(w, "import time; time.sleep(60)")
+            w.go.click()
+            self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "stopped")
+
+    def test_closing_during_a_stage_keeps_what_was_found(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.finish(core.AGAIN, "done")
+        w = self.open(None)
+        found = json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 80})
+        self.go(w, f"import time; print({found!r}, flush=True); time.sleep(60)", PORTS)
+        self.spin(lambda: w.recon.counts()["ports"])
+        with mock.patch.object(window.QMessageBox, "question", return_value=window.QMessageBox.StandardButton.Yes):
+            self.assertTrue(w.close())
+        app.processEvents()
+        w = self.open(None)
+        self.assertEqual((w.recon.done["ports"], w.recon.counts()["ports"]), ("stopped", 1))
+        for part in ("Not complete", "Ports: stopped", "Checks: not run"):
+            self.assertIn(part, self.texts(w))
+
+    def test_a_full_disk_ends_the_scan_and_says_so(self):
+        self.with_issue()
+        w = self.open(None)
+        self.go(w, "print('{}')")
+        w.queue = [CHECKS]
+        full = OSError(28, "No space left on device")
+        with mock.patch.object(w.recon, "save", side_effect=full), mock.patch.object(w.space, "log", side_effect=full), mock.patch.object(w, "tell") as tell:
+            self.spin(lambda: not w.runner)
+            self.assertEqual(w.queue, [])
+            self.assertIn("No space left", tell.call_args.args[1])
+            w.go.click()        # and a new one does not begin
+        self.assertIsNone(w.runner)
+        self.assertEqual(len(w.recon.issues), 1)
+
+    def test_a_damaged_scan_still_opens(self):
+        self.with_issue()
+        (self.space.folder / "recon.json").write_text("{")
+        with mock.patch.object(window.Window, "tell") as tell:
+            w = self.open(None)
+        self.assertIn("damaged", tell.call_args.args[1])
+        self.assertIn("Ready to scan", self.texts(w))
+
+    def test_dns_that_is_down_is_told(self):
+        r = core.Recon(self.space)
+        r.begin()
+        for name in list(r.hosts):
+            if name[0].isdigit():
+                del r.hosts[name]
+        r.finish(DNS, "done")
+        w = self.open(None)
+        self.assertIn("No hosts to test", self.texts(w))
+        self.assertIn(f"DNS: {core.NO_ANSWER}", self.texts(w))
     def test_a_full_disk_stops_the_scan_and_says_so(self):
         self.scan()
         w = self.open(None)
@@ -910,6 +1250,66 @@ class Window(Base):
             w.report_button.click()
             app.processEvents()
             self.assertIn(many, [c.toPlainText() for c in w.side.findChildren(QPlainTextEdit)])
+
+    def test_what_comes_while_the_report_is_made_does_not_get_in_unseen(self):
+        self.with_issue()
+        w = self.open(None)
+        about = {"title": "Open door", "severity": "low", "target": "www.example.com"}
+        w.space.add_finding(findings.by_hand(w.space, about))
+        from valcon_recon import report as made
+        make = made.make
+
+        def slow(*args):
+            w.space.add_finding(findings.by_hand(w.space, about | {"proof": "password: Hu"}))
+            return make(*args)
+        with mock.patch.object(w, "open_file") as opened, mock.patch.object(made, "make", slow):
+            w.report_button.click()
+        opened.assert_not_called()
+        self.assertEqual(list(w.space.folder.glob("*.pdf")), [])
+        self.assertIn("There is no new PDF yet", self.texts(w))
+
+    def test_a_list_with_empty_values_still_makes_a_report(self):
+        self.with_issue()
+        w = self.open(None)
+        (w.space.folder / "findings.json").write_text('[{"title": "x", "target": "www.example.com", "severity": "low", "about": null, "impact": null, "pictures": null, "also": null}]')
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()
+        opened.assert_called_once()
+
+    def test_a_box_shows_its_last_line(self):
+        for text in ("पासवर्ड की जाँच\n" * 200 + "x", "password\n" * 200 + "x", "a" * 5000):
+            for size in range(8, 17):
+                box = look.Code(text)
+                font = box.font()
+                font.setPointSizeF(size)
+                box.setFont(font)
+                box.resize(300, 100)
+                box.show()
+                app.processEvents()
+                box.resize(301, 100)
+                app.processEvents()
+                last = box.document().lastBlock()
+                self.assertLessEqual(box.blockBoundingGeometry(last).translated(box.contentOffset()).bottom(), box.viewport().height() + 1, (text[:5], size))
+                self.assertEqual(box.verticalScrollBar().maximum(), 0)
+                box.close()
+
+    def test_a_hostile_file_among_the_pictures(self):
+        r = self.with_issue()
+        shelf = self.space.folder / "screenshots"
+        shelf.mkdir(exist_ok=True)
+        os.mkfifo(shelf / "pipe.png")
+        (self.space.folder / "private.png").write_bytes(b"x")
+        (shelf / "link.png").symlink_to(self.space.folder / "private.png")
+        with open(shelf / "huge.png", "wb") as f:
+            f.truncate(3_000_000_000)
+        names = ["pipe.png", "link.png", "huge.png"]
+        self.space.add_finding(findings.by_hand(self.space, self.own if hasattr(self, "own") else {"title": "x", "severity": "low", "target": "www.example.com"}) | {"pictures": names})
+        began = time.monotonic()
+        findings.to_look_at(self.space, r, "")
+        for n in names:
+            with self.assertRaises(ValueError):
+                findings.pixels(shelf / n)
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_the_report_waits_until_someone_saw_the_pictures(self):
         self.with_issue()
@@ -1057,7 +1457,7 @@ class Window(Base):
         w = self.open(None)
         path = w.space.folder / "findings.json"
         first = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
-        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', "\0" * 40)):
+        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', '[{"title": "x", "target": "y", "severity": "low", "proof": 5}]', '[{"title": "x", "target": "y", "severity": "low", "pictures": "a"}]', "\0" * 40)):
             with self.subTest(text):
                 path.write_text(text)
                 w.report_button.click()
@@ -1123,6 +1523,190 @@ class Window(Base):
             w.views.choose(i)
             self.assertFalse(w.grab().isNull())
         self.assertLess(time.time() - started, 5)
+
+
+class Counted(list):
+    looks = 0       # how often somebody went through all of it
+
+    def __iter__(self):
+        self.looks += 1
+        return super().__iter__()
+
+
+class Large(Screen):
+    """A company with thousands of hosts. These count the work, because how long it takes differs between computers."""
+
+    def company(self, count=1500, issues=0):
+        """A finished scan of that many hosts, each with an address of its own and one web server."""
+        r = self.scan({f"h{i}.example.com": [f"9.0.{i // 250}.{i % 250 + 1}"] for i in range(count)})
+        r.approve(set(r.hosts), "quick", "100")
+        for i in range(count):
+            r.feed(PORTS, json.dumps({"host": f"h{i}.example.com", "ip": f"9.0.{i // 250}.{i % 250 + 1}", "port": 443}))
+        for i in range(issues):
+            r.feed(CHECKS, self.issue(i))
+        for s in core.STAGES:
+            r.finish(s, "done")
+        return r
+
+    def issue(self, i):
+        return json.dumps({"template-id": "t", "host": f"h{i}.example.com", "port": "443", "matched-at": f"https://h{i}.example.com/",
+                           "info": {"name": "Something", "severity": "low"}})
+
+    def output(self, w, lines):
+        """Let the window believe that a tool runs and has printed this."""
+        w.runner, w.stage = mock.Mock(), CHECKS
+        w.source, w.rest, w.offset = self.space.runs_dir / "009-nuclei.txt", b"", 0
+        w.source.write_text("\n".join(lines))
+        self.addCleanup(setattr, w, "runner", None)
+
+    def test_scanners_are_held_to_thousands_of_addresses(self):
+        count = 5000
+        r = core.Recon(self.space)
+        r.begin()
+        for i in range(count):
+            r.add_host(f"h{i}.example.com").update(state="live", chosen=True, addresses=[f"2606:2800::{i + 1:x}", f"9.0.{i // 250}.{i % 250 + 1}"])
+        _, targets = r.command(PORTS)
+        record = self.space.run(1, ["sh", "-c", f"cat /etc/hosts {spaces.TARGETS}; echo $HF_MAX_HOSTS"], targets, 60)
+        self.assertEqual((record["result"], record["targets"]), ("exit 0", targets))
+        seen = self.space.output(1).splitlines()
+        self.assertEqual(seen[2:2 * count + 2], [f"{a} {n}" for n in targets for a in r.hosts[n]["addresses"]])
+        self.assertEqual(seen[2 * count + 2:], [*targets, "10000000"])       # or they read only 4096 names, and ask DNS for the rest
+
+    def test_naabu_gets_addresses(self):
+        """It asks DNS also about names in the hosts file, and scans what it answers too."""
+        r = self.scan({"a.example.com": ["93.184.216.34", "2606:2800::1"], "b.example.com": ["93.184.216.34"], "six.example.com": ["2606:2800::2"]})
+        r.approve({"a.example.com", "b.example.com", "six.example.com"}, "quick", "100")
+        _, targets = r.command(PORTS)
+        self.assertEqual(self.space.address_list(1, targets, self.space.pins),
+                         {"93.184.216.34": ["a.example.com", "b.example.com"], "2606:2800::2": ["six.example.com"]})
+        self.assertEqual(self.space.list_file(1).read_text(), "93.184.216.34\n2606:2800::2\n")
+        for ip, names in (("93.184.216.34", ["a.example.com", "b.example.com"]), ("2606:2800::2", ["six.example.com"]), ("93.184.216.99", [])):
+            self.assertEqual(r.feed(PORTS, json.dumps({"host": ip, "ip": ip, "port": 443})), names)
+
+    def test_an_address_with_a_name_is_tested_once(self):
+        r = self.scan({"a.example.com": ["198.51.100.1"]})      # in a network that is approved too
+        self.assertEqual(r.feed(PORTS, json.dumps({"host": "198.51.100.1", "ip": "198.51.100.1", "port": 80})), ["a.example.com"])
+        self.assertNotIn("198.51.100.1", r.hosts)
+        r.add_host("198.51.100.1").update(state="live", chosen=True)        # approved as such: its web server can show another site
+        self.assertEqual(r.feed(PORTS, json.dumps({"host": "198.51.100.1", "ip": "198.51.100.1", "port": 80})), ["a.example.com", "198.51.100.1"])
+
+    def test_the_scope_is_not_read_again_for_each_name(self):
+        scope = self.space.scope
+        with mock.patch.object(ipaddress, "ip_network", wraps=ipaddress.ip_network) as read:
+            for i in range(500):
+                scope.check(f"new{i}.example.com")
+        self.assertLess(read.call_count, 600)       # once for each name, and at most once for each entry
+
+    def test_a_port_does_not_go_through_all_hosts(self):
+        r = self.company(50)
+
+        class Hosts(dict):
+            looks = 0
+
+            def items(self):
+                Hosts.looks += 1
+                return super().items()
+        r.hosts = Hosts(r.hosts)
+        for i in range(50):
+            self.assertEqual(r.feed(PORTS, json.dumps({"host": f"h{i}.example.com", "ip": f"9.0.0.{i + 1}", "port": 80})), [f"h{i}.example.com"])
+        self.assertLess(Hosts.looks, 3)
+        r.feed(DNS, json.dumps({"host": "h1.example.com", "a": ["9.0.0.1"]}))       # an address that changes is noticed
+        self.assertEqual(r.feed(PORTS, json.dumps({"host": "h0.example.com", "ip": "9.0.0.1", "port": 8080})), ["h0.example.com", "h1.example.com"])
+
+    def test_a_host_does_not_go_through_all_issues(self):
+        r = self.company(200, issues=100)
+        r.issues = Counted(r.issues)
+        for i in range(200):
+            r.feed(CHECKS, self.issue(i))
+            self.assertEqual(r.severity(f"h{i}.example.com"), "low")
+        self.assertEqual(len(r.issues), 200)
+        self.assertLess(r.issues.looks, 5)
+
+    def test_the_scan_before_is_read_once(self):
+        r = self.company(20)
+        r.started = "2026-12-01T10:00:00+01:00"
+        r.save()
+        r.begin()
+        r.done["dns"] = "done"
+        with mock.patch.object(core.json, "loads", wraps=json.loads) as read:
+            for _ in range(5):
+                self.assertEqual(r.news()[1], "2026-12-01")
+        self.assertEqual(read.call_count, 1)
+
+    def test_long_output_is_read_in_parts(self):
+        self.company()
+        w = self.open(None)
+        self.output(w, [self.issue(i) for i in range(1500)])
+        w.advance = mock.Mock()
+        with mock.patch.object(window, "PART", 5000), mock.patch.object(window, "MOMENT", 0):
+            self.assertFalse(w.read())
+            self.assertLess(len(w.recon.issues), 100)       # the window can look after the user now
+            w.on_ended({"result": "exit 0"})
+            w.advance.assert_not_called()
+            self.spin(lambda: w.advance.called)
+        self.assertEqual((len(w.recon.issues), w.recon.done["checks"]), (1500, "done"))
+
+    def test_a_slow_refresh_leaves_time_for_the_user(self):
+        self.company(20)
+        w = self.open(None)
+        self.output(w, [self.issue(1), ""])
+        with mock.patch.object(w, "refresh", side_effect=lambda *_: time.sleep(.1)) as shown:
+            w.read()
+            with open(w.source, "a") as f:
+                f.write(self.issue(2) + "\n")
+            w.read()
+            self.assertEqual(shown.call_count, 1)
+            w.again = 0     # later, without anything new
+            w.read()
+            self.assertEqual(shown.call_count, 2)
+
+    def test_the_reason_of_a_failure_is_at_the_end_of_a_long_output(self):
+        self.company(1)
+        w = self.open(None)
+        self.output(w, [self.issue(1)] * 20000 + ["[FTL] it broke", self.issue(2)])
+        with mock.patch.object(window, "clean", wraps=window.clean) as cleaned:
+            self.assertEqual(w.reason(), "[FTL] it broke")
+        self.assertLessEqual(len(cleaned.call_args_list[0].args[0]), 1 << 20)
+
+    def test_tables_work_out_only_what_is_on_screen(self):
+        self.company(issues=500)
+        w = self.open(None)
+        w.views.choose(1)
+        rows = w.hosts.model()
+        with mock.patch.object(rows, "texts", wraps=rows.texts) as made:
+            w.refresh()
+            self.assertFalse(w.grab().isNull())
+        self.assertLess(len({call.args[0][0] for call in made.call_args_list}), 200)
+        self.assertEqual(rows.rowCount(), len(w.recon.hosts))
+        w.hosts.selectRow(1400)
+        self.assertEqual(w.picked, ("host", rows.index(1400, 0).data()))
+        w.issues.selectRow(300)
+        self.assertEqual(w.picked[0], "issue")
+        w.recon.clear()     # a scan that starts again, before the table is filled anew
+        self.assertEqual(rows.index(0, 1).data(), "Can be tested")
+
+    def test_the_map_draws_only_what_can_be_seen(self):
+        self.company(issues=50)
+        w = self.open(None)
+        w.map.redraw()
+        with mock.patch.object(w.map, "draw_host", wraps=w.map.draw_host) as host, mock.patch.object(w.map, "draw_link") as link:
+            w.grab()
+            self.assertEqual((host.call_count, link.call_count), (0, 0))        # each is smaller than a pixel
+            self.assertGreaterEqual(len(w.map.dots), 1500)
+            w.map.zoom, w.map.shift = 1., window.QPointF(0, -w.map.reach)
+            w.map.redraw()
+            w.grab()
+            self.assertTrue(0 < host.call_count < 100, host.call_count)
+        w.map.refresh([n for n in w.recon.hosts])
+        self.assertLessEqual(len(w.map.busy), 400)
+        self.assertEqual(w.map.now, w.map.places)       # and none of them glide
+
+    def test_a_map_of_many_single_addresses_draws(self):
+        r = self.scan()
+        for i in range(500):
+            r.hosts[f"9.0.{i // 250}.{i % 250 + 1}"] = {"state": "live", "addresses": [], "ports": {}, "chosen": True}
+        r.save()
+        self.assertFalse(self.open(None).grab().isNull())
 
 
 if __name__ == "__main__":

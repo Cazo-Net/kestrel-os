@@ -28,6 +28,7 @@ def volume():
 
 class Overview(Page):
     name, title, icon = "overview", "Home", "go-home-symbolic"
+    also = ("settings", "system settings", "control panel", "preferences", "options", "configure")
     headless = True     # its large card is the heading
 
     def build(self):

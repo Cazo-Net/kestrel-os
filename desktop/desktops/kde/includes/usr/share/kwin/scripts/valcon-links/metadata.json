@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "Brings the browser to the front when another program opens a link in it",
+        "EnabledByDefault": true,
+        "Id": "valcon-links",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Links"
+    },
+    "X-Plasma-API": "javascript"
+}

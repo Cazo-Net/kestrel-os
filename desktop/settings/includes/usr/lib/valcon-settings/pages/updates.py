@@ -87,7 +87,7 @@ class Updates(Page):
     name, title, icon, again = "updates", "Updates", "view-refresh-symbolic", 0
     also = ("update",)
     note = "New versions of the system and its programs."
-    words = "upgrade security patch version software undo go back rollback"
+    words = "upgrade security patch version software undo go back rollback system restore"
 
     def build(self):
         card = self.card()
@@ -95,7 +95,7 @@ class Updates(Page):
         self.install = card.row("Install", "", button("Install all", self.go, main=True))
         self.restart = card.row("Restart needed", "An update takes effect after a restart.",
                                 button("Restart", self.ask_restart))
-        self.auto = card.row("Install security updates by themselves", "Fixes for known holes arrive within a day. Nothing restarts by itself.",
+        self.auto = card.row("Install security updates by themselves", "Fixes for known holes arrive within a day, and wait while you use a limited data plan. Nothing restarts by itself.",
                              Switch(), words="automatic unattended")
         self.auto.control.chosen.connect(self.set_auto)
         self.past = self.card("Undo an update")
