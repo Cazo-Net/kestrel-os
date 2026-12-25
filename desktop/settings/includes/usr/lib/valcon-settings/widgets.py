@@ -286,7 +286,7 @@ class Page(QWidget):
         self.window_ = window
         self.advanced = False
         self.cards = []
-        self.jobs = 0
+        self.jobs, self.troubles = 0, {}
         self.loading = self.stale = False
         self.column = QVBoxLayout(self)
         self.set_edge(32)
@@ -377,9 +377,8 @@ class Page(QWidget):
         if self.jobs or any(row.busy() for row in self.rows()):
             self.stale = True   # the user is changing something: look again afterwards
             return
-        if error:
-            self.say(f"Some settings could not be read. {error}")
-        elif state is not None:
+        self.unread("the page", error and f"Some settings could not be read. {error}")
+        if not error and state is not None:
             self.show_state(state)
         if self.stale:
             self.refresh()
@@ -388,14 +387,32 @@ class Page(QWidget):
         self.message.setText(words)
         self.message.setVisible(bool(words))
 
-    def do(self, change, then=None):
-        """Make a change in the background, then read the settings again."""
+    def unread(self, part, why):
+        """What could not be read. It goes once it can, and what a change said stays."""
+        if why:
+            self.say(why)
+        elif self.troubles.get(part) and self.message.text() == self.troubles[part]:
+            self.say()
+        self.troubles[part] = why
+
+    def show_message(self):
+        """It stands at the top, and the switch that it is about can be far below."""
+        area = self.window_.areas.get(self)
+        if area and self.message.isVisible():
+            area.ensureWidgetVisible(self.message, 0, 24)
+
+    def do(self, change, then=None, wait=""):
+        """Make a change in the background, then read the settings again. "wait" is said meanwhile."""
         self.jobs += 1
+        if wait:
+            self.say(wait)
+            self.show_message()
 
         def finished(result, error):
             self.jobs -= 1
             if error:
                 self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {error}")
+                QTimer.singleShot(0, self, self.show_message)
             else:
                 self.say()
                 if then:

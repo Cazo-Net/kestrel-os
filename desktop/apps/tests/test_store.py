@@ -116,6 +116,13 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual((new["ref"], new["name"]), ("gimp", "GIMP"))  # nothing else comes from the newer list
         self.assertEqual(next(catalog.debian([d / "c.yml"], pictures=d / "missing.yml"))["shots"], "")
 
+    def test_packages_without_the_program(self):
+        base = {"source": "debian", "summary": "", "about": "", "keywords": "", "categories": [], "icon": "", "maker": "", "license": "", "free": True, "verified": None,
+                "homepage": "", "version": "", "launch": "", "kind": "desktop-application", "shots": ""}
+        with tempfile.TemporaryDirectory() as folder:
+            catalog.build(f"{folder}/c.db", [{**base, "key": r, "name": r, "ref": r} for r in ("codeblocks-common", "gnome-shell-extension-prefs", "gimp")])
+            self.assertEqual([o["ref"] for o in catalog.Catalog(f"{folder}/c.db").rows("SELECT ref FROM offer")], ["codeblocks", "gimp"])
+
     def test_2_both(self):
         self.assertTrue(catalog.refresh())
         self.assertFalse(catalog.refresh())  # nothing newer
@@ -302,7 +309,7 @@ class TestDebian(unittest.TestCase):
         """debian.main without apt: what it would answer, and what it called."""
         plans, called, acts = list(plans), [], list(act) if isinstance(act, list) else [act] * 3
         with mock.patch.multiple(debian, PART_OF_VALCON=os.devnull, plan=lambda *a: plans.pop(0), mend=lambda: called.append("mend"),
-                                 fetch_lists=lambda: called.append("lists") or lists, act=lambda *a: called.append("act") or acts.pop(0),
+                                 fetch_lists=lambda: called.append("lists") or lists, wants=lambda _n: [], act=lambda *a: called.append("act") or acts.pop(0),
                                  say=lambda **what: called.append(what)), \
                 mock.patch.object(debian.glob, "glob", lambda _p: []), mock.patch.object(debian.signal, "signal"):
             debian.main(["install", "gimp"])
@@ -346,6 +353,35 @@ class TestDebian(unittest.TestCase):
         for name in ("", "-y", "gimp-", "gimp=1", "gimp/sid", "a b", "Gimp", "./x.deb", "/tmp/x.deb", "x;id", "x*", "gimp\n", "gimp:i386"):
             self.assertFalse(debian.NAME.fullmatch(name), name)
 
+    def test_what_comes_along(self):
+        """What Debian recommends and what is missing here, but no mail server and no second Wine."""
+        said = {"show": "Package: x\nRecommends: gcc | g++, gdb (>= 1), www-browser, default-mta | mail-transport-agent, wine, only-virtual | real:any, gone\n",
+                "--show": "installed\tfirefox-esr\twww-browser, gnome-www-browser (= 1)\ndeinstall\tgdb\t\n",
+                "policy": "".join(f"{n}:\n  Installed: (none)\n  Candidate: {v}\n" for n, v in (("gcc", "4"), ("g++", "4"), ("gdb", "1"), ("only-virtual", "(none)"), ("real", "1")))}
+        with mock.patch.object(debian, "ask", lambda _p, job, *_a: said[job]):
+            self.assertEqual(debian.wants("x"), ["gcc", "gdb", "real"])
+        said["show"] = "Package: x\n"
+        with mock.patch.object(debian, "ask", lambda _p, job, *_a: said[job]):
+            self.assertEqual(debian.wants("x"), [])
+
+    def attempt(self, job, plans, wants=()):
+        did = []
+        with mock.patch.multiple(debian, plan=lambda job, *names: plans.get((job, *(n for n in names if not n.startswith("-o"))), (0, set(), set(), "")),
+                                 wants=lambda _n: list(wants), act=lambda *a: did.append(a) or (0, ""), ask=lambda *a: did.append(a[1:])):
+            debian.attempt(job, "ide", {"plasma"})
+        return did
+
+    def test_helpers_come_and_go(self):
+        alone, both = (0, {"ide", "lib"}, set(), ""), (0, {"ide", "lib", "gcc"}, set(), "")
+        self.assertEqual(self.attempt("install", {("install", "ide"): alone, ("install", "ide", "gcc"): both}, ["gcc"]), [("install", "ide", "gcc"), ("auto", "--", "gcc")])
+        for bad in ((100, set(), set(), ""), (0, {"ide", "gcc"}, {"plasma"}, "")):  # then the app comes without them
+            self.assertEqual(self.attempt("install", {("install", "ide"): alone, ("install", "ide", "gcc"): bad}, ["gcc"]), [("install", "ide")])
+        plans = {("remove", "ide"): (0, set(), {"ide"}, ""), ("remove", "--auto-remove", "ide"): (0, set(), {"ide", "lib:amd64", "gcc", "old", "plasma"}, ""),
+                 ("autoremove",): (0, set(), {"old"}, ""), ("remove", "ide", "gcc", "lib"): (0, set(), {"ide", "gcc", "lib"}, "")}
+        self.assertEqual(self.attempt("remove", plans), [("remove", "ide", "gcc", "lib")])
+        plans["remove", "ide", "gcc", "lib"] = (0, set(), {"ide", "gcc", "lib", "other"}, "")
+        self.assertEqual(self.attempt("remove", plans), [("remove", "ide")])
+
     def test_plans(self):
         mine = {"plasma-desktop", "dolphin", "kinfocenter"}
         ok = lambda *a: debian.check(*a, mine)
@@ -388,6 +424,34 @@ class TestFlathub(unittest.TestCase):
                 flathub.main([job, *(["app/a.b/x86_64/stable"] if job == "about" else [])])
             self.assertIn(key, said, (answers, job))
             self.assertEqual("offline" in said, not answers)
+
+    def test_starting_an_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            menu = pathlib.Path(folder) / "exports/share/applications"
+            menu.mkdir(parents=True)
+            entry, plain = menu / "a.b.desktop", ["/usr/bin/flatpak", "run", "a.b"]
+            with mock.patch.object(catalog, "FLATPAK", pathlib.Path(folder)):
+                self.assertEqual(flathub.command("a.b"), plain)
+                entry.write_text("[Desktop Entry]\nExec=/usr/bin/flatpak run --command=x --file-forwarding a.b --gui @@u %U @@\n")
+                self.assertEqual(flathub.command("a.b"), ["/usr/bin/flatpak", "run", "--command=x", "--file-forwarding", "a.b", "--gui"])
+                for bad in ("rm -rf a.b", "/usr/bin/flatpak run other.app", "'"):
+                    entry.write_text(f"[Desktop Entry]\nExec={bad}\n")
+                    self.assertEqual(flathub.command("a.b"), plain)
+            count = pathlib.Path(folder) / "count"
+            for script, why, times in (("exit 0", "", 1), ("sleep 5", "", 1), ("exit 3", "It ended right after the start.", 1), ("echo error: no runtime >&2; exit 1", "no runtime", 1),
+                                       ("echo error: invalid merge-dirs >&2; exit 1", "invalid merge-dirs", 4)):
+                count.write_text("")
+                with mock.patch.object(flathub, "command", lambda _n: ["/bin/sh", "-c", f"echo >> {count}; {script}"]):
+                    self.assertEqual((flathub.launch("a.b", 1), len(count.read_text())), (why, times), script)
+
+    def test_removing_an_open_app(self):
+        opened, said = [True], []
+        with mock.patch.multiple(flathub, connect=lambda _s: mock.MagicMock(), run=lambda *_a: 1, running=lambda _n: opened[0], close=lambda n: opened.__setitem__(0, False),
+                                 say=lambda **what: said.append(what)), mock.patch.object(flathub.signal, "signal"):
+            self.assertEqual(flathub.main(["remove", "app/a.b/x86_64/stable"]), 1)
+            self.assertTrue(said[-1]["open"] and opened[0])
+            self.assertEqual(flathub.main(["remove", "--close", "app/a.b/x86_64/stable"]), 0)
+        self.assertEqual((said[-1], opened), ({"done": True}, [False]))
 
     def test_refs(self):
         for ref in ("app/org.gimp.GIMP/x86_64/stable", "runtime/org.freedesktop.Platform.VulkanLayer.MangoHud/x86_64/26.08"):

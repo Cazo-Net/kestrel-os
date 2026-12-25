@@ -167,7 +167,8 @@ def missing(f):
     """What a client would ask about this finding."""
     out = [name for key, name in (("about", "what is wrong"), ("impact", "why it matters"), ("fix", "how to fix it"))
            if not f.get(key, "").strip() and (key == "about" or f["severity"] != "info")]
-    if not any(f.get(k, "").strip() for k in ("steps", "proof")) and not f.get("pictures"):
+    shown = f["severity"] == "info" and (f.get("proof", "").strip() or f.get("pictures"))       # enough for a remark
+    if not f.get("steps", "").strip() and not shown:
         out.append("how to repeat it")
     return out
 

@@ -3,6 +3,7 @@
 
 Started through pkexec, which asks for the administrator's password. It takes "install" or
 "remove" and one package name, and nothing else. Prints one JSON object per line, like flathub.py.
+"wants" and a name only says what would come along, and needs no rights.
 """
 import glob
 import json
@@ -17,6 +18,10 @@ import time
 
 NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*[a-z0-9+]")
 PART_OF_VALCON = "/usr/share/valcon-store/part-of-valcon"  # every package in the image
+# Apps of the image that Debian could do without, but other parts of Valcon open them or build on them.
+KEEP = {"ark", "firefox-esr", "fwupd", "kde-spectacle", "kdeconnect", "kdialog", "kinfocenter", "kmenuedit", "konsole", "partitionmanager", "system-config-printer"}
+# Never brought along: a mail server, which no app on a desktop needs, and Debian's Wine beside the one that Valcon has.
+UNWANTED = {"default-mta", "mail-transport-agent", "wine"}
 CATALOG = "/usr/share/valcon-store/catalog.db"
 APT = ["/usr/bin/apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
 CLEAN = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive", "HOME": "/root"}
@@ -39,9 +44,36 @@ def say(**what):
         pass  # the window was closed; what has started is still completed
 
 
-def plan(job, name):
+def ask(*command):
+    return subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace", env=CLEAN, stdin=subprocess.DEVNULL).stdout
+
+
+def bare(names):
+    return {n.split(":")[0] for n in names}
+
+
+def wants(name):
+    """What Debian recommends beside this app. Valcon's apt leaves that out everywhere, but Code::Blocks builds nothing without a compiler."""
+    groups = re.search("^Recommends: (.*)$", ask("/usr/bin/apt-cache", "show", "--no-all-versions", "--", name), re.M)
+    groups = [[re.split("[ :(]", n.strip())[0] for n in group.split("|")] for group in groups[1].split(",")] if groups else []
+    rows = [row.split("\t") for row in ask("/usr/bin/dpkg-query", "--show", "--showformat=${db:Status-Status}\t${Package}\t${Provides}\n").splitlines()]
+    here = {re.split("[ :(]", n.strip())[0] for state, package, provides in rows if state == "installed" for n in (package, *provides.split(","))}
+    groups = [g for g in groups if all(map(NAME.fullmatch, g)) and not (here | UNWANTED) & set(g)]
+    if not groups:
+        return []
+    offered = set(re.findall(r"^(\S+):\n  Installed: .*\n  Candidate: (?!\(none\))", ask("/usr/bin/apt-cache", "policy", "--", *(n for g in groups for n in g)), re.M))
+    return list(dict.fromkeys(n for g in groups if (n := next((n for n in g if n in offered), ""))))
+
+
+def leftovers(name, mine):
+    """What came along with this app, and what nothing else uses. What was unused before stays, because that isn't about this app."""
+    loose = "-oAPT::AutoRemove::SuggestsImportant=false"  # else a compiler would stay because some other package once mentions it
+    return sorted(bare(plan("remove", "--auto-remove", loose, name)[2]) - bare(plan("autoremove", loose)[2]) - mine - {name})
+
+
+def plan(job, *names):
     """What apt would do, without doing it: the packages it would install and remove."""
-    p = subprocess.run([*APT, "--simulate", job, "--", name], capture_output=True, text=True, errors="replace", env=CLEAN, stdin=subprocess.DEVNULL)
+    p = subprocess.run([*APT, "--simulate", job, *(n for n in names if n[:1] == "-"), "--", *(n for n in names if n[:1] != "-")], capture_output=True, text=True, errors="replace", env=CLEAN, stdin=subprocess.DEVNULL)
     lines = [l.split()[:2] for l in p.stdout.splitlines() if l.startswith(("Inst ", "Remv ", "Purg "))]
     return p.returncode, {n for kind, n in lines if kind == "Inst"}, {n for kind, n in lines if kind != "Inst"}, p.stderr
 
@@ -56,7 +88,6 @@ def is_app(name):
 
 def check(job, name, code, new, gone, mine):
     """Raise Refused when the job would do more than add or remove this app."""
-    bare = lambda names: {n.split(":")[0] for n in names}
     new, gone = bare(new), bare(gone)
     if code:
         raise Refused(f"Debian has no app named {name} that fits this system")
@@ -99,10 +130,10 @@ def mend():
                    stdin=subprocess.DEVNULL, start_new_session=True)
 
 
-def act(job, name):
+def act(job, *names):
     """Run apt and pass on its progress. Returns its exit code and last messages."""
     read, write = os.pipe()
-    argv = [*APT, "-o", f"APT::Status-Fd={write}", *(["--no-remove"] if job == "install" else []), job, "--", name]
+    argv = [*APT, "-o", f"APT::Status-Fd={write}", "-o", "APT::Keep-Downloaded-Packages=false", *(["--no-remove"] if job == "install" else []), job, "--", *names]
     told = tempfile.TemporaryFile()  # not a pipe: apt would stand still once it is full
     p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=told, env=CLEAN, stdin=subprocess.DEVNULL, pass_fds=(write,), start_new_session=True)
     os.close(write)
@@ -133,20 +164,31 @@ def attempt(job, name, mine, missing=None):
     if code and missing:
         raise Failed(missing)
     check(job, name, code, new, gone, mine)
-    return act(job, name)
+    more = wants(name) if job == "install" and name in bare(new) else leftovers(name, mine) if job == "remove" else []
+    if more:
+        code, new, gone, _ = plan(job, name, *more)
+        if code or name not in bare(new or gone) or gone and (job == "install" or bare(gone) != {name, *more}):
+            more = []  # it goes without, as before
+    code, errors = act(job, name, *more)
+    if more and job == "install" and not code:
+        ask("/usr/bin/apt-mark", "auto", "--", *more)  # so that they go when the app goes
+    return code, errors
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] not in ("install", "remove") or not NAME.fullmatch(argv[1]):
+    if len(argv) != 2 or argv[0] not in ("install", "remove", "wants") or not NAME.fullmatch(argv[1]):
         say(error="This is not the name of a Debian package")
         return 2
     job, name = argv
+    if job == "wants":
+        say(wants=wants(name))
+        return 0
     for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(s, signal.SIG_IGN)  # apt must not be cut off halfway
     try:
         with open(PART_OF_VALCON) as f:
             mine = set(f.read().split())
-        if job == "remove" and name in mine and not is_app(name):
+        if job == "remove" and name in mine and (name in KEEP or not is_app(name)):
             raise Refused("This is a part of Valcon itself")
         missing = None
         if job == "install":

@@ -31,6 +31,7 @@ Any other `/usr/bin/valcon-NAME` can be started as `valcon NAME` too.
 
 `valcon install powershell` adds Microsoft's PowerShell, for people who know it. Nothing in Valcon needs it.
 Its package source can bring nothing but PowerShell, and `valcon remove powershell` takes both away.
+While it is installed, updates are only installed when Microsoft's server can be reached too, as with every added source.
 
 ## valcon scan
 

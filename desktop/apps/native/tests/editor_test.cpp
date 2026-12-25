@@ -1,5 +1,6 @@
 /* Tests of the editor with real files, in a home folder of their own.
  * Run with -DTESTS=ON: editor-test, or editor-test NAME for one of them. */
+#include "disk.h"
 #include "finder.h"
 #include "hidden.h"
 #include "look.h"
@@ -523,6 +524,16 @@ private Q_SLOTS:
 		QCOMPARE(w.text(), u"1a\n"_s);
 		QVERIFY(w->document()->isModified());
 		QCOMPARE(read(f("sub/a.txt")), "a\n"_ba);
+	}
+
+	void aFullDiskKeepsTheFile()
+	{
+		Folder f;
+		write(f("a.txt"), "a\n");
+		QVERIFY(Disk::room(f("a.txt"), 2));
+		QVERIFY(Disk::room(f("new.txt"), 2));
+		QVERIFY(!Disk::room(f("a.txt"), qint64(1) << 60));
+		QVERIFY(Disk::room(u"/proc/version"_s, 2));	// says nothing about its size
 	}
 
 	void aFileOfTheSystemNeedsThePassword()

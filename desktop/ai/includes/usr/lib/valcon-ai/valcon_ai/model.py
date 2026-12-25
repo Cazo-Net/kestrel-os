@@ -178,6 +178,11 @@ class Model:
             except OSError:
                 pass
 
+    def halt(self):
+        """End the model without waiting, from another thread. close() still has to follow."""
+        self.stopped = True
+        self.proc.terminate()
+
     def close(self):
         if self.proc.poll() is None:
             self.proc.terminate()

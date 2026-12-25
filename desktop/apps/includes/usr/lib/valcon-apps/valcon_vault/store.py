@@ -32,6 +32,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import stat
 import threading
 import unicodedata
@@ -223,7 +224,7 @@ def check_place(folder):
 
 
 def is_vault(folder):
-    return (Path(folder) / "vault.json").is_file()
+    return os.path.isfile(Path(folder) / "vault.json")   # not Path.is_file, which raises an error in a folder that may not be opened
 
 
 class Vault:
@@ -269,13 +270,20 @@ class Vault:
             folder.mkdir(mode=0o700, parents=True)
         except FileExistsError:
             raise VaultError(f"There is already a folder called {folder.name}. Choose another name.") from None
-        (folder / "data").mkdir(mode=0o700)
-        keys = [secrets.token_bytes(SecretBox.KEY_SIZE)]
-        header = cls._header_for(keys, secrets.token_hex(16), password)
-        vault = cls(folder, keys, header, cls._take(folder))
-        # vault.json comes last: a folder without it is not a vault
-        vault._save(copy.deepcopy(vault._index), "Vault created")
-        vault._use(header, keys)
+        vault = None
+        try:
+            (folder / "data").mkdir(mode=0o700)
+            keys = [secrets.token_bytes(SecretBox.KEY_SIZE)]
+            header = cls._header_for(keys, secrets.token_hex(16), password)
+            vault = cls(folder, keys, header, cls._take(folder))
+            # vault.json comes last: a folder without it is not a vault
+            vault._save(copy.deepcopy(vault._index), "Vault created")
+            vault._use(header, keys)
+        except BaseException:   # such as a full disk. Nothing is in it yet, and the same name must work next time
+            if vault:
+                vault.close()
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
         return vault
 
     @staticmethod

@@ -13,7 +13,7 @@ from PySide6.QtGui import QIcon
 from pages.permissions import PLACES
 from pages.apps import entry
 from pages.updates import earlier
-from system import as_root, has
+from system import Failed, as_root, has
 from widgets import Choice, Page, Row, button
 
 APT = pathlib.Path("/var/log/apt")
@@ -122,8 +122,12 @@ class Timeline(Page):
 
     def load(self):
         since = time.time() - DAYS * 86400
-        whole = may_read()
-        events = programs(since) + (json.loads(as_root(READER)) if whole else [])
+        events, whole = programs(since), may_read()
+        if whole:
+            try:
+                events += json.loads(as_root(READER))
+            except (Failed, ValueError):    # the programs can still be shown
+                whole = False
         return {"events": sorted((e for e in events if e["time"] >= since), key=lambda e: e["time"], reverse=True),
                 "points": (earlier() or {}).get("points", []), "whole": whole}
 

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Entry, Scroll
+from surface import Entry, Scroll, tell_when_the_disk_is_full
 from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
@@ -214,7 +214,7 @@ class Window(QWidget):
         if row.advanced:
             self.turn_advanced(True)
         self.open(page.name)
-        QTimer.singleShot(50, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
+        QTimer.singleShot(50, row, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
         row.point_out()
         if row.control is not None:
             row.control.setFocus()
@@ -279,6 +279,7 @@ class Remote(QObject):
 
 def main():
     app = QApplication(sys.argv)
+    tell_when_the_disk_is_full()
     app.setApplicationName("valcon-settings")
     app.setApplicationDisplayName("Valcon Settings")
     app.setDesktopFileName("valcon-settings")

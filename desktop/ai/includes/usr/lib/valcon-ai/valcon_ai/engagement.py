@@ -112,7 +112,10 @@ class Workspace:
     def runs(self):
         found = []
         for path in sorted(self.runs_dir.glob("*.json")):
-            found.append(json.loads(path.read_text()))
+            try:
+                found.append(json.loads(path.read_text()))
+            except ValueError:   # cut short, by a full disk or a power cut. One lost record must not close the whole folder
+                continue
         return found
 
     def output(self, number):
@@ -122,7 +125,7 @@ class Workspace:
         raise KeyError(number)
 
     def next_run(self):
-        return max((r["run"] for r in self.runs()), default=0) + 1
+        return max((int(m[0]) for p in self.runs_dir.iterdir() if (m := re.match("[0-9]+", p.name))), default=0) + 1
 
     def list_file(self, number):
         return self.runs_dir / f"{number:03d}-targets.txt"
@@ -202,7 +205,12 @@ class Engagement(Workspace):
         for key, value in (("start", start), ("end", end)):
             text += f"{key} = {value}\n" if value else ""
         with open(folder / "scope.toml", "x") as f:
-            f.write(text)
+            try:
+                f.write(text)
+                f.flush()
+            except OSError:   # a full disk. Half a scope would block this name from now on
+                os.unlink(folder / "scope.toml")
+                raise
         return cls(folder)
 
     def findings(self):

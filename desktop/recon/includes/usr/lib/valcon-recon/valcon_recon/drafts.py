@@ -28,13 +28,20 @@ SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | 
 # A setting with a password or key, as in a file that a server gave away. A value of stars is covered already. A value without
 # quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
 NAME = r"""(?:passw(?:or)?d|passphrase|(?:(?<![a-z])|db|user|root|admin|mail|smtp)pass(?![a-z])|pwd(?!\s*=\s*/)|secret|token|(?:api|app|access|private|encryption)[_-]?key)[\w-]{0,40}"""
-VALUES = [re.compile(x, re.I) for x in (
+BLOCK, PART, QUOTED, QUERY, ELEMENT, BARE, LOGIN = VALUES = [re.compile(x, re.I) for x in (
+    # name: | with the value in the lines below, which stand further in
+    rf"""(?m:^)((?P<in>[^\S\n]*)(?:- )?\\?["']?[\w.-]{{0,99}}?{NAME}\\?["']?[^\S\n]*:[^\S\n]*[|>][^\n]*\n)(?P=in)[^\S\n]+\S[^\n]*(?:\n(?:[^\S\n]*\n)*(?P=in)[^\S\n]+\S[^\n]*)*""",
+    # a part of a form that is sent in parts: the value stands below an empty line
+    rf"""(\bform-data;[^\n]{{0,200}}?\bname=\\?["']?[\w.\[-]{{0,40}}?{NAME}\]?\\?["']?[^\n]*\n(?:[^\r\n]+\r?\n)*\r?\n)(?!\*+\r?(?:\n|$))(?:(?!\r?\n--)[\s\S])+""",
     # name = "value", "name": "value", 'name' => 'value', ['name'] = 'value', define('name', 'value'), name="..." value="..."
     rf"""({NAME}(?:\\?["']\]?)?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
     rf"""([?&][\w.%\[-]{{0,40}}?{NAME}(?:\]|%5D)?=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
     rf"""(<[\w:.-]{{0,40}}?{NAME}>)(?!\*+<)[^<\n]+""",
     rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|&[\w.%\[\]-]+=|$))(?!\\?["'])[^\s][^\n]*""",
     r"""(\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@\[]*:)(?!\*+@)(?!\d{1,5}(?:[/"',?#)\s]|$))[^\s"<>]+(?=@)""")]
+# In a form, "&" ends a value. Not so after a colon. pwd is a password there, never a folder.
+AFTER_COLON = re.compile(rf"""({NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=?)[^\S\n]*)(?!\*+(?:[\s"'),;}}@&]|$))(?!\\?["'])[^\s][^\n]*""", re.I)
+FIELD = re.compile(rf"""({NAME.replace(r"(?!\s*=\s*/)", "")}[\w.%\[\]-]*\s*=).+""", re.I)
 SECRETS += [("a password or key", look) for look in VALUES]
 
 
@@ -118,11 +125,11 @@ def held(text):
 
 def mask_body(text):
     """The same for what a request sends: a form, or an address with one. There, a value ends at the next & and nowhere else."""
-    address, form = re.match(r"([a-z]+://[^?\s]*\?)?(.*)", text, re.S).groups()
-    if not re.match(r"[\w.%\[\]-]+=[^\n]*\Z", form):
+    if "\n" in text.rstrip("\r\n"):
         return mask(text)
-    parts = [part.partition("=") for part in form.split("&")]
-    return mask(address or "") + "&".join(f"{name}=********" if value and re.search(NAME, name, re.I) else mask(name + sep + value) for name, sep, value in parts)
+    for look in (QUOTED, ELEMENT, LOGIN, AFTER_COLON):      # these can hold a & themselves
+        text = look.sub(r"\1********", text)
+    return "&".join(mask(FIELD.sub(r"\1********", part)) for part in text.split("&"))
 
 
 def mask(text):

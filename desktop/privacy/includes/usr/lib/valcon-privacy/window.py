@@ -81,6 +81,8 @@ class Window(ui.ThemeWatch, QWidget):
         except vpn.Problem as e:
             self.title.setText("Unknown")
             self.detail.setText(str(e))
+            for w in (self.button, self.choice, self.block, self.add, self.free, self.remove):   # each of them needs an answer first
+                w.setEnabled(False)
             return
         self.now = now
         off = now["state"] == "off"
@@ -148,6 +150,9 @@ class Window(ui.ThemeWatch, QWidget):
             self.run("remove", self.choice.currentData())
 
     def run(self, *args):
+        if self.job:   # one at a time
+            self.refresh()
+            return
         self.job = QProcess(self)
         self.job.finished.connect(self.finished)
         self.job.start(TOOL, list(args))
@@ -211,6 +216,7 @@ class Connecting(QWidget):
 
 def application(name, icon):
     app = QApplication(["valcon-privacy"])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     app.setApplicationName(name)
     app.setDesktopFileName(name)
