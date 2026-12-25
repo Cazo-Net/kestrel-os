@@ -548,7 +548,8 @@ folders for all other programs.
 
 - **This computer** is the first page: how much space is free, your folders with what they
   hold, all disks with how full they are, and the files that you opened not long ago. A click
-  on a disk that is not connected yet connects it.
+  on a disk that is not connected yet connects it. A stick from another Linux computer belongs to that
+  computer's administrator: **Allow changes** makes it yours, after your password.
 - **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
   Delete, Order and View. A narrow window shows them without words, and what has no room left is
   in the menu of the right mouse button.
@@ -589,7 +590,8 @@ details and the search are Valcon's own.
 
 - **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
   knows. The items are counted beside the window, so a slow disk doesn't hold it up.
-- **Small pictures** of photos, PDFs and films, and the covers of songs, are made by `valcon-picture`, a program that runs in
+- **Small pictures** of photos, PDFs and films, the covers of songs, books and comics, and the pictures that office
+  documents have of their first page, are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.

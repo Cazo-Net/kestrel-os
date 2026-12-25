@@ -20,7 +20,9 @@
 #include <KIO/Paste>
 #include <KJob>
 #include <KUrlNavigator>
+#include <KZip>
 #include <QApplication>
+#include <QBuffer>
 #include <QClipboard>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -523,6 +525,65 @@ private Q_SLOTS:
 		QTRY_VERIFY_WITH_TIMEOUT(Previews::self().failed(good, 77), 20000);
 		w->go(url(s_home));
 		QVERIFY(!Previews::self().failed(good, 77));
+	}
+
+	void picturesOfDocuments()
+	{
+		if (Previews::sandbox(Previews::program).isEmpty())
+			QSKIP("valcon-picture or bubblewrap is not installed");
+		Folder f;
+		const auto painted = [](QColor color) {
+			QImage image(120, 160, QImage::Format_RGB32);
+			image.fill(color);
+			QByteArray bytes;
+			QBuffer buffer(&bytes);
+			image.save(&buffer, "PNG");
+			return bytes;
+		};
+		const QByteArray red = painted(Qt::red), blue = painted(Qt::blue);
+		const auto pack = [&](const char *name, const QList<QPair<QString, QByteArray>> &files) {
+			KZip zip(f(name));
+			QVERIFY(zip.open(QIODevice::WriteOnly));
+			for (const auto &[path, data] : files)
+				QVERIFY(zip.writeFile(path, data));
+		};
+		const QByteArray types = "<Types/>", container = "<container xmlns='urn:oasis:names:tc:opendocument:xmlns:container'><rootfiles><rootfile full-path='OPS/book.opf'/></rootfiles></container>";
+		pack("letter.docx", {{"[Content_Types].xml", types}, {"word/media/image1.png", blue}, {"docProps/thumbnail.jpeg", red}});
+		pack("macros.xlsm", {{"[Content_Types].xml", types}, {"docProps/thumbnail.png", red}});
+		pack("plain.pptx", {{"[Content_Types].xml", types}, {"ppt/media/image1.png", blue}});
+		pack("text.odt", {{"mimetype", "application/vnd.oasis.opendocument.text"}, {"Thumbnails/thumbnail.png", red}});
+		pack("new.epub", {{"mimetype", "application/epub+zip"}, {"META-INF/container.xml", container}, {"a.png", blue}, {"cover 1.png", red},
+			{"OPS/book.opf", "<package xmlns='http://www.idpf.org/2007/opf'><manifest><item id='x' href='../a.png'/><item id='y' href='../cover%201.png' properties='svg cover-image'/></manifest></package>"}});
+		pack("old.epub", {{"mimetype", "application/epub+zip"}, {"META-INF/container.xml", container}, {"OPS/c.png", red},
+			{"OPS/book.opf", "<package><metadata><meta name='cover' content='y'/></metadata><manifest><item id='y' href='c.png'/></manifest></package>"}});
+		pack("bare.epub", {{"mimetype", "application/epub+zip"}, {"META-INF/container.xml", container}, {"OPS/book.opf", "<package"}, {"a.png", blue}});
+		pack("comic.cbz", {{"__MACOSX/0.png", blue}, {"ch/page10.png", blue}, {"ch/page2.png", red}, {"readme.txt", "x"}});
+		pack("files.zip", {{"a.png", blue}});
+		write(f("broken.docx"), read(f("letter.docx")).left(200));
+
+		Previews &all = Previews::self();
+		for (const char *name : {"letter.docx", "macros.xlsm", "text.odt", "new.epub", "old.epub", "comic.cbz", "plain.pptx", "bare.epub", "broken.docx"}) {
+			const KFileItem item(url(f(name)));
+			QVERIFY2(Previews::can(item), name);
+			QTRY_VERIFY_WITH_TIMEOUT(!all.get(item, 80).isNull() || all.failed(item, 80), 20000);
+			const auto *p = all.find(item, 80);
+			if (!strcmp(name, "plain.pptx") || !strcmp(name, "bare.epub") || !strcmp(name, "broken.docx")) {
+				QVERIFY2(!p, name);
+				continue;
+			}
+			QVERIFY2(p, name);
+			QCOMPARE(p->pixmap.size(), QSize(60, 80));
+			QCOMPARE(p->pixmap.toImage().pixelColor(30, 40), QColor(Qt::red));
+			QVERIFY(p->full.isEmpty());	// the document has another size
+		}
+		QVERIFY(!Previews::can(KFileItem(url(f("files.zip")))));
+
+		// One picture that unpacks to far more than it says is no harm to the next
+		QByteArray bomb = QByteArray("\x89PNG\r\n\x1A\n") + QByteArray(200'000'000, '\0');
+		pack("bomb.docx", {{"docProps/thumbnail.png", bomb}});
+		const KFileItem bad(url(f("bomb.docx"))), good(url(f("letter.docx")));
+		QTRY_VERIFY_WITH_TIMEOUT(all.get(bad, 90).isNull() && all.failed(bad, 90), 20000);
+		QTRY_VERIFY_WITH_TIMEOUT(!all.get(good, 90).isNull(), 20000);
 	}
 
 	void picturesOfHostileFiles()
@@ -1530,11 +1591,14 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			QDir().mkpath(s_home + '/' + name);
 		write(s_home + "/Documents/plan.txt", "a needle");
 		write(s_home + "/Documents/list.txt");
+		int second = 0;
 		QString recent;	// KRecentDocument::add() leaves out what is in /tmp, as this home folder is
-		for (const char *name : {"gone", "plan"})
-			recent += QString("<bookmark href='%1' added='2026-01-02T03:04:05Z' modified='2026-01-02T03:04:05Z' visited='2026-01-02T03:04:05Z'><info><metadata owner='http://freedesktop.org'>"
+		for (int i = 0; i < 9; ++i)
+			write(s_home + QString("/Documents/older %1.txt").arg(i));
+		for (const char *name : {"older 0", "older 1", "older 2", "older 3", "older 4", "older 5", "older 6", "older 7", "older 8", "gone", "plan"})
+			recent += QString("<bookmark href='%1' added='2025-01-02T03:04:05Z' modified='2026-01-02T03:04:%2Z' visited='2026-01-02T03:04:%2Z'><info><metadata owner='http://freedesktop.org'>"
 							  "<mime:mime-type type='text/plain'/><bookmark:applications><bookmark:application name='test' exec='test' modified='2026-01-02T03:04:05Z' count='1'/></bookmark:applications>"
-							  "</metadata></info></bookmark>").arg(url(s_home + "/Documents/" + name + ".txt").toString());
+							  "</metadata></info></bookmark>").arg(url(s_home + "/Documents/" + name + ".txt").toString()).arg(++second, 2, 10, QChar('0'));
 		write(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/recently-used.xbel",
 			  QString("<xbel version='1.0' xmlns:bookmark='http://www.freedesktop.org/standards/desktop-bookmarks' xmlns:mime='http://www.freedesktop.org/standards/shared-mime-info'>%1</xbel>").arg(recent).toUtf8());
 		Folder f;
@@ -1551,8 +1615,9 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		const auto words = [&] {
 			return w->pane()->start()->words();
 		};
-		QTRY_VERIFY2(words().contains("Documents: 2 items") && words().contains("Downloads: Empty"), qPrintable(words().join('|')));
+		QTRY_VERIFY2(words().contains("Documents: 11 items") && words().contains("Downloads: Empty"), qPrintable(words().join('|')));
 		QVERIFY2(words().contains("plan.txt") && !words().contains("gone.txt"), qPrintable(words().join('|')));
+		QVERIFY2(words().indexOf("plan.txt") < words().indexOf("older 8.txt") && !words().contains("older 0.txt"), qPrintable(words().join('|')));
 		QVERIFY2(!words().filter("System disk: ").isEmpty() && words().first().endsWith(" free"), qPrintable(words().join('|')));
 		// What was chosen before is not chosen any more, and nothing here can be made or changed
 		QTest::qWait(60);
