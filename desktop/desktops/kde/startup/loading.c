@@ -31,6 +31,7 @@
 #include "scene.h"
 
 #define SILENCE 180 /* Seconds without news from Plasma, after which it has failed. */
+#define PATIENCE 90 /* Seconds for which "--until" waits for its file. */
 #define SHARE .25 /* of one processor for the light, with the window manager's work for it */
 #define REFRESH (1. / 60)
 
@@ -63,6 +64,7 @@ static struct display *displays;
 static const char *theme; /* whose colors the pictures have */
 static int bars, expected; /* how many bars are there, and how many there will be */
 static int answered; /* whether Plasma has finished them */
+static int waiting_for_file; /* with "--until": no desktop loads, only a window behind this */
 static double begun, heard, loaded; /* when this program began, when Plasma did a step, and when it had loaded the desktop */
 static double drawn, cost; /* when the last picture was begun, and what one costs */
 
@@ -219,7 +221,9 @@ static void cover(struct display *display)
 	zwlr_layer_surface_v1_add_listener(display->layer, &layer_listener, display);
 	zwlr_layer_surface_v1_set_anchor(display->layer, 15); /* all four edges */
 	zwlr_layer_surface_v1_set_exclusive_zone(display->layer, -1);
-	zwlr_layer_surface_v1_set_keyboard_interactivity(display->layer, 1); /* What is typed now goes nowhere. */
+	/* What is typed during the loading screen goes nowhere. A window that loads behind the falcon keeps
+	   the keyboard, so that it has it when the falcon leaves. */
+	zwlr_layer_surface_v1_set_keyboard_interactivity(display->layer, !waiting_for_file);
 	wl_surface_commit(display->surface);
 }
 
@@ -443,24 +447,50 @@ static int hopeless(void)
 	return silence > SILENCE && silence > 2 * before;
 }
 
-int main(void)
+/* Whether what this waits for has come. With a file, that is all there is to wait for, but not forever:
+   whatever was to make it may have failed, and then nothing may stay hidden behind the falcon. */
+static int over(sd_bus *bus, const char *until)
+{
+	if (until)
+		return !access(until, F_OK) || now() > begun + PATIENCE;
+	return ready(bus) || hopeless();
+}
+
+/* Without arguments this is the loading screen of the desktop. "--until FILE" keeps the lit falcon on the
+   screen, without the gleam, until that file is there, for a session that has no desktop, such as the first-start setup. Its
+   display server may still be starting. */
+int main(int arguments, char **argument)
 {
 	char engine[32];
 	sd_bus *bus = NULL;
+	const char *until = arguments == 3 && !strcmp(argument[1], "--until") ? argument[2] : NULL;
+	struct wl_display *server = NULL;
+	int known = 1;
 
 	begun = heard = now();
-	setting("Engine", engine, sizeof engine);
-	if (*engine && strcmp(engine, "KSplashQML"))
-		return 0; /* turned off */
+	if (until) {
+		waiting_for_file = 1;
+		theme = "";
+		while (!(server = wl_display_connect(NULL)) && !over(NULL, until))
+			usleep(50000);
+		if (!server)
+			return 1;
+	} else {
+		setting("Engine", engine, sizeof engine);
+		if (*engine && strcmp(engine, "KSplashQML"))
+			return 0; /* turned off */
 
-	/* Other parts wait for the end of the loading screen by the name of KDE's program. */
-	prctl(PR_SET_NAME, "ksplashqml");
-	int known = ours();
-	struct wl_display *server = known ? wl_display_connect(NULL) : NULL;
+		/* Other parts wait for the end of the loading screen by the name of KDE's program. */
+		prctl(PR_SET_NAME, "ksplashqml");
+		known = ours();
+		server = known ? wl_display_connect(NULL) : NULL;
+	}
 	if (server) {
 		wl_registry_add_listener(wl_display_get_registry(server), &registry_listener, NULL);
 		wl_display_roundtrip(server);
 	}
+	if (until && (!compositor || !shared || !shell || !viewporter))
+		return 1;
 	if (!server || !compositor || !shared || !shell || !viewporter) {
 		/* Splash.qml needs the pictures as files. */
 		if (known && system("/usr/libexec/valcon-startup-pictures \"$XDG_RUNTIME_DIR/valcon-startup\""))
@@ -468,23 +498,25 @@ int main(void)
 		execl("/usr/bin/ksplashqml", "ksplashqml", NULL);
 		return 1;
 	}
-	if (sd_bus_open_user(&bus) < 0 || sd_bus_add_object_vtable(bus, NULL, "/KSplash", "org.kde.KSplash", methods, NULL) < 0
-	    || sd_bus_request_name(bus, "com.cazonet.valcon.Loading", 0) < 0 || sd_bus_request_name(bus, "org.kde.KSplash", 0) < 0)
+	if (!until && (sd_bus_open_user(&bus) < 0 || sd_bus_add_object_vtable(bus, NULL, "/KSplash", "org.kde.KSplash", methods, NULL) < 0
+	    || sd_bus_request_name(bus, "com.cazonet.valcon.Loading", 0) < 0 || sd_bus_request_name(bus, "org.kde.KSplash", 0) < 0))
 		return 1;
 
 	const double tick = 1. / PER_SECOND;
 	double due = now();
 	int number = BEGIN, step = 1;
-	expected = count_bars();
-	while (!ready(bus) && !hopeless()) {
-		int done;
-		while ((done = sd_bus_process(bus, NULL)) > 0)
+	expected = until ? 0 : count_bars();
+	while (!over(bus, until)) {
+		int done = 0;
+		while (bus && (done = sd_bus_process(bus, NULL)) > 0)
 			;
 		if (done < 0 || wl_display_dispatch_pending(server) < 0)
 			return 1;
 		double begin = now(), wait = due - begin;
 		/* A display that is off shows nothing for a long time. */
-		if (wait <= 0 && (all_shown() || begin > drawn + 1)) {
+		/* Before the setup the falcon stands still: the window behind it needs the whole processor, and a
+		   display server without 3D draws every picture with it. */
+		if (!until && wait <= 0 && (all_shown() || begin > drawn + 1)) {
 			drawn = begin;
 			draw(number);
 			/* All steps are alike, because the eye sees an uneven one as a stutter. The desktop goes
@@ -502,12 +534,12 @@ int main(void)
 		}
 		if (wl_display_flush(server) < 0)
 			return 1;
-		struct pollfd files[] = {{wl_display_get_fd(server), POLLIN, 0}, {sd_bus_get_fd(bus), sd_bus_get_events(bus), 0}};
+		struct pollfd files[] = {{wl_display_get_fd(server), POLLIN, 0}, {bus ? sd_bus_get_fd(bus) : -1, bus ? sd_bus_get_events(bus) : 0, 0}};
 		/* Without anything due, a picture that has just been shown wakes this up. */
 		if (poll(files, 2, wait > 0 ? wait * 1000 + 1 : 100) > 0 && files[0].revents && wl_display_dispatch(server) < 0)
 			return 1;
 	}
-	if (!answered)
+	if (!until && !answered)
 		fprintf(stderr, "Only %d of %d bars came in time.\n", bars, expected);
 	return 0;
 }

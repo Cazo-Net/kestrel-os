@@ -475,7 +475,7 @@ stands still. Nothing else moves.
 | Boot screen | Plymouth | `desktops/kde/startup/valcon.script` |
 | Until the login screen or the desktop draws | `valcon-boot-end` | `desktops/kde/startup/boot-end.c`, just before SDDM starts. `/usr/libexec/valcon-login-start` runs it again while the login screen loads |
 | Login screen, on an installed system | SDDM | `desktops/kde/includes/usr/share/sddm/themes/valcon/`, over the last picture of the boot screen |
-| Loading screen after login | `valcon-loading` | `desktops/kde/startup/loading.c`. KDE's own program, with `Splash.qml`, still runs for loading screens that aren't Valcon's |
+| Loading screen after login | `valcon-loading` | `desktops/kde/startup/loading.c`. KDE's own program, with `Splash.qml`, still runs for loading screens that aren't Valcon's. With `--until FILE` it only keeps the lit falcon on the screen until that file is there; the first-start setup uses it while its window loads |
 | Shutdown and restart | Plymouth | `desktops/kde/startup/valcon.script` |
 | Sound | PipeWire | `desktops/kde/startup/sound.py`; switch it with `valcon-desktop sound on` or `off` |
 

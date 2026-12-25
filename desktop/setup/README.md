@@ -30,7 +30,9 @@ each question, and the list at the left shows how far one is. Below a width of 8
 away. In the list of choices Enter switches nothing, because people press it to go on.
 
 `session` starts the window first and KWin when the window has loaded, because KWin shows black
-until its first window is there.
+until its first window is there. The window still needs a moment to draw itself, so `session` also starts
+`valcon-loading --until` (see `../README.md`, "Startup"): the lit falcon of the startup stays in front
+until the window writes that it has been drawn.
 
 `apply` takes no arguments, and the account that runs the window may start nothing else as
 root. In a ready-made machine that account, `valcon-setup`, has no password and is deleted at
