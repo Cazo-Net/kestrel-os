@@ -175,6 +175,7 @@ class Install(AddonCase):
         self.maker.package("extra", "1")
         self.maker.sign()
         self.enterContext(mock.patch.object(addon, "is_live", return_value=False))
+        unity.refresh_entries()  # a list that any package with a menu entry writes again
         super().setUp()
 
     def gone(self):
@@ -205,7 +206,7 @@ class Install(AddonCase):
         self.maker.package("unityhub", "4.0.4", f"echo '{line}' > /etc/apt/sources.list.d/unityhub.list\n")
         self.maker.sign()
         unity.install()
-        self.assertEqual(sh("apt-get -q update 2>&1 | grep '^[EW]:'").stdout, "")
+        self.assertEqual(sh("apt-get -q update 2>&1 | grep '^[EW]:' | grep -v -e deb.debian.org -e 'Some index files'").stdout, "")  # no internet in the tests' container
         unity.remove()
         self.gone()
 

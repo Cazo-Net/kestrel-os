@@ -1,10 +1,9 @@
-# Only downloads. It installs nothing, restarts nothing, and waits on a limited data plan or where the owner
-# switched automatic updates off (see "updates fetch" in /usr/lib/valcon-settings/admin).
+# Only downloads. It installs nothing, restarts nothing, and waits on a limited data plan, on battery or where the
+# owner switched automatic updates off (see "updates fetch" in /usr/lib/valcon-settings/admin).
 [Unit]
 Description=Download waiting updates in the background
 Documentation=file:/usr/lib/valcon-settings/admin
 After=network-online.target
-ConditionACPower=true
 
 [Service]
 Type=oneshot
