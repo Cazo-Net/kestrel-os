@@ -36,8 +36,8 @@ A commit that only changes how the image is built, and not what is in it, ends w
 `Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
 
 A live session first asks for the language, keyboard and time zone, and then whether to install
-or to try. Ready-made machines ask for the owner's account and encrypt their disk at the first
-start. See [`setup/`](setup/README.md).
+or to try. Ready-made machines ask for the owner's account at the first start, and
+encrypt their disk if the owner turns that on. See [`setup/`](setup/README.md).
 
 The live session logs in as `valcon` by itself. That user has no password: press Enter if
 the login screen asks for one, and `sudo` does not ask. An empty password works only at the

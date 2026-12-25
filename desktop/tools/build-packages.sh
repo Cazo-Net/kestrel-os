@@ -179,6 +179,8 @@ save_source() {
 	rm -f "$out/sources/$1-"[0-9]*.tar.xz
 	# A raised library can leave checksums of the tests' own libraries missing.
 	(cd "$3" && { go mod vendor || { go list -mod=mod -deps -test ./... >/dev/null && go mod vendor; }; })
+	# The makers of dnsx and jsluice left a compiled program among their source.
+	rm -f "$3/dnsx" "$3/vendor/github.com/projectdiscovery/jsluice/secrets"
 	tar -C "$(dirname "$3")" --sort=name --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
 		--exclude=.git --exclude=node_modules --exclude=.yarn/install-state.gz --exclude=.complete \
 		-cf - "$(basename "$3")" | xz -T0 > "$out/sources/$1-$2.tar.xz"

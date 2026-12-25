@@ -97,7 +97,7 @@ class Window(ui.ThemeWatch, QWidget):
             found = can_run.Found(game, game.name, game.guards)
             more = ui.button("More", partial(self.choose, found))
             more.setAccessibleName(f"More about {game.name}")
-            word = {"runs": can_run.YES, "locked": can_run.LOCKED, "planned": can_run.UNKNOWN}.get(game.status, can_run.NO)
+            word = {"runs": can_run.YES, "locked": can_run.LOCKED}.get(game.status, can_run.NO)
             rows.append(surface.Row(game.name, f"{SHORT[word]} on Linux. {can_run.listed(game.guards)}.", more, "device-gamepad-2"))
         self.hits.addWidget(surface.Rows(*rows or [surface.Row("Not on the list", "Games that you play alone usually run. For an online game, ask its maker.",
                                                                icon="search")]))

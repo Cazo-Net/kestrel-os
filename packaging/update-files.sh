@@ -18,6 +18,7 @@ base=2732c4b20387f1b7fefd95c3c47703d6249d931f
 git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
 	{ echo "update-files.sh needs the history back to $base: git fetch --unshallow" >&2; exit 1; }
 kde=desktop/desktops/kde
+files_in=/usr/share/valcon-system/files
 kept=$(mktemp)
 trap 'rm -f "$kept"' EXIT
 stop() { echo "update-files.sh: $1: $2" >&2; exit 1; }
@@ -37,6 +38,15 @@ kde_programs() {
 	raised=$(git -C "$top" log -1 --format=%H -G '^version=' "$base..HEAD" -- "$kde/apps/build.sh")
 	[ -n "$raised" ] && git -C "$top" diff --quiet "$raised" HEAD -- "$1" ||
 		stop "$1" "raise the number after ~valcon in $kde/apps/build.sh, and add those packages to the update"
+}
+
+# Every content that Valcon gave a file so far, as "SHA256  PATH", and "image  PATH" when the image has the file.
+known() {
+	! git -C "$top" cat-file -e "$base:$2" 2>/dev/null || echo "image  $1"
+	for commit in "$base" $(git -C "$top" rev-list --full-history "$base..HEAD" -- "$2"); do
+		git -C "$top" cat-file -e "$commit:$2" 2>/dev/null || continue
+		echo "$(git -C "$top" show "$commit:$2" | sha256sum | cut -d' ' -f1)  $1"
+	done | LC_ALL=C sort -u
 }
 
 list() {
@@ -73,8 +83,17 @@ list() {
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
 			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
-			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open)
-				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst puts them in place
+			# The image has these in no package, or in the place of a file of Debian's. valcon-system.postinst puts them
+			# in place where the owner has not changed them, see known().
+			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open | desktop/ai/includes/etc/valcon-ai/config.toml | \
+				$kde/includes/etc/skel/.config/okularpartrc | $kde/includes/etc/xdg/haruna/haruna.conf | $kde/includes/etc/xdg/kde.org/krecorder.conf | \
+				$kde/includes/etc/xdg/kwinrulesrc | $kde/includes/usr/local/bin/haruna)
+				path=$files_in/${file#*/includes/} ;;
+			$kde/shell/LockScreen.qml) path=$files_in/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml ;;
+			$kde/shell/Clock.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/DigitalClock.qml ;;
+			$kde/shell/Calendar.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/CalendarView.qml ;;
+			$kde/home/*.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.home/contents/ui/${file##*/} ;;
+			$kde/hooks/0630-valcon-app-names.hook.chroot) path=/usr/share/valcon-system/app-names ;;    # valcon-system.postinst runs it
 			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
 			$kde/startup/boot-end.c) echo "+boot-end"; continue ;;
@@ -156,4 +175,7 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 	fi
 	mkdir -p "$1$(dirname "$path")"
 	cp -P --preserve=mode "$top/$file" "$1$path"
+	case $path in
+		$files_in/*) known "${path#"$files_in"}" "$file" >> "$1$files_in.known" ;;
+	esac
 done

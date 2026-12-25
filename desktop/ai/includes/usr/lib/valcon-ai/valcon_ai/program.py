@@ -15,6 +15,7 @@ FILE = "bounty.json"             # the program's rules, in the client's folder
 RATE = 10                        # requests a second, until the hunter enters what the program allows
 TEMPLATES = "/usr/share/nuclei-templates"
 HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
+FIXED = re.compile(r"""^ *(?:@Host:|-) *["']?https?://[A-Za-z0-9]""")     # a fixed address in a check
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,30 @@ def pace(rate):
 def hides_a_request(check):
     """Whether one of a check's raw requests holds more than one request line."""
     return any(len(re.findall(r"^ *[A-Z]+ .*HTTP/[\d.]+ *$", raw, re.M)) > 1 for raw in re.split(r"^ *- *\|.*$", check, flags=re.M))
+
+
+def asks_others(check):
+    """Whether a check sends a request to a fixed address: after @Host, or in a list of paths."""
+    paths = False
+    for text in check.splitlines():
+        if text.strip().endswith(":"):
+            paths = text.strip(" -") == "path:"
+        elif FIXED.match(text) and (paths or "@Host:" in text):
+            return True
+    return False
+
+
+def elsewhere():
+    """Nuclei's options that leave out the checks that contact a fixed address of someone else, such as api.github.com.
+
+    No scope covers that company. Several of them send it a key that they found on the client's page, or the client's name.
+    """
+    found = subprocess.run(["grep", "-rlE", "--include=*.yaml", r"""^ *(@Host:|-) *["']?https?://[A-Za-z0-9]""", TEMPLATES],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.splitlines()
+    checks = [text for text in (Path(path).read_text(errors="replace") for path in found) if asks_others(text)]
+    # Nuclei leaves out by itself those that need no target at all.
+    names = [re.search(r"^id: *(\S+)", text, re.M)[1] for text in checks if not re.search("^self-contained: *true", text, re.M)]
+    return ["-eid", ",".join(sorted(names))] if names else []
 
 
 def no_header():

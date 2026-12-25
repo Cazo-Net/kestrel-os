@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
 
 import can_run
 import can_run_window
+import shooters
 
 anticheat, app = can_run_window.anticheat, QApplication([])
 TOOL = "/usr/bin/valcon-gaming"
@@ -204,7 +205,15 @@ class TestJudge(Case):
         self.assertEqual((self.judge("ARC Raiders").answer, self.judge("ARC Raiders").ways[0][0]), ("yes", "steam"))
         with mock.patch("windows.entry", return_value="0000"):
             self.assertEqual((self.judge("Valorant").answer, self.judge("Valorant").ways), ("no", [["windows", "Restart into Windows"]]))
-        self.assertEqual(self.judge("Escape from Tarkov").answer, "unknown")
+        planned = self.judge("Escape from Tarkov")
+        self.assertEqual((planned.answer, planned.title), ("no", "Escape from Tarkov doesn't run on Linux yet"))
+
+    def test_the_short_list_of_shooters_says_the_same(self):
+        for names, answer in (([name for name, *_ in shooters.RUN], "yes"), (shooters.REFUSE, "no")):
+            for name in names:
+                with self.subTest(name):
+                    if game := can_run.by_name(name):
+                        self.assertEqual(self.judge(game.name).answer, answer)
 
     def test_a_game_that_runs_only_in_the_copy_from_steam(self):
         self.assertEqual([key for key, _ in self.judge("Dead By Daylight").ways], ["steam"])

@@ -213,10 +213,9 @@ END""")
         check("Valcon Store offers to run a program for Windows", True)
         vm.screenshot("3-windows-program")
 
-        # The list of what opens what and "xdg-open" are in no package: the update puts them in place.
-        new = "/usr/share/valcon-system"
-        rc, out = vm.sh(f"cmp {new}/mimeapps.list /etc/xdg/mimeapps.list && cmp {new}/xdg-open /usr/local/bin/xdg-open && test -x /usr/local/bin/xdg-open")
-        check("Programs downloaded for Linux open with Valcon", rc == 0, out[-200:])
+        # Files that are in no package, such as the list of what opens what: the update puts them in place.
+        rc, out = vm.sh("cd /usr/share/valcon-system/files && find . -type f | while read -r f; do cmp $f /$f; done; test -x /usr/local/bin/xdg-open")
+        check("The files that are in no package are in place", rc == 0 and out == "", out[-200:])
         vm.sh("pkill -f valcon-store")
         program = base64.b64encode(APPIMAGE).decode()
         vm.sh(f"echo {program} | base64 -d > /home/{USER}/Tool/Tool.AppImage", user=USER)

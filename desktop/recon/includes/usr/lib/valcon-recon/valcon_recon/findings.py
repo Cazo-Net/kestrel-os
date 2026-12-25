@@ -100,6 +100,11 @@ def kind(issue):
     return [issue["check"], issue["title"], issue["at"]]
 
 
+def shown(issue):
+    """What a check saw: what it read there, and the names of its parts that matched, such as each missing header."""
+    return [*issue["shown"], *issue.get("matched", [])]
+
+
 def origin(issue):
     """What tells the same result in a later scan. What it showed is only a digest, because it can hold a password."""
     return [*kind(issue), hashlib.sha256("\n".join(sorted(issue["shown"])).encode()).hexdigest()[:16]]
