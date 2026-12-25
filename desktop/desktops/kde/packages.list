@@ -53,4 +53,6 @@ qt6-virtualkeyboard-plugin
 qt6-wayland
 sound-theme-freedesktop
 xdg-desktop-portal-gtk
+# Lists which app opens what. Without it Firefox and GTK apps know no app for email, calendar and most files.
+desktop-file-utils
 mesa-utils
