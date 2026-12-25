@@ -424,7 +424,7 @@ class Page(QWidget):
         def finished(result, error):
             self.jobs -= 1
             if error:
-                self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {error}")
+                self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {surface.reason(error)}")
                 QTimer.singleShot(0, self, self.show_message)
             else:
                 self.say()
@@ -441,7 +441,7 @@ class Page(QWidget):
         def finished(said, error):
             self.jobs -= 1
             row.control.setEnabled(True)
-            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {error}")
+            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {surface.reason(error)}")
             self.refresh()
         self.jobs += 1
         row.control.setEnabled(False)

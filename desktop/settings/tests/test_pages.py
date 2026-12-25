@@ -146,6 +146,13 @@ class Broken(unittest.TestCase):
         config("plasmanotifyrc", "[DoNotDisturb]\nUntil=2999,1,2,3,4,5.5\n")
         self.assertEqual(notifications.quiet_until().year, 2999)
 
+    def test_a_full_disk_is_said(self):
+        """KDE's own program reports success there, and the choice jumped back without a word."""
+        config("full-test", "[A]\nb=old\n")
+        with mock.patch.object(system.shutil, "disk_usage", return_value=mock.Mock(free=0)), self.assertRaisesRegex(Failed, "^The disk is full, so that was not saved"):
+            system.write("full-test", "A", "b", "new")
+        self.assertEqual(system.read("full-test", "A", "b"), "old")
+
     def test_quiet_for_an_hour_after_another_time_zone(self):
         """The window stays open while its own page Time and language sets the zone."""
         self.addCleanup(time.tzset)

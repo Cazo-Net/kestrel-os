@@ -25,6 +25,7 @@ Without a value, a setting prints the current one. "wallpaper current" does that
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
 """
 import configparser
+import errno
 import filecmp
 import json
 import os
@@ -93,6 +94,12 @@ def color_code(value):
     if parts:
         return "#" + "".join(f"{min(int(n), 255):02X}" for n in parts.groups())
     return value.upper() if re.fullmatch("#[0-9A-Fa-f]{6}", value) else None
+
+
+def check_room():
+    """KDE's programs report success on a full disk too. The desktop would change, and be the old one again after the next start."""
+    if shutil.disk_usage(pathlib.Path.home()).free < 1 << 20:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
 
 def said(error):
@@ -602,6 +609,7 @@ def main(args):
     elif len(args) == 1 and args[0] in CURRENT:
         print(CURRENT[args[0]]())
     elif args == ["reset"]:
+        check_room()
         reset()
     elif args == ["renew"]:
         renew()
@@ -616,6 +624,8 @@ def main(args):
             print(f"  {keys:28} {text}")
         print("\nFor the terminal's own keys, run valcon-terminal.")
     elif len(args) == 2 and args[0] in COMMANDS:
+        if args[0] != "wallpaper-remove":   # that makes room
+            check_room()
         try:
             COMMANDS[args[0]](args[1])
         except (KeyError, ValueError):
