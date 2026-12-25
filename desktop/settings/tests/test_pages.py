@@ -59,6 +59,20 @@ class TabsOfAGroup(unittest.TestCase):
         tabs.set_room(28, 2000)
         self.assertEqual(tabs.sizeHint(), wide)
 
+    def test_another_text_size(self):
+        tabs = widgets.Tabs()
+        tabs.set_options([("a", "Time and language"), ("b", "Accessibility")])
+        tabs.show_value("b")
+        tabs.set_room(28, 900)
+        before, usual = tabs.widths, app.font()
+        large = app.font()
+        large.setPointSizeF(2 * usual.pointSizeF())
+        self.addCleanup(app.setFont, usual)
+        app.setFont(large)
+        tabs.set_room(28, 900)
+        self.assertGreater(tabs.widths[0], before[0])
+        self.assertEqual(tabs.value(), "b")
+
 
 class Long(widgets.Page):
     """A page that is longer than its window."""
