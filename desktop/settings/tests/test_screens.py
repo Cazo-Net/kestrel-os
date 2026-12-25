@@ -28,6 +28,24 @@ class Screens(unittest.TestCase):
         self.assertEqual(display.side_by_side(both, "eDP-1", {"currentModeId": "2"}), ["output.DP-1.position.1280,0"])
         self.assertEqual(display.side_by_side([self.above, self.below], "DP-1", {"scale": 2}), ["output.eDP-1.position.320,720"])
 
+    def test_no_screen_loses_touch(self):
+        large = screen("DP-1", 0, 0, 2560, 1440)
+        low = screen("eDP-1", 2560, 840, 1920, 600, priority=2)
+        self.assertEqual(display.side_by_side([large, low], "DP-1", {"currentModeId": "2"}), ["output.eDP-1.position.1280,120"])
+        left = [screen("eDP-1", 0, 840, 1920, 600), screen("DP-1", 1920, 0, 2560, 1440, priority=2)]
+        self.assertEqual(display.side_by_side(left, "DP-1", {"scale": 2}), ["output.eDP-1.position.0,120"])
+        under = [screen("DP-1", 0, 0, 2560, 1440), screen("eDP-1", 1600, 1440, 960, 600, priority=2)]
+        self.assertEqual(display.side_by_side(under, "DP-1", {"scale": 2}), ["output.eDP-1.position.320,720"])
+
+    def test_three_screens(self):
+        large = screen("DP-1", 0, 0, 2560, 1440)
+        stacked = [large, screen("A", 2560, 0, 1280, 720), screen("B", 2560, 720, 1280, 720)]        # B still touches A
+        self.assertEqual(display.side_by_side(stacked, "DP-1", {"scale": 2}), ["output.A.position.1280,0", "output.B.position.1280,720"])
+        row = [large, screen("A", 2560, 840, 1280, 600), screen("B", 3840, 1200, 1280, 600)]        # B goes with A
+        self.assertEqual(display.side_by_side(row, "DP-1", {"scale": 2}), ["output.A.position.1280,120", "output.B.position.2560,480"])
+        middle = [screen("A", 0, 0, 1280, 720), screen("DP-1", 1280, 0, 2560, 1440), screen("B", 3840, 840, 1280, 600)]
+        self.assertEqual(display.side_by_side(middle, "DP-1", {"enabled": False}), ["output.B.position.1280,120"])
+
     def test_nothing_else_moves(self):
         both = [self.laptop, self.beside]
         self.assertEqual(display.side_by_side(both, "DP-1", {"scale": 2}), [])

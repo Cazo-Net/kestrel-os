@@ -23,6 +23,8 @@ AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
 CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
+LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
+    "multi-user.target.wants/avahi-daemon.service", "sockets.target.wants/avahi-daemon.socket", "dbus-org.freedesktop.Avahi.service")]
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 
 
@@ -56,13 +58,23 @@ def port(change, number):
 
 
 def discovery(state):
-    on = state == "on"
     units = "avahi-daemon.socket", "avahi-daemon.service"
-    run("systemctl", "enable" if on else "disable", *units)
+    if state == "on":
+        run("systemctl", "enable", *units)
+        run("systemctl", "restart", *units)
+        both("--add-service=mdns")
+        return
+    # The firewall first: whatever happens to Avahi, the network can't reach it any more.
+    both("--remove-service=mdns")
+    run("systemctl", "disable", *units)
+    if run("systemctl", "is-enabled", units[1], check=False).stdout.startswith("masked"):
+        # Security mode has stopped it, and systemd leaves such a service's links alone. It must not come back with them.
+        for link in LINKS:
+            link.unlink(missing_ok=True)
+        return
     # New printers with a cable are found the same way, but only inside this computer (avahi-daemon.service.d/valcon.conf).
     cable = not run("systemctl", "is-active", "ipp-usb.service", check=False).returncode
-    run("systemctl", "restart" if on or cable else "stop", *units)
-    both(("--add-service=" if on else "--remove-service=") + "mdns")
+    run("systemctl", "restart" if cable else "stop", *units)
 
 
 def in_turn(*command):
