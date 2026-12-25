@@ -181,9 +181,9 @@ PlasmoidItem {
             anchors.centerIn: parent
             width: Math.min(parent.width, root.upright ? 46 : row.width + 12)
             height: root.upright ? parent.height : Math.min(parent.height, 34)
-            radius: 9
+            radius: 10
             color: Kirigami.Theme.textColor
-            opacity: root.expanded ? 0.14 : icons.containsMouse ? 0.08 : 0
+            opacity: root.expanded ? 0.12 : icons.containsMouse ? 0.08 : 0
         }
         GridLayout {
             id: row

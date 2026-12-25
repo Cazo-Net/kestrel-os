@@ -73,7 +73,7 @@ FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefer
 
 
 def quiet(text):
-    new, found = re.subn(r"\n( *)prefix: \{\n.*?\n\1\}", r'\n\1prefix: "hover"', text.replace('"widgets/tabbar"', '"widgets/viewitem"'), count=1, flags=re.S)
+    new, found = re.subn(r"\n( *)prefix: \{\n.*?\n\1\}", r'\n\1prefix: "open"', text.replace('"widgets/tabbar"', '"widgets/viewitem"'), count=1, flags=re.S)
     assert found
     return new
 
@@ -104,7 +104,13 @@ replace(tray / "CurrentItemHighLight.qml", lambda text: quiet(text).replace("   
             height = Math.min(height, 34);
         }
         highlightedItem = nextItem;
-"""))
+""").replace("opacity: systemTrayState.expanded ? 1 : 0", 'opacity: systemTrayState.expanded && !systemTrayState.activeApplet?.Plasmoid.pluginName.startsWith("com.cazonet.") ? 1 : 0'))
+
+# The second line of a tooltip can be read in the light theme too. With its "prefer" line Plasma
+# would take the copy of the file that is inside its library.
+core = pathlib.Path("/usr/lib/x86_64-linux-gnu/qt6/qml/org/kde/plasma/core")
+replace(core / "DefaultToolTip.qml", lambda text: text.replace("opacity: 0.6", "opacity: 0.75"))
+replace(core / "qmldir", lambda text: text.replace("prefer :/qt/qml/org/kde/plasma/core/\n", ""))
 
 # No news is a quiet bell, not a large green tick.
 replace(notices / "FullRepresentation.qml", lambda text: text.replace(

@@ -171,9 +171,9 @@ PlasmoidItem {
             anchors.centerIn: parent
             width: button.wordy ? parent.width : Math.min(parent.width, parent.height, 34)
             height: Math.min(parent.height, 34)
-            radius: 9
+            radius: 10
             color: Kirigami.Theme.textColor
-            opacity: root.expanded ? 0.14 : button.containsMouse || button.activeFocus ? 0.08 : 0
+            opacity: root.expanded ? 0.12 : button.containsMouse || button.activeFocus ? 0.08 : 0
         }
         Kirigami.Icon {
             anchors.verticalCenter: parent.verticalCenter

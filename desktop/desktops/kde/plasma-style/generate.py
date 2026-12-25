@@ -193,6 +193,7 @@ field.save("widgets/lineedit.svg")
 rows = Drawing()
 rows.frame("normal-", "Text", 0)
 rows.frame("hover-", "Text", .08, round=8)
+rows.frame("open-", "Text", .12, round=10)     # an entry of the bar while its pop-up is open
 for state, strength in (("selected", .16), ("selected+hover", .22)):
     rows.frame(f"{state}-", "Highlight", strength, "Highlight", .6, round=8)
 rows.hint("hint-tile-center", 4, 4)

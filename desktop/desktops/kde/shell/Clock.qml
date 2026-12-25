@@ -65,7 +65,7 @@ MouseArea {
     Rectangle {
         anchors { fill: parent; margins: main.vertical || main.height < 40 ? 0 : 5 }
         radius: 10
-        color: Qt.alpha(Kirigami.Theme.textColor, main.containsMouse || main.activeFocus || root.expanded ? 0.07 : 0)
+        color: Qt.alpha(Kirigami.Theme.textColor, root.expanded ? 0.12 : main.containsMouse || main.activeFocus ? 0.07 : 0)
     }
     Loader {
         id: content
