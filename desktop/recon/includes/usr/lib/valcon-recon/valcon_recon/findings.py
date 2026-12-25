@@ -13,7 +13,7 @@ from valcon_ai.engagement import SEVERITIES
 from valcon_ai.text import clean, line
 from valcon_apps import sandbox
 
-from .drafts import PICTURES, held, mask, mask_body
+from .drafts import PICTURES, held, mask
 
 LONGEST = 8000      # characters in one text
 LAST = "findings.last"
@@ -93,19 +93,10 @@ def origin(issue):
     return [issue["check"], issue["title"], issue["at"], hashlib.sha256("\n".join(sorted(issue["shown"])).encode()).hexdigest()[:16]]
 
 
-def alone(issue, issues):
-    """Whether no other result has its check, title and address."""
-    return sum(origin(i)[:3] == origin(issue)[:3] for i in issues) == 1
-
-
 def results(f, issues):
-    """Those of a scan's issues that this finding came from. An earlier Valcon didn't write that down, so its place, evidence and title tell.
-
-    A result can show something else in each scan, such as a date. If it was and is the only one of its kind, it is still the same.
-    """
+    """The issues that this finding came from. An earlier Valcon didn't write that down, so its place, evidence and title tell."""
     if "from" in f:
-        exact, kinds = [o[:4] for o in f["from"]], [o[:3] for o in f["from"] if len(o) != 4]
-        return [i for i in issues if (o := origin(i)) in exact or o[:3] in kinds and alone(i, issues)]
+        return [i for i in issues if origin(i) in f["from"]]
     if not f.get("run"):
         return []
 
@@ -136,7 +127,7 @@ def first_step(issue):
         return f"1. Open {at}"
     if asked:
         asked = asked.replace("curl ", "curl --path-as-is ", 1) if dots else asked
-        return "1. Run: " + re.sub(r"((?:-d|--data[a-z-]*) )?'((?:'\\''|[^'])*)'", lambda m: f"{m[1] or ''}'{(mask_body if m[1] else mask)(m[2])}'", asked)      # each part by itself, so that the command stays whole
+        return "1. Run: " + re.sub(r"'((?:'\\''|[^'])*)'", lambda part: f"'{mask(part[1])}'", asked)      # each part by itself, so that the command stays whole
     return ""
 
 

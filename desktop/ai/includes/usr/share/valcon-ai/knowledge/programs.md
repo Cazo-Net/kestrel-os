@@ -7,3 +7,4 @@ Double-click the file in Valcon Files. Valcon Store shows the same app from its 
 - .rpm, snap, and programs for a Mac, Android or an iPhone do not run here. The store looks for an app that does the same.
 - Drivers for Windows do not work. A game with strict protection against cheating may not run: Valcon Gaming says so.
 To ask in a terminal what a file is and what would open it: valcon-open --explain FILE
+A program that lies in a client's folder (home, work or inbox) opens only in that client's workspace, in Client mode. To use it outside, copy it out first.

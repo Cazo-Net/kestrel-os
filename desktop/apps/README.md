@@ -281,6 +281,7 @@ that one is kept up to date. The file itself can be used too:
 
 - **AppImage, "Run it":** it runs behind a seal of its own, like the programs for Windows. It sees itself, a home folder
   of its own and one folder of yours, `~/Apps`. A web page that it opens comes up in your own browser.
+  What it saves in Downloads or Documents lies in `~/Apps` too.
 - **AppImage, "Run it with your files":** it runs like any program that you start, without a seal. A double-click
   later opens it the same way as the last time.
 - **`.deb`, "Install this file":** apt installs it with what it needs from Debian, and asks for your password each time. It
@@ -289,8 +290,10 @@ that one is kept up to date. The file itself can be used too:
 - A `.flatpakref` file shows its app, if that comes from Flathub.
 - Packages for Fedora, snaps, and programs for a Mac, Android or an iPhone can't run here. The store says so and looks for the app.
 
-An AppImage is unpacked once, so it needs no FUSE and its file is not needed any more. It then has its place in the Start menu
-and in **My apps**, where it can be removed with all that it keeps. It gets no updates by itself.
+An AppImage is unpacked once, so it needs no FUSE and its file is not needed any more. If it is written in Python and comes without
+compiled files, its first run may write them into a folder of its own. Later runs only read them, and open in a fraction of the time.
+The program then has its place in the Start menu and in **My apps**, where it can be removed with all that it keeps. It gets no updates by
+itself. A program without a window opens in a terminal.
 
 The seal has the same limits as [the one for Windows](#programs-for-windows): these programs share the screen's X server, the network, the
 sound and the kernel. A browser inside such a program has no sandbox of its own, because the seal takes its place.
@@ -301,8 +304,13 @@ part behind the seal, and `package.py` is the only part that runs as root.
 ### One answer for every file
 
 `valcon-open FILE` opens any file the right way. `valcon-open --explain FILE` only says what it is and what would open it, and `--json` says
-the same to other programs: `side` (`windows`, `linux`, `game`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
+the same to other programs: `side` (`windows`, `linux`, `game`, `client`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
 `valcon_apps/way.py`, which asks each side. Nothing of it runs in the background.
+
+A program in a client's `home`, `work` or `inbox` folder can come from another one that was taken over. So `valcon-open` and the store never run it
+on the usual desktop: they open that client's workspace ([Client mode](../recon/README.md)), and the program is started there by hand. To use it
+outside, copy it out first. Valcon Files doesn't offer to run scripts and other programs from there either. Usual files, such as pictures and
+text, still open with their own apps on the usual desktop.
 
 ### Limits
 

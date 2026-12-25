@@ -31,6 +31,10 @@ class Door(QObject):
         other.setTimeout(10_000)
         return other.call("Open", page(), token).type() == QDBusMessage.MessageType.ReplyMessage
 
+    def leave(self, name):
+        """Give the name back, so that another window can take it."""
+        self.bus.unregisterService("com.cazonet." + name.replace("-", "."))
+
     def lead_to(self, window):
         """From now on there is a window. Someone may have knocked while it was made."""
         self.window = window

@@ -8,13 +8,14 @@ import shutil
 ETC = ("resolv.conf", "hosts", "nsswitch.conf", "services", "protocols", "alternatives")
 
 
-def wrap(argv, network=False, show=()):
-    """Return the command that runs argv in the sandbox, with the folders in show read-only. Raises OSError without bubblewrap."""
+def wrap(argv, network=False, show=(), room=0):
+    """Return the command that runs argv in the sandbox, with the folders in show read-only. room: the most bytes that it may write.
+    Raises OSError without bubblewrap. Start it with an empty environment: the first process inside keeps that of bubblewrap."""
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so this cannot be done safely")
     args = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
-            "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+            "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", *(["--size", str(room)] if room else []), "--tmpfs", "/tmp"]
     for link in ("bin", "sbin", "lib", "lib64"):
         args += ["--symlink", f"usr/{link}", f"/{link}"]
     if network:
