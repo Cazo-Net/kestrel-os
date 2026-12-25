@@ -6,4 +6,4 @@ sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_apps import ui
 from valcon_camera.window import Window
 
-ui.start("valcon-camera", "Valcon Camera", Window, single=True)
+ui.start("valcon-camera", ui.names.name("camera"), Window, single=True)

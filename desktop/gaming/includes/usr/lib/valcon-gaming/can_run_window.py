@@ -1,7 +1,7 @@
 """The window that says if a game's anti-cheat lets it run here, and opens the ways there are to play it.
 
 Without a file it asks for the game's name. With one, it ends with ANYWAY if the user wants to open the file all the same,
-so that Valcon Store does that.
+so that Matjon does that.
 """
 import argparse
 import datetime

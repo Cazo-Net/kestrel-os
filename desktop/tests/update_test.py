@@ -8,7 +8,7 @@
                                        EARLIER: the same for the update before, which is installed first
 
 A server on this computer offers the packages, signed with a key made for the test. The machine finds them,
-installs them from Valcon Settings, restarts, and goes back to before the update. The disk itself is
+installs them from Settings, restarts, and goes back to before the update. The disk itself is
 not changed. Needs apt-utils, gpg, qemu-utils and what vm_test.py needs. Results go to tests/results/update/.
 """
 import argparse, base64, functools, http.server, json, os, pathlib, shutil, struct, subprocess, threading, time
@@ -210,7 +210,7 @@ END""")
         vm.sh("pkill -f valcon-settings")
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-store /home/{USER}/Tool/Tool.exe")
         vm.wait_text("may run here", timeout=60)
-        check("Valcon Store offers to run a program for Windows", True)
+        check("Matjon offers to run a program for Windows", True)
         vm.screenshot("3-windows-program")
 
         # Files that are in no package, such as the list of what opens what: the update puts them in place.
@@ -221,7 +221,7 @@ END""")
         vm.sh(f"echo {program} | base64 -d > /home/{USER}/Tool/Tool.AppImage", user=USER)
         vm.sh(f"systemd-run --user -M {USER}@ --collect xdg-open /home/{USER}/Tool/Tool.AppImage")
         vm.wait_text("can run here", timeout=60)
-        check("Valcon Store offers to run an AppImage", True)
+        check("Matjon offers to run an AppImage", True)
         vm.screenshot("4-linux-program")
 
         rc, out = vm.sh("valcon-undo back")

@@ -64,4 +64,4 @@ def window():
     return w
 
 
-ui.start("valcon-store", "Valcon Store", window, single=True)
+ui.start("valcon-store", ui.names.name("store"), window, single=True)

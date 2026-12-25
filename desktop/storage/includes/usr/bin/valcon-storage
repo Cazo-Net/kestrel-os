@@ -166,7 +166,7 @@ def as_on_us_keyboard(text, layout, variant=""):
 
 def check_passphrase(text, layout, variant):
     """The passphrases to accept: as typed, and as the boot screen will see it."""
-    # Whoever finds the stick can try passphrases forever, so the rule is the same as for Valcon Vault.
+    # Whoever finds the stick can try passphrases forever, so the rule is the same as for Lokron.
     sys.path.insert(0, "/usr/lib/valcon-apps")
     from valcon_vault import store
     try:

@@ -1,4 +1,4 @@
-/* Patterns for Valcon Inspector, written for this project.
+/* Patterns for Fahson, written for this project.
    A rule's name, with - for _, is the finding's id in catalogue.py. */
 
 rule eicar_test_file {

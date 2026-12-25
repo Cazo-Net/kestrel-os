@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot the desktop ISO in QEMU and check Valcon Inspector in it.
+"""Boot the desktop ISO in QEMU and check Fahson in it.
 
 Runs the Inspector's own tests inside the system, then opens the file manager, uses the
 right-click menu with a real pointer, and takes screenshots. Results go to

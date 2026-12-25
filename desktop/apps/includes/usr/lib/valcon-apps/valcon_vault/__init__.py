@@ -1,1 +1,1 @@
-"""Valcon Vault: encrypted notes and evidence."""
+"""Lokron: encrypted notes and evidence."""

@@ -93,7 +93,7 @@ class OnlyWhatIsThere(Case):
     def test_apps(self):
         self.install("valcon-customize", "valcon-inspector")
         text = self.text(welcome.Tour(), 3)
-        for title, there in (("Customize", True), ("Inspector", True), ("Recon", False), ("Valcon AI", False), ("Security tools", False)):
+        for title, there in (("Customize", True), ("Inspector", True), ("Recon", False), ("Hakyon", False), ("Security tools", False)):
             self.assertEqual(title in text, there, title)
 
     def test_no_text_is_cut_when_every_app_is_there(self):

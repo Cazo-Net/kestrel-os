@@ -1,4 +1,4 @@
-"""What the pages of Valcon Customize have in common."""
+"""What the pages of Customize have in common."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 

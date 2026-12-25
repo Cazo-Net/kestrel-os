@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Runs in the kernel and counts the bytes of every network socket, for Valcon Monitor.
+ * Runs in the kernel and counts the bytes of every network socket, for Task Monitor.
  * It only looks: its programs always return 1, which lets the packet or the socket through.
  */
 #include <linux/bpf.h>

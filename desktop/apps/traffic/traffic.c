@@ -161,7 +161,7 @@ int main(int argc, char **argv)
 	long long last, next;
 
 	if (!getenv("LISTEN_FDS") || strcmp(getenv("LISTEN_FDS"), "1")) {
-		fputs("valcon-traffic is started by systemd, when Valcon Monitor needs it\n", stderr);
+		fputs("valcon-traffic is started by systemd, when Task Monitor needs it\n", stderr);
 		return 2;
 	}
 	fcntl(LISTEN, F_SETFL, O_NONBLOCK);

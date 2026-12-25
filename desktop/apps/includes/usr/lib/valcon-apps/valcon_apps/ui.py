@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QFrame, QGridLayout, QH
 
 sys.path.append("/usr/lib/valcon")      # what all of Valcon's windows are made of
 import surface  # noqa: E402
+import valcon_names as names  # noqa: E402
 
 SEVERITY = {"critical": ("#DC3C3D", "#FFFFFF"), "high": ("#F18A59", "#14100A"), "medium": ("#FBB315", "#14100A"),
             "low": ("#4C8FD6", "#FFFFFF"), "info": ("#8E9BAD", "#14100A")}

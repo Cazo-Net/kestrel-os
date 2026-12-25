@@ -479,7 +479,7 @@ def read_password():
 def tell(text):
     """Show what went wrong to who opened this from the menu, which has no terminal to print to."""
     if sys.argv[1:2] and sys.argv[1] in ("play", "start", "steam") and not sys.stderr.isatty() and shutil.which("notify-send"):
-        subprocess.run(["notify-send", "--app-name=Valcon Gaming", "--icon=dialog-warning", "--expire-time=0", "--", "Valcon Gaming",
+        subprocess.run(["notify-send", "--app-name=Gaming", "--icon=dialog-warning", "--expire-time=0", "--", "Gaming",
                         html.escape(text, quote=False)])
 
 

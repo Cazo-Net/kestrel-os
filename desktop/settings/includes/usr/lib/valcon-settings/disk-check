@@ -3,7 +3,7 @@
 
     disk-check auto     what the timer runs: check when the last one is a month old, otherwise do nothing
     disk-check now      check in any case
-    disk-check start    start "now" in the background, for Valcon Settings
+    disk-check start    start "now" in the background, for Settings
     disk-check stop     stop a check. The next one goes on where it stopped
 
 Btrfs notices damage only where something is read. A file that nobody opens can be damaged for years,
@@ -164,7 +164,7 @@ def remind():
         if user.pw_name in admins and os.path.exists(bus):
             done = subprocess.run(["runuser", "-u", user.pw_name, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}", "timeout", "10", "notify-send",
                                    "-a", "Valcon", "-i", "dialog-warning", "-t", "0", "Your disk has damaged data",
-                                   "Make a backup now. Then open Valcon Settings, Devices, Storage to see what is damaged."], capture_output=True)
+                                   "Make a backup now. Then open Settings, Devices, Storage to see what is damaged."], capture_output=True)
             if not done.returncode:
                 TOLD.touch()
 

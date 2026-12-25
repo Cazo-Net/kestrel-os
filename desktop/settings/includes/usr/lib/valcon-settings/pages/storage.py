@@ -52,7 +52,7 @@ def places():
 
 
 def eject(place):
-    """Close a stick or a disk the way Valcon Files does: write everything, lock it if it is encrypted, and switch it off."""
+    """Close a stick or a disk the way Darjon does: write everything, lock it if it is encrypted, and switch it off."""
     try:
         run("udisksctl", "unmount", "-b", place["path"], timeout=600)      # a slow stick may have much to write
     except Failed as error:

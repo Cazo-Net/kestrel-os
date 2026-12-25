@@ -34,7 +34,7 @@ def available():
     """Return why there can be no explanation, or None."""
     from valcon_ai import config, model
     if not os.path.exists(model.SERVER):
-        return "Valcon AI is not installed on this system."
+        return "Hakyon, the assistant, is not installed on this system."
     try:
         config.model_path(config.load()["model"])
     except config.ConfigError as e:

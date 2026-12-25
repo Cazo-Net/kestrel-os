@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Vault
-GenericName=Encrypted Notes and Evidence
+Name=Lokron
+GenericName=Vault
 Comment=Keep notes, screenshots and files for each client, encrypted with a password
 Exec=/usr/bin/valcon-vault
 Icon=valcon-vault
 Categories=Qt;Office;Security;
 X-Valcon-Folder=true
-Keywords=notes;evidence;encrypted;password;secret;client;screenshot;secure;
+Keywords=notes;evidence;encrypted;password;secret;client;screenshot;secure;encrypted notes and evidence;vault;valcon vault;
 X-KDE-Shortcuts=Meta+N

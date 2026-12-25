@@ -175,7 +175,7 @@ class CompanyVpn(Form):
         self.show_only(self.server, kind != "file")
         self.show_only(self.user, own)
         self.show_only(self.key, kind == "l2tp")
-        self.after.setText("Valcon Privacy opens. Choose “Add a VPN” there." if kind == "file" else
+        self.after.setText("Privacy opens. Choose “Add a VPN” there." if kind == "file" else
                            "Valcon gets a small part for it from Debian first, and asks for your password." if own and not installed(kind) else
                            "The user name and password, or your company's sign-in page, come when you turn it on.")
         if hasattr(self, "go"):

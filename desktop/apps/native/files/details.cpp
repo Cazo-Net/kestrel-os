@@ -231,7 +231,7 @@ void Details::build()
 			buttons->addWidget(m_hash);
 			if (QFileInfo::exists(INSPECTOR)) {
 				auto *analyze = new QPushButton(QStringLiteral("Analyze"));
-				analyze->setToolTip(QStringLiteral("Look for signs of malware with Valcon Inspector. The file is not run and does not leave this computer."));
+				analyze->setToolTip(QStringLiteral("Look for signs of malware with Fahson, the inspector. The file is not run and does not leave this computer."));
 				connect(analyze, &QPushButton::clicked, this, [this, path] {
 					Q_EMIT this->analyze(path);
 				});

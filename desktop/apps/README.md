@@ -7,19 +7,19 @@ store that installs Debian's packages, which asks for your password.
 
 | App | Command | What it does |
 | --- | --- | --- |
-| Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
-| Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
-| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows and from downloaded files |
+| Lokron | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
+| Nuskon | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
+| Matjon | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows and from downloaded files |
 | Move from Windows | `valcon-move` | Copy your files and browser bookmarks from a Windows disk |
-| Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
-| Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
-| Valcon Files | `valcon-files` | Your folders and files, and the disks and servers that you connect |
-| Valcon Camera | `valcon-camera` | Your webcam's picture, photos and videos |
-| Valcon Editor | `valcon-editor` | Texts and code, with a search in all files of a folder |
+| Shabkon | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
+| Task Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
+| Darjon | `valcon-files` | Your folders and files, and the disks and servers that you connect |
+| Lakton | `valcon-camera` | Your webcam's picture, photos and videos |
+| Kalmon | `valcon-editor` | Texts and code, with a search in all files of a folder |
 
-## Valcon Vault
+## Lokron
 
-Open **Valcon Vault** from the launcher and make a vault with a password of at least 12
+Open **Lokron** from the launcher and make a vault with a password of at least 12
 characters. It refuses a password that is easy to guess, such as a common one with a year, or
 the name of the vault. An entry has a title, text and any number of files. Paste a screenshot,
 or drop files on the window, to add them. Text is saved as you type.
@@ -32,7 +32,7 @@ or drop files on the window, to add them. Text is saved as you type.
   you don't lose the text.
 - Each file's SHA-256 is recorded when it is added and compared when you save a copy. The
   activity record under **More** lists what was added, copied out and deleted.
-- Vaults are folders in `~/Vaults`. Valcon Backup copies them safely, also while they are open. To
+- Vaults are folders in `~/Vaults`. Nuskon copies them safely, also while they are open. To
   copy one by hand, lock it first.
 - **More > Change password** also gives the vault a new key and encrypts everything again.
   The old password then opens only copies of the vault that were made before.
@@ -77,16 +77,16 @@ sandbox without network or files, only when you choose **Show**.
   after locking, and memory can reach an unencrypted swap area.
 - Someone who puts back an older copy of the whole vault. The vault cannot tell.
 - What the folder shows from outside: its name, the number of files, their sizes and dates.
-- Someone who tries passwords for a long time. Valcon Vault estimates with
+- Someone who tries passwords for a long time. Lokron estimates with
   [zxcvbn](https://github.com/tsyrogit/zxcvbn-c) how many guesses a password would take, and
   asks for at least nine billion. Each guess needs 256 MiB of memory and about half a second.
 - Text that you copy goes to the clipboard, where other apps can read it. It is marked as
   secret, so Plasma's clipboard history leaves it out.
 - The design has not been reviewed by an outside cryptographer.
 
-## Valcon Backup
+## Nuskon
 
-Connect a USB disk, open **Valcon Backup**, choose the disk and a passphrase, and the first
+Connect a USB disk, open **Nuskon**, choose the disk and a passphrase, and the first
 backup starts. After that it backs up every day by itself. If the disk is not connected, the
 backup starts when you connect it. Existing files on the disk stay as they are: everything goes
 into one folder, `Valcon Backup`. Disks that Valcon itself runs from are not offered.
@@ -114,7 +114,7 @@ folder for the backup once:
 
 ### On a new computer
 
-Connect the disk and choose it. Valcon Backup finds the backup and asks for its passphrase. Then
+Connect the disk and choose it. Nuskon finds the backup and asks for its passphrase. Then
 restore the home folder in place, log out and in, and install your apps from the store again.
 Another user name is no problem.
 
@@ -127,15 +127,15 @@ let this key do nothing but backups, put this in front of its line in the server
 
     command="borg serve --restrict-to-path ~/valcon-backup",restrict
 
-The block of [Valcon Privacy](../privacy/README.md) lets nothing past the VPN, not even to a server
-in your own network. While it is on, backups to one wait, and Valcon Backup says that the server
+The block of [Privacy](../privacy/README.md) lets nothing past the VPN, not even to a server
+in your own network. While it is on, backups to one wait, and Nuskon says that the server
 cannot be reached.
 
 ### How it works
 
 [BorgBackup](https://www.borgbackup.org/) does the encryption (AES-256 with BLAKE2b, mode
 `repokey-blake2`), the storage and the checks. The key is stored with the backup, locked with your
-passphrase by PBKDF2 (100,000 rounds). Valcon Backup adds the window, the disks and the schedule,
+passphrase by PBKDF2 (100,000 rounds). Nuskon adds the window, the disks and the schedule,
 and refuses backups that are not encrypted. Any computer with Borg can open the backups with the
 passphrase: `borg list "/media/you/DISK/Valcon Backup"`.
 
@@ -149,7 +149,7 @@ covers the vaults in `~/Vaults` and in the workspaces of clients. A restored vau
 or mixes with a newer one.
 
 Debian 13's BorgBackup has a known flaw: a backup that someone made to do harm can change files
-elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Valcon Backup starts Borg in a
+elsewhere while it is restored (CVE-2026-62268, fixed in 1.4.5). So Nuskon starts Borg in a
 sandbox (bubblewrap) where it can write only to a new private folder, and then moves the files to
 their place itself.
 
@@ -168,7 +168,7 @@ the backup, the restored folder is put beside it.
 - It backs up your files, not the system.
 - Restore only backups of your own. Files put back in place include settings and start-up files.
 
-## Valcon Store
+## Matjon
 
 Find an app and choose **Install** on its card. The button fills up as far as the install really
 is, and then says **Open**. It covers the apps in Debian and on [Flathub](https://flathub.org),
@@ -191,7 +191,7 @@ about 5,000 together.
   Netflix in the browser, and says where a game comes from or why it can't run.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
   ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
-- Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
+- Steam is set up by [Gaming](../gaming/README.md), and Blender by
   [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
 - A tool for the terminal that is in no list of apps shows up when you type its exact name, such as "hydra".
   **Search every Debian package** finds the others.
@@ -200,7 +200,7 @@ about 5,000 together.
 - Double-click a program or an installer for Windows (`.exe` or `.msi`), and the store shows the app for
   Valcon, or the closest one. It takes the name from the file's name and from the product name inside, and
   says so when only the name is similar. The Windows version can [run here too](#programs-for-windows), but
-  only when you press its button. "Inspect this file" opens Valcon Inspector.
+  only when you press its button. "Inspect this file" opens Fahson.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, drawings, torrents, 3D prints,
   Blender files, saved mails, contacts and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
@@ -270,7 +270,7 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
   10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
 - A program that needs no installer appears in the Start menu too, once it ran.
 - If a program closes at once without a word, Valcon says so. After a crash it is tried once more.
-- Games with protection against cheating are left to [Valcon Gaming](../gaming/README.md).
+- Games with protection against cheating are left to [Gaming](../gaming/README.md).
 
 **My apps** in the store lists these programs, and removes each with all that it wrote. Removing
 "Windows support" there removes everything except your folder `Windows`.
@@ -290,13 +290,13 @@ What the seal does not cover:
 - They share your network, so they reach the internet and your local network, and services on this computer.
 - They can use the sound, and so also the microphone.
 - They can ask for a web page, which opens in your browser. At most one page a second, and only from the web.
-- They share the kernel. For a file that you don't trust, use Valcon Inspector or the throwaway sandbox instead.
+- They share the kernel. For a file that you don't trust, use Fahson or the throwaway sandbox instead.
 
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
 the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
 Proton runs behind the same seal, with the same limits. Of ten programs that had failed in Wine, it rescued none on 25 December 2026, and
-most programs that were compared run the same in both and open faster in Wine, so that stays the first choice. Valve's container and scripts are left out, so games belong in [Valcon Gaming](../gaming/README.md).
+most programs that were compared run the same in both and open faster in Wine, so that stays the first choice. Valve's container and scripts are left out, so games belong in [Gaming](../gaming/README.md).
 
 `valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine and Proton,
 `apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
@@ -339,7 +339,7 @@ the same to other programs: `side` (`windows`, `linux`, `game`, `client`, `other
 
 A program in a client's `home`, `work`, `inbox` or `tool-home` folder can come from another one that was taken over. So `valcon-open` and the store never run it
 on the usual desktop: they open that client's workspace ([Client mode](../recon/README.md)), and the program is started there by hand. To use it
-outside, copy it out first. Valcon Files doesn't offer to run scripts and other programs from there either. Usual files, such as pictures and
+outside, copy it out first. Darjon doesn't offer to run scripts and other programs from there either. Usual files, such as pictures and
 text, still open with their own apps on the usual desktop.
 
 ### Limits
@@ -354,7 +354,7 @@ text, still open with their own apps on the usual desktop.
 ## Disk images
 
 A double-click on an `.iso` or `.img` file opens it like a disk that was plugged in. Eject it in the
-list on the left of Valcon Files when you are done. `valcon-disk-image` asks the system's disk service (udisks) for
+list on the left of Darjon when you are done. `valcon-disk-image` asks the system's disk service (udisks) for
 that, so it needs no password. The image is opened read-only, and no program on it starts by itself. The
 system's core reads what is inside, so open images from strangers in Ark instead: right mouse button, **Open With**.
 
@@ -384,19 +384,19 @@ and the bookmarks of Chrome, Edge, Brave, Vivaldi, Opera, Chromium and Firefox.
 `firefox.py` starts Firefox once without a window or a network, and lets Firefox itself add the
 bookmarks. It doesn't use Firefox's remote control, which leaves settings for tests in the profile.
 
-## Valcon Network Scanner
+## Shabkon
 
-Open **Valcon Network Scanner** and approve the network first: its addresses, and who allowed
+Open **Shabkon** and approve the network first: its addresses, and who allowed
 the scan. **Scan** then lists the devices with their names, makers and open ports. The next
 scan marks what is new, so that you notice a device you don't know.
 
 - It contacts only the addresses that you approved. The scope is the same `scope.toml` in
-  `~/engagements` that Valcon AI and Valcon Recon use, so exclusions and end dates that were
+  `~/engagements` that Hakyon and Nazron use, so exclusions and end dates that were
   set there count here too. A scope can have up to 4,096 addresses.
 - Many networks use the same addresses. If you are on another network than before, for
   example in a hotel, it asks whether that one is approved too.
 - It opens ordinary connections, reads what services say about themselves and logs in nowhere.
-  It does not test for weaknesses. To scan a client's systems on the internet, use Valcon Recon.
+  It does not test for weaknesses. To scan a client's systems on the internet, use Nazron.
 - A phone or computer that is asleep can be missing. Scan again later.
 - A device that left less than a minute ago can still be in the list.
 - The kind of device is a guess from its open ports.
@@ -419,7 +419,7 @@ the IEEE's list in Debian's `ieee-data`.
 
 It does not use Nmap, whose licence does not fit everything that Valcon may be used with.
 
-## Valcon Camera
+## Lakton
 
 Shows the picture of your webcam, takes photos and records videos.
 
@@ -442,9 +442,9 @@ window says so when it finds no camera.
 It uses the largest picture up to 1920x1080 that the camera delivers with at least 14 pictures a second. The picture is drawn without 3D graphics, so it also works
 where there is none.
 
-## Valcon Monitor
+## Task Monitor
 
-Press `Meta+Esc` or open **Valcon Monitor** from the launcher. It replaces KDE's System Monitor.
+Press `Meta+Esc` or open **Task Monitor** from the launcher. It replaces KDE's System Monitor.
 
 - **Overview** shows the last two minutes of the processor, memory, network and disk, the
   busiest programs, and how full the disks are. Point at a chart to read a moment.
@@ -552,7 +552,7 @@ processes share counts for each of them in part, so the sums are right. **No win
 program that you started and that goes on without one, and **Without a window** shows only
 those. Some do that on purpose, such as those with an icon in the panel.
 
-## Valcon Files
+## Darjon
 
 Press `Meta+E`, or click **Files** in the dock. It replaces KDE's Dolphin, and opens
 folders for all other programs.
@@ -569,7 +569,7 @@ folders for all other programs.
   closes it. All but the text is drawn in the same sandbox as the small pictures.
 - **Details** on the right say what a file is, whether its name fits what is inside, where a
   download came from, and how it begins. **SHA-256** compares it with a checksum that you
-  copied, and **Analyze** opens Valcon Inspector.
+  copied, and **Analyze** opens Fahson.
 - **A program that pretends:** if a file is named like a document but is a program, opening it
   asks first. The same goes for names with invisible characters that hide the real ending.
 - **Search** is always in the top right corner. It finds names below the folder, or in your
@@ -626,9 +626,9 @@ there whether to delete for good. A file there is judged by its name only, becau
 can take a while. KIO's own parts for network folders and for the search in files run with your
 rights, outside of a sandbox.
 
-## Valcon Editor
+## Kalmon
 
-Open **Valcon Editor** from the launcher, or a text from Valcon Files. It replaces KDE's Kate,
+Open **Kalmon** from the launcher, or a text from Darjon. It replaces KDE's Kate,
 and is what other programs open texts with. Without a file, it opens what was open the last
 time.
 
@@ -668,7 +668,7 @@ wait for a text: `git config --global core.editor "valcon-editor --wait"`.
 
 ### How it is built
 
-It is written in C++, in `native/`, like Valcon Files. The text itself is
+It is written in C++, in `native/`, like Darjon. The text itself is
 [KTextEditor](https://api.kde.org/ktexteditor-index.html), the part that Kate is built on: it
 reads and writes the files, colors about 380 kinds of code, and has the keys and settings that
 people know from Kate. The window, the bar with its search, the finder, and what happens after
@@ -730,8 +730,8 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     sudo python3 tests/traffic_lab.py              # real connections and the real counter
 
     cmake -G Ninja -S native -B build -DTESTS=ON && cmake --build build
-    QT_QPA_PLATFORM=offscreen build/tests/files-test     # Valcon Files, in a home folder of its own
-    QT_QPA_PLATFORM=offscreen build/tests/editor-test    # Valcon Editor, the same
+    QT_QPA_PLATFORM=offscreen build/tests/files-test     # Darjon, in a home folder of its own
+    QT_QPA_PLATFORM=offscreen build/tests/editor-test    # Kalmon, the same
 
 They need the packages in `packages.list`. All but `test_vault.py` and `test_store.py` need a system
 where bubblewrap works. `tests/network_lab.py` makes the network inside its own namespaces, so

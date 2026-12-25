@@ -19,7 +19,7 @@ TOOL = "/usr/bin/valcon-privacy"
 class Window(ui.ThemeWatch, QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Valcon Privacy")
+        self.setWindowTitle(ui.names.name("privacy"))
         self.resize(820, 860)
         self.job = None
         self.next = None  # what to run when the job has worked
@@ -178,7 +178,7 @@ class Window(ui.ThemeWatch, QWidget):
         if then and not code:
             then()
         if code:
-            box = QMessageBox(QMessageBox.Icon.Warning, "Valcon Privacy", "That did not work.", parent=self)
+            box = QMessageBox(QMessageBox.Icon.Warning, self.windowTitle(), "That did not work.", parent=self)
             box.setTextFormat(Qt.TextFormat.PlainText)
             box.setInformativeText(error.splitlines()[-1] if error else "")
             box.exec()

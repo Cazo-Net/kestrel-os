@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Storage
+Name=USB Storage
 Comment=Keep files and settings on this USB stick, encrypted
 Exec=valcon-storage-window
 Icon=valcon-storage
 Categories=Qt;KDE;Settings;
-Keywords=persistence;usb;encrypt;save;keep;passphrase;
+Keywords=persistence;usb;encrypt;save;keep;passphrase;storage;stick;valcon storage;

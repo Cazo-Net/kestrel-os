@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks of Valcon Recon that need no scanner and no network. Needs PySide6 and bubblewrap; needs no screen.
+"""Checks of Nazron that need no scanner and no network. Needs PySide6 and bubblewrap; needs no screen.
 
 The CAZO EASM check runs only where the valcon command is installed, against a fake server on this machine.
 """

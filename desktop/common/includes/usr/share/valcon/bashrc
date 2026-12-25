@@ -1,5 +1,5 @@
 # Valcon prompt and terminal greeting, added to each new user's ~/.bashrc and to root's. Change both with
-# valcon-terminal or Valcon Customize. The colors come from the terminal theme.
+# valcon-terminal or Customize. The colors come from the terminal theme.
 [ "$TERM" != dumb ] || return 0
 __valcon_conf=${XDG_CONFIG_HOME:-$HOME/.config}
 if [ $EUID = 0 ]; then

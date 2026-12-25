@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""The few changes of Valcon Settings that need root. Started by pkexec, which asks for the password.
+"""The few changes of Settings that need root. Started by pkexec, which asks for the password.
 
   firewall on|off
   port allow|remove NUMBER[-NUMBER]/tcp|udp

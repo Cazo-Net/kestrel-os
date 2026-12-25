@@ -40,7 +40,7 @@ class Steam(Launcher):
         files = re.search(r"^filesystems=(.*)", told, re.M)
         if files and {file.partition(":")[0] for file in files[1].split(";")} & {"home", "host", "~", str(steam.HOME)}:
             # Flathub's start script refuses that.
-            return "Steam doesn't start while it may open your whole home folder. Take that back in Valcon Settings, under App permissions."
+            return "Steam doesn't start while it may open your whole home folder. Take that back in Settings, under App permissions."
         return "Steam stopped right after it started."
 
     def process(self):

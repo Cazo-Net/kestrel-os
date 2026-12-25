@@ -195,7 +195,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                                                     ("calendar", "It runs by itself", "Every day or every week, or only when you start it."))))
 
     def show_place(self):
-        self.setWindowTitle("Valcon Backup")
+        self.setWindowTitle(ui.names.name("backup"))
         self.place_back.setVisible(bool(self.config))
         self.server_card.hide()
         now = self.config.get("target", {})
@@ -438,7 +438,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         return page
 
     def show_overview(self):
-        self.setWindowTitle("Valcon Backup")
+        self.setWindowTitle(ui.names.name("backup"))
         self.pages.setCurrentIndex(2)
         self.show_choices()
         self.refresh()
@@ -548,7 +548,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             then()
             return
         d = QDialog(self)
-        d.setWindowTitle("Valcon Backup")
+        d.setWindowTitle(ui.names.name("backup"))
         field, note = secret_field(), label("")
         go = button("Continue", lambda: check(), main=True)
 

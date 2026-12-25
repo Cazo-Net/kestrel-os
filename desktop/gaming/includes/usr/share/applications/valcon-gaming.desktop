@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Gaming
+Name=Gaming
 Comment=Steam, game mode, and how many frames games draw
 Exec=valcon-gaming window
 Icon=valcon-gaming
 Categories=Qt;KDE;Game;Settings;
-Keywords=steam;games;gaming;play;
+Keywords=steam;games;gaming;play;valcon gaming;

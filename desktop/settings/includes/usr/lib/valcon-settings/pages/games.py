@@ -1,4 +1,4 @@
-"""Game mode, how games draw, and all games in one list. Valcon Gaming does the work."""
+"""Game mode, how games draw, and all games in one list. Gaming does the work."""
 import sys
 
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
@@ -98,4 +98,4 @@ class Games(Page):
         if state["games"] != getattr(self, "shown", None):  # a button that is being pressed stays where it is
             self.shown = state["games"]
             self.games.replace_rows([self.row_of(game, state["trouble"].get(game.key)) for game in self.shown] or
-                                    [Row("No games yet", "What you install in Steam or Valcon Store shows up here.", icon="device-gamepad-2")])
+                                    [Row("No games yet", "What you install in Steam or in Matjon, the store, shows up here.", icon="device-gamepad-2")])

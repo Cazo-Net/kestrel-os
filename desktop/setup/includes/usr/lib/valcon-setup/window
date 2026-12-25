@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 import disk
 import rules
 import surface
+import valcon_names
 
 from PySide6.QtCore import QEventLoop, QPointF, QProcess, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPen, QPixmap
@@ -602,7 +603,7 @@ def shown_languages():
 class Setup(QWidget):
     def __init__(self, live, resume):
         super().__init__()
-        self.setWindowTitle("Valcon setup")
+        self.setWindowTitle(valcon_names.name("setup"))
         self.live, self.answers, self.job, self.errors, self.left = live, {}, None, "", b""
         self.picture, self.background = QPixmap(str(PICTURE)), None
         self.error = text("", "error")

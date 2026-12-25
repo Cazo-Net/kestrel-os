@@ -1,4 +1,4 @@
-"""The Valcon Security window. /usr/bin/valcon-security does the work; this only calls it.
+"""The Security window. /usr/bin/valcon-security does the work; this only calls it.
 
 SecurityPage is a plain widget, so that a settings application can show it too.
 """
@@ -151,7 +151,7 @@ class SecurityPage(QWidget):
 class Window(SecurityPage):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Valcon Security")
+        self.setWindowTitle(ui.names.name("security"))
         self.resize(860, 860)
 
     def changeEvent(self, event):

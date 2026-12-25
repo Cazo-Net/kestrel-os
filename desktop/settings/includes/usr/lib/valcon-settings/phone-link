@@ -2,7 +2,7 @@
 """Runs KDE Connect while this computer is in a network that its user chose for the phone link.
 
 Everywhere else nothing of it runs, so that the network of a client or a café sees neither its
-open ports nor the name that it announces. Valcon Settings puts a chosen network into the
+open ports nor the name that it announces. Settings puts a chosen network into the
 firewall zone "valcon-phone"; NetworkManager keeps that with the network, and the firewall opens
 KDE Connect's ports on that connection alone. All cable networks share one connection, so for those
 the router must be a chosen one as well (cables.py). Security mode stops the link too.

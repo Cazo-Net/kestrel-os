@@ -183,7 +183,7 @@ def backup_to_usb(vm, check):
     ok, out = finished(5)
     rc, whole = vm.run(f"{python}c = s.config()\nwith places.ready(c['target']) as a: worker.test(borg.Repo(a, s.passphrase()), c)\nprint('whole')\"", 60 * SLOW)
     check("Backup: the next one starts when the disk is back, and the backup is whole", ok and whole == "whole" and '"error": ""' in out, f"{whole}; {out}")
-    # Plasma says which notification it closed. 3 means that a program asked for it, here Valcon Backup.
+    # Plasma says which notification it closed. 3 means that a program asked for it, here Nuskon.
     rc, closed = vm.run("grep -o '\"data\":.*' closed.log; pkill -f 'busctl --user monitor'")
     check("Backup: after that, the notification of the failure is gone", failure and f"[{failure[1]},3]" in closed, " ".join(closed.split()))
 

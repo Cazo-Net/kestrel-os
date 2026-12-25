@@ -305,7 +305,7 @@ class Repo:
             return BorgError(f"This backup cannot be read. It may be damaged: {reason[-1]}", DAMAGED)
         return BorgError("The backup program reported: " + (reason or [reported])[-1].strip().split("\n")[-1], kind)
 
-    # What Valcon Backup does with it
+    # What Nuskon does with it
 
     def exists(self):
         """Whether there is a backup here. The passphrase does not matter."""
@@ -328,7 +328,7 @@ class Repo:
         """Raises BorgError unless the passphrase opens this backup and its content is encrypted."""
         mode = self.json("info")["encryption"]["mode"]
         if not mode.startswith(ENCRYPTED):
-            raise BorgError("The backup in this place is not encrypted, so Valcon Backup does not use it.", "NotEncrypted")
+            raise BorgError("The backup in this place is not encrypted, so Nuskon does not use it.", "NotEncrypted")
 
     def json(self, command, *args, **how):
         out = []

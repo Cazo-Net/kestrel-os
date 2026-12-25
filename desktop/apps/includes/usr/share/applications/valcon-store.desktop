@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Store
-GenericName=App Store
+Name=Matjon
+GenericName=Store
 Comment=Find, install and remove apps
 Exec=/usr/bin/valcon-store %u
 # Installers for Windows, and files and links that nothing in Valcon opens yet: the store offers an app for them. An app that
@@ -10,4 +10,4 @@ MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;
 InitialPreference=0
 Icon=valcon-store
 Categories=Qt;System;PackageManager;
-Keywords=app;apps;store;shop;install;remove;uninstall;download;software;program;package;update;flathub;flatpak;debian;add or remove programs;chrome;browser;office;word;excel;powerpoint;outlook;calendar;alarm;clock;timer;notes;paint;photos;voice recorder;teams;zoom;whatsapp;
+Keywords=app;apps;store;shop;install;remove;uninstall;download;software;program;package;update;flathub;flatpak;debian;add or remove programs;chrome;browser;office;word;excel;powerpoint;outlook;calendar;alarm;clock;timer;notes;paint;photos;voice recorder;teams;zoom;whatsapp;app store;valcon store;

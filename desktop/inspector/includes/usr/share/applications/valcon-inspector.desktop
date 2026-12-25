@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Valcon Inspector
-GenericName=Suspicious File Analyzer
+Name=Fahson
+GenericName=Inspector
 Comment=Analyze a suspicious file on this computer without opening it
 Exec=/usr/bin/valcon-inspector %F
 Icon=valcon
 Categories=System;Security;
-Keywords=malware;virus;suspicious;analyze;file;antivirus;defender;check;
+Keywords=malware;virus;suspicious;analyze;file;antivirus;defender;check;suspicious file analyzer;inspector;valcon inspector;
 StartupWMClass=valcon-inspector
 X-KDE-Shortcuts=Meta+I
