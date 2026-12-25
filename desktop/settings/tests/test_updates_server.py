@@ -162,6 +162,7 @@ def main():
     pathlib.Path("/etc/apt/sources.list").write_text("")
     pathlib.Path("/etc/apt/sources.list.d/lab.list").write_text(f"deb [trusted=yes] https://127.0.0.1:{PORT}/ ./\n")
     shutil.copy(SETTING, "/etc/apt/apt.conf.d/51valcon-downloads")
+    pathlib.Path("/etc/apt/apt.conf.d/docker-clean").unlink(missing_ok=True)     # Docker's images delete downloaded packages after each step
     # Encrypted as the real server is: apt takes a connection that ends without a goodbye as an error there.
     sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=updates-lab", "-addext", "subjectAltName=IP:127.0.0.1",
        "-keyout", f"{work}/key.pem", "-out", f"{work}/certificate.pem")
