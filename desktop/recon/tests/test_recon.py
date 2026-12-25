@@ -1009,6 +1009,14 @@ class Trouble(Base):
         r.finish(SERVICES, "done")
         self.assertIn("a:1", r.done["services"])
 
+    def test_a_page_with_very_many_matches(self):
+        r = self.tested()
+        found = {"template-id": "t", "host": "www.example.com", "port": "80", "info": {"name": "x", "severity": "low"}, "extracted-results": ["a\x1b[31mb" + "c" * 9000] * 20000}
+        with mock.patch.object(core, "line", wraps=core.line) as cleaned:
+            r.feed(CHECKS, json.dumps(found))
+        self.assertLess(cleaned.call_count, 20)
+        self.assertEqual((len(r.issues[0]["shown"]), r.issues[0]["shown"][0][:3], len(r.issues[0]["shown"][0])), (5, "abc", 200))
+
     def test_very_many_names_outside_the_scope(self):
         class Names(list):
             def __contains__(self, _):
@@ -1336,6 +1344,14 @@ class Window(Screen):
         self.spin(lambda: not w.runner)
         self.assertIn("the approval ended on", w.recon.done["checks"])
         self.assertIsNone(w.stage)
+
+    def test_a_hostile_host_does_not_fill_the_disk(self):
+        self.with_issue()
+        w = self.open(None)
+        with mock.patch.object(window, "MOST", 1000):
+            self.go(w, "import time\nwhile True: print('x' * 100, flush=True); time.sleep(.001)")
+            self.spin(lambda: not w.runner)
+        self.assertIn("would fill the disk", w.recon.done["checks"])
 
     def test_a_crash_does_not_lose_what_was_found(self):
         self.with_issue()

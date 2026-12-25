@@ -31,6 +31,7 @@ from .space import FIELDS, Busy, Space, ways
 
 HOURS = 8   # the longest that one tool may run
 LONGEST = 10_000_000    # bytes of one line of a tool's output. A longer one is not a result
+MOST = 2 << 30      # bytes of all its output. A hostile web server can make one check print a megabyte, and there are thousands of checks
 PART = 1 << 16      # bytes of a tool's output that are read at once
 KEEP = 60           # seconds until the results of a running tool are saved again
 MOMENT = .1         # seconds that the window may spend on them before it looks after the user again
@@ -429,7 +430,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.recon.finish(stage, result)
         except OSError as e:
             self.queue = []
-            self.tell("The results could not be saved", f"{clean(e.strerror or str(e))}. They stay on the screen. Make room before you close this window or scan again, and Recon saves them then.")
+            self.tell("The results could not be saved", f"{clean(e.strerror or str(e))}. They stay on the screen. Recon tries again when you close this window or scan again, so make sure first that it can write there.")
 
     def follow(self, stages):
         self.queue, self.stopped = list(stages), False
@@ -499,6 +500,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         if scope.end and datetime.date.today() > scope.end and not self.stopped:
             self.start_or_stop()
             self.stopped = f"the approval ended on {scope.end}"
+        with contextlib.suppress(OSError):
+            if not self.stopped and self.source.stat().st_size > MOST:
+                self.start_or_stop()
+                self.stopped = "it was stopped, because its output would fill the disk. A host may send too much on purpose"
         if r.trouble or self.stage is CAZO:
             return
         now = ways(r.ways)

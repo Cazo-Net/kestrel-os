@@ -593,7 +593,7 @@ class Recon:
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
-            "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
+            "shown": [line(str(x)[:2000], 200) for x in (r.get("extracted-results") or [])[:5]],      # a hostile page can give 20,000, or a very long one
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get(key),
             "matched": [line(r["matcher-name"], 100)] if r.get("matcher-name") else [], "numbers": numbers,
             "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})

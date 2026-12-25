@@ -20,7 +20,7 @@ FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Writ
           ("First day", "2027-01-31, optional"), ("Last day", "2027-01-31, optional"))
 # fingerprintx waits for ever for a server that breaks off in the middle of an answer. So it runs once for each port, which ends in time.
 # A port that never answers takes it 65 seconds.
-LONGEST = 180
+LONGEST = 120
 EACH = f"""failed=0
 while read -r target; do
     timeout -k 5 "$LONGEST" "$@" -t "$target" </dev/null; code=$?
