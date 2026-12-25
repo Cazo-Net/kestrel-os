@@ -61,6 +61,13 @@ def set_option(prefixes, value):
     reload()
 
 
+def add_layout(chosen, key):
+    """The second layout brings a shortcut, so that a person can change between the two right away."""
+    if len(chosen) == 1 and not any(option.startswith("grp:") for option in options()):
+        set_option("grp:", "grp:alt_shift_toggle")
+    set_layouts([*chosen, key])
+
+
 def reload():
     run("busctl", "--user", "emit", "/Layouts", "org.kde.keyboard", "reloadConfig")
 
@@ -113,7 +120,9 @@ class Keyboard(Page):
         self.list.replace_rows([self.layout_row(i, key) for i, key in enumerate(chosen)])
         self.add.control.setCurrentIndex(-1)
         self.toggle.set_available(len(chosen) > 1)
-        self.toggle.control.show_value(next((o for o in state["options"] if o.startswith("grp:")), ""), "Another shortcut")
+        shortcut = next((o for o in state["options"] if o.startswith("grp:")), "")
+        self.toggle.control.show_value(shortcut, "Another shortcut")
+        self.toggle.set_note("Alt+Space still opens the search." if shortcut == "grp:win_space_toggle" else "Or click its short name in the bar at the top.")
         self.script.control.show_value(state["script"], "Set in Fcitx")
         self.script.set_note("Ctrl+Space changes between it and the usual letters." if state["script"] else "Type them with the usual keys.")
         self.caps.control.show_value(next((o for o in state["options"] if o.startswith(("caps:", "ctrl:nocaps"))), ""), "Something else")
@@ -145,5 +154,5 @@ class Keyboard(Page):
         if len(self.chosen) >= 4:
             self.say("Four layouts are the most that can be switched between. Remove one first.")
         elif tuple(key) not in self.chosen:
-            self.do(lambda: set_layouts([*self.chosen, tuple(key)]))
+            self.do(lambda: add_layout(self.chosen, tuple(key)))
         self.add.control.setCurrentIndex(-1)

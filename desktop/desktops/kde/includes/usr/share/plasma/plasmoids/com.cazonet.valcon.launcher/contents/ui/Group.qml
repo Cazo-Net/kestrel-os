@@ -2,7 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import com.cazonet.valcon as Valcon
 
-// One group of applications at the left of the Start menu.
+// One group of applications at the side of the Start menu.
 MouseArea {
     id: group
 
@@ -36,8 +36,7 @@ MouseArea {
     }
     Valcon.LineIcon {
         id: icon
-        x: 12
-        anchors.verticalCenter: parent.verticalCenter
+        anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
         width: 18
         height: 18
         line: group.line
@@ -48,6 +47,7 @@ MouseArea {
         anchors { left: icon.right; leftMargin: 11; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
         text: group.text
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft     // also for a name in another script
         elide: Text.ElideRight
         color: group.open ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
         renderType: Text.NativeRendering
