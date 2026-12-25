@@ -186,6 +186,19 @@ def sized(factor, weight=None):
     return font
 
 
+def more(lines=1):
+    """How much higher so many lines are than with letters of the usual size, for parts with a height of their own."""
+    usual = QFont(QApplication.font())
+    usual.setPointSizeF(11)
+    return lines * max(0, QFontMetrics(QApplication.font()).height() - QFontMetrics(usual).height())
+
+
+def beside(names, room=75, least=236):
+    """How wide a list of pages has to be for the longest name in it."""
+    measure = QFontMetrics(QApplication.font())
+    return max(least, room + max(map(measure.horizontalAdvance, names)))
+
+
 def words(text="", factor=1., weight=None, tone="text", wrap=True):
     """A label. Names of networks, devices and files come from outside, so nothing is read as HTML."""
     label = Words(tone)
@@ -346,7 +359,7 @@ class Tag(QLabel):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self):
-        return QSize(QFontMetrics(self.font()).horizontalAdvance(self.text()) + 24, 25)
+        return QSize(QFontMetrics(self.font()).horizontalAdvance(self.text()) + 24, 25 + more())
 
     def paintEvent(self, _event):
         paint = QPainter(self)
@@ -414,14 +427,14 @@ class Tile(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(150, 108)
+        self.setMinimumSize(150, 108 + more(2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.big, self.small = sized(1.02, 600), sized(.88)
         if action:
             self.clicked.connect(lambda: action())
 
     def sizeHint(self):
-        return QSize(190, 108)
+        return QSize(190, 108 + more(2))
 
     def say(self, state, alarm=False):
         self.state, self.alarm = state, alarm
@@ -554,13 +567,13 @@ class Toggle(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(170, 64)
+        self.setMinimumSize(170, 64 + more(2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.big, self.small = sized(1, 600), sized(.86)
         self.clicked.connect(self.chosen)
 
     def sizeHint(self):
-        return QSize(190, 64)
+        return QSize(190, 64 + more(2))
 
     def show_value(self, on):
         self.setChecked(bool(on))

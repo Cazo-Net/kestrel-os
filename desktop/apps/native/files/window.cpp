@@ -188,7 +188,7 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 	const auto sizes = [&settings](const char *name, int usual) {
 		return settings.value(QString::fromLatin1(name), usual).toInt();
 	};
-	const int places = sizes("placesWidth", 204), details = sizes("detailsWidth", 280);
+	const int places = sizes("placesWidth", 204 * std::max(11, QApplication::font().pointSize()) / 11), details = sizes("detailsWidth", 280);
 	m_across->setSizes({places, width() - places - details, details});
 	arrange();
 	s_windows += this;

@@ -112,7 +112,7 @@ ListView {
         // Beside the scroll bar, not below it
         x: sheet.mirrored ? list.width - width : 0
         width: list.width - (bar.visible ? bar.width : 0)
-        height: 54
+        height: Math.max(54, sheet.size * 4.9)
         hoverEnabled: true
         onContainsMouseChanged: if (containsMouse && sheet.pointing) list.choose(index)
         onPositionChanged: if (sheet.pointing) list.choose(index)

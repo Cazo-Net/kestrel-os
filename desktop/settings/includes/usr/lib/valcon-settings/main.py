@@ -9,7 +9,7 @@ sys.path[:0] = os.path.dirname(os.path.abspath(__file__)), "/usr/lib/valcon"  # 
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget)
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Entry, Scroll, tell_when_the_disk_is_full
+from surface import beside, Entry, Scroll, tell_when_the_disk_is_full
 from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
@@ -48,6 +48,7 @@ class Window(QWidget):
         self.menu.setItemDelegate(Entry(self.menu))
         self.menu.setMouseTracking(True)
         self.menu.viewport().setAutoFillBackground(False)
+        self.menu.viewport().setBackgroundRole(QPalette.ColorRole.Window)     # for the strip behind the scroll bar
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
         self.menu.setAccessibleName("Groups of settings")
         self.menu.currentRowChanged.connect(self.show_group)
@@ -71,7 +72,8 @@ class Window(QWidget):
         side.addLayout(bottom)
         self.left = QWidget()
         self.left.setLayout(side)
-        self.left.setFixedWidth(236)
+        self.wide_left = max(beside(ICONS), beside([self.label.text()], 86))
+        self.left.setFixedWidth(self.wide_left)
 
         self.stack = QStackedWidget()
         self.pages, self.areas = {}, {}
@@ -131,12 +133,12 @@ class Window(QWidget):
 
     def edge(self):
         """The free room at both sides of a page, so that it stays in the middle of a wide window."""
-        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else 237) - WIDE) // 2)
+        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else self.wide_left + 1) - WIDE) // 2)
 
     def fit(self):
         """In a narrow window the list shows only its icons, and the search moves above the page."""
         edge = self.edge()
-        self.left.setFixedWidth(60 if self.narrow else 236)
+        self.left.setFixedWidth(60 if self.narrow else self.wide_left)
         self.label.setVisible(not self.narrow)
         self.bottom.setContentsMargins(6 if self.narrow else 14, 0, 6 if self.narrow else 12, 0)
         self.head.setContentsMargins(edge, 12 if self.narrow else 24, edge, 0)
@@ -144,11 +146,14 @@ class Window(QWidget):
             self.head.insertWidget(0, self.search)
         else:
             self.top.addWidget(self.search)
-        self.tabs.set_room(10 if self.narrow else 28)
+        self.fit_tabs()
         if self.search.text().strip():
             self.tabs.hide()
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge, self.narrow)
+
+    def fit_tabs(self):
+        self.tabs.set_room(10 if self.narrow else 28, self.width() - self.left.width() - 2 * self.edge())
 
     def page(self, name):
         """A page, built when it is first needed."""
@@ -196,6 +201,7 @@ class Window(QWidget):
         self.heading.setText(title)
         self.heading.setVisible(not page.headless)
         self.tabs.set_options([(p.name, p.title) for p in kinds if self.advanced.isChecked() or not p.only_advanced])
+        self.fit_tabs()
         self.tabs.show_value(name)
         self.stack.setCurrentWidget(self.areas[page])
         self.areas[page].verticalScrollBar().setValue(0)

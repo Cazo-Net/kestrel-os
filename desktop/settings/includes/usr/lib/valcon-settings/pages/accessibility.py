@@ -36,6 +36,11 @@ def set_access(group, key, on):
         open_app("kaccess")
 
 
+def reading():
+    """Meta+Alt+S turns the reader off without a word in kaccessrc, so this asks where Orca looks."""
+    return run("gsettings", "get", "org.gnome.desktop.a11y.applications", "screen-reader-enabled") == "true"
+
+
 KEYBOARD_NOTE = "Comes when you touch a place to write in. After the next login, also when you click it."
 # Plasma 6.3's KWin cannot do this on Wayland yet. The row shows once an update brings it.
 SLOW = pathlib.Path("/usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/plugins/SlowKeysPlugin.so")
@@ -78,7 +83,7 @@ class Accessibility(Page):
     def load(self):
         return {"text": text_size(), "zoom": read_bool("kwinrc", "Plugins", "zoomEnabled", default=True),
                 "keyboard": read("kwinrc", "Wayland", "InputMethod"), "filters": drawable("colorblindnesscorrection"), "bell": drawable("systembell"),
-                "reader": read_bool("kaccessrc", "ScreenReader", "Enabled") if has("orca") else None,
+                "reader": reading() if has("orca") else None,
                 "filter": read_int("kwinrc", "Effect-colorblindnesscorrection", "Mode") if effect("colorblindnesscorrection") else None,
                 "still": animations() == 0, "flash": read_bool("kaccessrc", "Bell", "VisibleBell"),
                 "sticky": read_bool("kaccessrc", "Keyboard", "StickyKeys"), "slow": read_bool("kaccessrc", "Keyboard", "SlowKeys"),

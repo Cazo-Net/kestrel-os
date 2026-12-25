@@ -15,7 +15,7 @@ FocusScope {
 
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
-    readonly property int row: 54
+    readonly property int row: Math.max(54, sheet.size * 4.9)
     readonly property int most: 8          // results without scrolling
     readonly property int line: 64          // the height of the line to type in
     readonly property int high: line + most * row + 18
