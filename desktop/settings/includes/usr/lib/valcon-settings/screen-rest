@@ -1,0 +1,46 @@
+#!/usr/bin/python3 -I
+"""Let a laptop's screen rest between two pictures, or not. Started by pkexec, which asks for the password.
+
+  screen-rest on       as the graphics driver wants it
+  screen-rest off      from the next start on, send every picture to the screen again
+
+While nothing moves, a laptop's screen can show the last picture from a memory of its own, and the graphics card
+rests. That saves battery. Some screens and drivers don't get along with it: the picture freezes or flickers.
+"""
+import os
+import pathlib
+import subprocess
+import sys
+
+os.environ.clear()
+os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
+MENU = pathlib.Path("/etc/default/grub.d/valcon-screen-rest.cfg")
+# Panel self refresh and its successor, panel replay. For AMD, 0x10 turns off the first and 0x400 the second.
+# A driver that isn't in use doesn't read its options.
+OPTIONS = ("amdgpu.dcdebugmask=0x410 i915.enable_psr=0 i915.enable_panel_replay=0 "
+           "xe.enable_psr=0 xe.enable_panel_replay=0")
+
+
+def turn(on):
+    before = MENU.read_text() if MENU.exists() else None
+    if on:
+        MENU.unlink(missing_ok=True)
+    else:
+        MENU.parent.mkdir(parents=True, exist_ok=True)
+        MENU.write_text("# Written by Valcon Settings, Screen: the screen gets every picture, also while nothing moves\n"
+                        f'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX {OPTIONS}"\n')
+    done = subprocess.run(["update-grub"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if done.returncode:
+        if before is None:
+            MENU.unlink(missing_ok=True)
+        else:
+            MENU.write_text(before)
+        sys.exit(f"The start menu could not be written: {(done.stderr.strip() or 'update-grub failed').splitlines()[-1]}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["on"], ["off"]):
+        sys.exit(__doc__)
+    if os.geteuid():
+        sys.exit("This needs administrator rights.")
+    turn(sys.argv[1] == "on")

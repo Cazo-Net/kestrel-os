@@ -55,7 +55,7 @@ The evidence is in `tests/results/`.
 - There is no bootloader or installer. QEMU loads the kernel directly.
 - There is no continuous integration.
 - `core/`, `ui/` and `runtime/` are empty placeholders.
-- `cli/` holds the `valcon scan` client. Its tests pass against a fake local server. It is in
-  no image yet and has not been used with a live CAZO server.
+- `cli/` holds the `valcon` command, which controls the whole system from the terminal (cli/README.md).
+  Its `scan` has only been tested against a fake local server, not with a live CAZO server.
 - `make legal-info` does not save the Buildroot source itself. Include it, at the pinned
   commit, when you distribute images.

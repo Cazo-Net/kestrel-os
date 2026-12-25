@@ -6,12 +6,13 @@ usage: generate.py OUTPUT_DIR LOGO_SVG
 ValconDark and ValconLight hold the same drawings: line icons for toolbars, lists and the top
 bar, and icons for applications, folders, files, settings and messages where there is room.
 Line icons follow the text color and folders the accent color of the active theme. Whatever
-Valcon does not draw comes from Breeze, and applications with a trademark of their own, such
-as Firefox, keep their own icon.
+Valcon does not draw comes from Breeze. Programs by others keep their own icon: Valcon draws none
+for them. Security tools bring none along, so the folder brands has the official ones.
 """
 import json
 import pathlib
 import re
+import shutil
 import sys
 
 from apps import apps, drawing_tile
@@ -20,7 +21,6 @@ from glyphs import GLYPHS
 from lines import FOLDER, LINES
 from messages import EMBLEMS, MESSAGES
 from settings import SETTINGS
-from tools import tools
 
 THEME = pathlib.Path(sys.argv[1]) / "usr/share/icons/ValconDark"
 FALCON = "".join(re.findall(r"<path[^>]*/>", pathlib.Path(sys.argv[2]).read_text()))
@@ -73,10 +73,13 @@ def symbolic(names):
     return " ".join(names + [f"{name}-symbolic" for name in names])
 
 
-for names, body in (apps(FALCON) | tools()).items():
+for names, body in apps(FALCON).items():
     write("apps", names, 64, body)
 write("apps", "start-here start-here-kde start-here-kde-plasma plasma plasmashell org.kde.plasmashell", 64,
       f'<g transform="translate(5 8.5) scale(.06)">{FALCON}</g>')
+
+for icon in sorted((pathlib.Path(__file__).parent / "brands").glob("*.[ps][nv]g")):
+    shutil.copyfile(icon, THEME / "apps" / f"valcon-tool-{icon.name}")
 
 for names, paths in LINES.items():
     write("lines", symbolic(names), 22, wire(paths))

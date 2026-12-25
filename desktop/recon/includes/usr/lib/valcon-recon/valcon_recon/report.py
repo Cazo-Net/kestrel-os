@@ -16,7 +16,7 @@ from valcon_ai.text import clean, line
 from . import findings
 from .look import SEVERITY
 from .map import STATES
-from .recon import SECOND, STAGES, sort_name
+from .recon import STAGES, sort_name
 
 DPI = 144
 WIDE, HIGH = 210 / 25.4 * DPI, 297 / 25.4 * DPI     # A4
@@ -196,9 +196,12 @@ def body(space, recon, summary, brand, shots=None, pages=None):
     if did:
         out += ["<p>Programs did these steps, in this order:</p>",
                 table(["Step", "Program", "What it does"], [[x.title, x.tool, x.does[:1].upper() + x.does[1:] + "."] for x in did], [18, 20, 62])]
-    if recon.asked and any(x in SECOND for x in did):
+    if recon.asked:
         ports, depth = recon.asked
-        out.append(f"<p>On each host, the {int(ports):,} most common TCP ports were tried. {DEPTHS.get(depth, '')}</p>")
+        done = [x.key for x in did]
+        words = [f"On each host, the {int(ports):,} most common TCP ports were tried."] if "ports" in done else []
+        words += [DEPTHS[depth]] if "checks" in done and depth in DEPTHS else []
+        out.append(f"<p>{' '.join(words)}</p>" if words else "")
     if found:
         own = sum(not f["run"] for f in found)
         by_hand = f" {own} of them {'was' if own == 1 else 'were'} found by hand." if own else ""

@@ -12,6 +12,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 
 NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*[a-z0-9+]")
@@ -40,7 +41,7 @@ def say(**what):
 
 def plan(job, name):
     """What apt would do, without doing it: the packages it would install and remove."""
-    p = subprocess.run([*APT, "--simulate", job, "--", name], capture_output=True, text=True, env=CLEAN, stdin=subprocess.DEVNULL)
+    p = subprocess.run([*APT, "--simulate", job, "--", name], capture_output=True, text=True, errors="replace", env=CLEAN, stdin=subprocess.DEVNULL)
     lines = [l.split()[:2] for l in p.stdout.splitlines() if l.startswith(("Inst ", "Remv ", "Purg "))]
     return p.returncode, {n for kind, n in lines if kind == "Inst"}, {n for kind, n in lines if kind != "Inst"}, p.stderr
 
@@ -74,13 +75,20 @@ def check(job, name, code, new, gone, mine):
 
 def fetch_lists():
     """Get Debian's present lists. Returns what went wrong, or nothing. The first line says it best."""
-    p = subprocess.run([*APT, "update"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=CLEAN, stdin=subprocess.DEVNULL)
+    p = subprocess.run([*APT, "update"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", env=CLEAN, stdin=subprocess.DEVNULL)
     return "" if not p.returncode and not re.search("^[EW]: Failed to fetch", p.stderr, re.M) else reason(p.stderr)
 
 
 def reason(errors):
-    lines = [l[3:] for l in errors.splitlines() if l.startswith(("E: ", "W: "))]
-    return next((l for l in lines if l.startswith("Failed to fetch")), lines[0] if lines else "Debian's package tool reported a problem")
+    """The line that says best what went wrong: a file that didn't come, then an error, then a warning."""
+    lines = [l for l in errors.splitlines() if l.startswith(("E: ", "W: "))]
+    lines.sort(key=lambda l: (not l[3:].startswith("Failed to fetch"), l[0]))
+    return lines[0][3:] if lines else "Debian's package tool reported a problem"
+
+
+def broken():
+    """Whether dpkg has packages that are only half installed."""
+    return bool(subprocess.run(["/usr/bin/dpkg", "--audit"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=CLEAN, stdin=subprocess.DEVNULL).stdout.strip())
 
 
 def mend():
@@ -95,7 +103,8 @@ def act(job, name):
     """Run apt and pass on its progress. Returns its exit code and last messages."""
     read, write = os.pipe()
     argv = [*APT, "-o", f"APT::Status-Fd={write}", *(["--no-remove"] if job == "install" else []), job, "--", name]
-    p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=CLEAN, stdin=subprocess.DEVNULL, pass_fds=(write,), start_new_session=True)
+    told = tempfile.TemporaryFile()  # not a pipe: apt would stand still once it is full
+    p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=told, env=CLEAN, stdin=subprocess.DEVNULL, pass_fds=(write,), start_new_session=True)
     os.close(write)
     last = -1
     with os.fdopen(read, errors="replace") as status:
@@ -110,8 +119,10 @@ def act(job, name):
                 if percent > last:
                     last = percent
                     say(percent=min(percent, 99))
-    errors = p.stderr.read()
-    return p.wait(), errors
+    code = p.wait()
+    with told:
+        told.seek(0)
+        return code, told.read().decode(errors="replace")
 
 
 def attempt(job, name, mine, missing=""):
@@ -148,8 +159,8 @@ def main(argv):
         if code and BROKEN.search(errors):
             mend()
             code, errors = attempt(job, name, mine, missing)
-        if code and job == "install" and not fresh and not fetch_lists():  # the list named files that Debian has since replaced
-            code, errors = attempt(job, name, mine)
+        if code and job == "install" and not fresh:  # the list may have named files that Debian has since replaced
+            code, errors = attempt(job, name, mine, fetch_lists())
         if code:
             raise Failed(reason(errors))
     except Refused as e:

@@ -186,7 +186,7 @@ class Sealed(Engagement):
             if screen:
                 self.screen = self.launch([sys.executable, "-I", "-S", str(LIB / "valcon_recon/screen.py"), str(self.runtime / "screen"),
                                            "valcon-client", self.folder.name])
-            self.process = self.launch(self.wrap(["/run/valcon-inside"]), preexec_fn=no_abstract_sockets)
+            self.process = self.launch(self.wrap(["/run/valcon-inside"]), preexec_fn=no_abstract_sockets, env={})   # bubblewrap stays inside, where its environment can be read
         except (OSError, subprocess.SubprocessError) as e:
             self.end()
             raise OSError(str(e)) from None

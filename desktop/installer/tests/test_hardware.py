@@ -24,6 +24,7 @@ class HardwareCheck(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = pathlib.Path(folder.name)
+        self.asked = set()
         self.pci, self.disks, self.healthy, self.networks, self.drawing = [], [disk()], True, "", ""
         self.put("proc/meminfo", "MemTotal:       16000000 kB\n")
 
@@ -39,6 +40,7 @@ class HardwareCheck(unittest.TestCase):
         path.symlink_to(self.root / target)
 
     def run_command(self, *words):
+        self.asked.add(words[0])
         if words[0] == "lspci":
             return "\n".join(self.pci)
         if words[0] == "lsblk":
@@ -49,8 +51,8 @@ class HardwareCheck(unittest.TestCase):
             return self.drawing
         return self.networks if words[0] == "nmcli" else ""
 
-    def look(self):
-        self.rows = h.check(h.Computer(self.root, self.run_command))
+    def look(self, installed=False):
+        self.rows = h.check(h.Computer(self.root, self.run_command, installed))
         return {name: (state, text) for name, state, text in self.rows}
 
     def test_good_laptop(self):
@@ -87,6 +89,12 @@ class HardwareCheck(unittest.TestCase):
         self.put("sys/class/rfkill/rfkill0/type", "wlan\n")
         self.put("sys/class/rfkill/rfkill0/hard", "1\n")
         self.assertIn("switched off", self.look()["Wi-Fi"][1])
+
+    def test_wifi_turned_off(self):
+        self.put("sys/class/net/wlp0/phy80211")
+        self.put("sys/class/rfkill/rfkill0/type", "wlan\n")
+        self.put("sys/class/rfkill/rfkill0/soft", "1\n")
+        self.assertIn("flight mode", self.look()["Wi-Fi"][1])
 
     def test_what_is_not_there_is_one_row(self):
         self.assertTrue(self.look()["Not found"][1].startswith("Wi-Fi, Sound, Bluetooth, Camera. "))
@@ -172,6 +180,27 @@ class HardwareCheck(unittest.TestCase):
         text = self.look()["Other devices"][1]
         self.assertIn("Finger Reader", text)
         self.assertNotIn("Keyboard", text)
+
+    def test_an_installed_system(self):
+        """No password, no word about installing, and nothing fails that only matters before it."""
+        self.disks, self.healthy = [disk(size=8), disk("/dev/sdb")], False
+        self.put("proc/meminfo", "MemTotal: 1000000 kB\n")
+        self.put("proc/asound/pcm", "00-00: ALC257 Analog : ALC257 Analog : playback 1 : capture 1\n")
+        self.put("sys/class/dmi/id/chassis_type", "10\n")
+        self.pci = [pci("0000:01:00.0", "0300", "GeForce", "nouveau")]
+        seen = self.look(installed=True)
+        self.assertNotIn("sudo", self.asked)
+        self.assertEqual([seen[name][0] for name in ("Disk sda", "Disk sdb", "Memory", "Graphics")], [h.WORKS, h.WORKS, h.PARTLY, h.PARTLY])
+        self.assertEqual(h.verdict(self.rows, True), "2 things work only partly")
+        self.disks, self.pci = [], [pci("0000:00:17.0", "0104", "RST", "vmd"), pci("0000:02:00.0", "0280", "Radio")]
+        self.assertEqual(self.look(installed=True)["Disk"][0], h.UNSURE)
+        self.assertEqual(h.verdict(self.rows, True), "1 thing doesn't work")
+        for text in [*seen.values(), *((state, text) for _, state, text in self.rows)]:
+            self.assertNotRegex(text[1], "(?i)install|this window|test sound")
+        self.put("proc/meminfo", "MemTotal: 16000000 kB\n")
+        self.pci = []
+        self.look(installed=True)
+        self.assertEqual(h.verdict(self.rows, True), "No faults found")
 
     def test_a_broken_check_does_not_stop_the_others(self):
         self.disks = "nonsense"

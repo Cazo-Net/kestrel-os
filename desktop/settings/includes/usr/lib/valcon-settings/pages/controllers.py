@@ -141,13 +141,15 @@ class Controllers(Page):
         self.silent = trouble.row("", "", button("Open Bluetooth", lambda: self.window_.open("bluetooth")))
         self.adapter = trouble.row("The Xbox wireless adapter does not work here", "Valcon has no driver for it. Connect the controller "
                                    "with a cable, or over Bluetooth.")
+        self.switch_2 = trouble.row("Controllers for the Nintendo Switch 2 do not work in most games", "Linux has no driver for them. Steam has its "
+                                    "own: connect the controller with a cable and turn on Steam's own controller settings below.")
         self.held = trouble.row("Security mode keeps a USB device off", "A controller that is plugged in while it is on does not start.",
                                 button("Open Security", lambda: self.window_.open("security")))
         self.own, self.shown, self.quiet_ones = self.card(), None, set()
         self.none = self.card("Connect a controller")
         self.none.row("With a cable", "Plug it in. Most work at once.")
         self.none.row("Over Bluetooth", "Xbox: hold the small button at the top until the light blinks fast. PlayStation: hold Create, or "
-                      "Share, and the PS button. Nintendo: hold the small button at the top or between the rails.",
+                      "Share, and the PS button. Nintendo, but not Switch 2: hold the small button at the top or between the rails.",
                       button("Open Bluetooth", lambda: self.window_.open("bluetooth")), words="pair wireless")
         self.steam = self.card("Steam").row(
             "Steam's own controller settings", "Lets Steam change what buttons do, and use motion and touchpads. Most games don't need it. While it is on, "
@@ -159,7 +161,9 @@ class Controllers(Page):
         for one in found:
             battery = f", battery {one.battery}" if one.battery else ""
             shake = button("Vibrate", lambda path=one.path: self.do(lambda: controllers.shake(path))) if one.shakes else None
-            row = Row(one.name, f"Connected by {one.way}{battery}. Press buttons and move the sticks to try them.", shake)
+            first = "At first it moves the mouse. Hold its Start button for a second to try it here, and again to go back." if one.mouse else \
+                "Press buttons and move the sticks to try them."
+            row = Row(one.name, f"Connected by {one.way}{battery}. {first}", shake)
             row.lines.addSpacing(10)
             row.lines.addWidget(Drawing(one), 0, Qt.AlignmentFlag.AlignLeft)
             if shake:
@@ -171,8 +175,8 @@ class Controllers(Page):
         paired = []
         with contextlib.suppress(Exception):   # no Bluetooth here: then nothing can hang on it
             paired = look()[1]
-        return {"found": found, "silent": controllers.silent(found, paired), "adapter": controllers.adapter(), "held": controllers.held_back(),
-                "steam": controllers.steam_may()}
+        return {"found": found, "silent": controllers.silent(found, paired), "adapter": controllers.adapter(), "switch_2": controllers.switch_2(),
+                "held": controllers.held_back(), "steam": controllers.steam_may()}
 
     def show_state(self, state):
         # A controller needs a moment after connecting, so only what stays silent for two looks counts.
@@ -185,6 +189,7 @@ class Controllers(Page):
                                  "Then remove it from Bluetooth here and add it again. A cable works right away." if "xbox" in stuck[0].lower()
                                  else "Remove it from Bluetooth and add it again. A cable usually works right away.")
         self.adapter.set_available(state["adapter"])
+        self.switch_2.set_available(state["switch_2"])
         self.held.set_available(state["held"])
         self.steam.control.show_value(state["steam"])
         if state["found"] != self.shown:

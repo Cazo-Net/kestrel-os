@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import can_run
 import steam
+from library import values
 
 HOME = pathlib.Path.home()
 FOLDERS, DEEP, SECONDS = 4000, 7, .5  # how far to look in a game's folder, because the window waits for it
@@ -35,7 +36,7 @@ BRIDGES = [Bridge("Easy Anti-Cheat", "PROTON_EAC_RUNTIME", "1826330", "v2/lib64"
 def libraries():
     """The folders where Steam keeps its games, also those on other disks."""
     told = can_run.small(steam.STEAM / "steamapps/libraryfolders.vdf")
-    others = [pathlib.Path(path.replace("\\\\", "\\")) for path in re.findall(r'"path"\s+"([^"\n]+)"', told)]
+    others = [pathlib.Path(path) for path in values(told, "path")]
     return list(dict.fromkeys(folder / "steamapps" for folder in [steam.STEAM, *others] if folder.is_absolute()))
 
 

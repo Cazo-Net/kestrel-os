@@ -1,0 +1,11 @@
+# graphical.target.wants starts it, so that an update can bring it without a word to systemd.
+[Unit]
+Description=Keep the battery's charge limit over a restart
+ConditionPathExistsGlob=/sys/class/power_supply/*/charge_control_end_threshold
+After=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/valcon-settings/charge-limit restore
+ExecStop=/usr/lib/valcon-settings/charge-limit save

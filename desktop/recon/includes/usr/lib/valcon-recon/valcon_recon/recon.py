@@ -14,6 +14,7 @@ from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
 from . import bounty, findings
+from .findings import join
 from .space import TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
@@ -466,19 +467,17 @@ class Recon:
         finding["from"] = [findings.origin(i) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
-        for i in (issue, *also):
+        for i in (issue, *also, *findings.results(finding, self.issues)):     # a new scan can have replaced the list
             i["reported"] = True
         self.save()
 
     def out_of_report(self, finding):
-        """Its issues are leads again."""
-        for i in self.issues:
-            if findings.origin(i) in finding.get("from", []):
+        """Its issues are leads again, and so is any other that no finding holds. finding is no longer in the list."""
+        rest = self.space.findings()
+        held = [i["id"] for f in rest for i in findings.results(f, self.issues)]
+        for i in findings.results(finding, self.issues):
+            if not any(i in findings.results(f, [i]) and ("from" in f or f["title"] == i["title"]) for f in rest):
                 i["reported"] = False
+        for i in self.issues:
+            i["reported"] = i["reported"] and i["id"] in held
         self.save()
-
-
-def join(host, port):
-    if not port:
-        return host
-    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
