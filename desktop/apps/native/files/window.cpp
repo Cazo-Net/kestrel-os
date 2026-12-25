@@ -151,7 +151,11 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 		pane()->notice()->say(message);
 	});
 	connect(m_model, &KFilePlacesModel::errorMessage, this, [this](const QString &message) {
-		pane()->notice()->say(message);
+		pane()->notice()->say(PlacesModel::plain(message));
+	});
+	connect(m_model, &KFilePlacesModel::teardownDone, this, [this](const QModelIndex &index, Solid::ErrorType error) {
+		if (error == Solid::NoError && index.isValid() && m_model->groupType(index) == KFilePlacesModel::RemovableDevicesType)
+			pane()->notice()->say(QStringLiteral("You can take out “%1” now.").arg(m_model->text(index)), false);
 	});
 	m_soon.setSingleShot(true);
 	connect(&m_soon, &QTimer::timeout, this, &Window::count);
@@ -1269,6 +1273,8 @@ void Window::raiseHere()
 
 void Window::go(const QUrl &url)
 {
+	if (url.isEmpty())	// a disk that did not open
+		return;
 	if (Start::is(url)) {
 		pane()->go(Start::url());
 		return;

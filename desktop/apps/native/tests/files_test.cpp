@@ -1345,6 +1345,15 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			}
 		}
 	}
+
+	void disksInPlainWords()
+	{
+		const QString broken = PlacesModel::plain(u"An error occurred while accessing 'STICK', the system responded: The requested operation has failed: Error mounting /dev/sdb1 at /media/ada/STICK: wrong fs type, bad option, bad superblock on /dev/sdb1, missing codepage or helper program, or other error"_s);
+		QVERIFY2(broken.startsWith("This disk can't be read."), qPrintable(broken));
+		const QString locked = PlacesModel::plain(u"An error occurred while accessing 'STICK', the system responded: The requested operation has failed: Error unlocking /dev/sdb1: Failed to activate device: Incorrect passphrase."_s);
+		QVERIFY2(locked.startsWith("That password is wrong."), qPrintable(locked));
+		QCOMPARE(PlacesModel::plain(u"One or more files on this device are open within an application."_s), u"One or more files on this device are open within an application."_s);
+	}
 };
 
 int main(int argc, char **argv)

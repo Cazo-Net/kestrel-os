@@ -20,6 +20,17 @@ QVariant PlacesModel::data(const QModelIndex &index, int role) const
 	return KFilePlacesModel::data(index, role);
 }
 
+QString PlacesModel::plain(const QString &message)
+{
+	// Both come from tools below KDE, in English also on a German computer
+	if (message.contains(QLatin1String("Failed to activate device: Incorrect passphrase")) || message.contains(QLatin1String("Failed to activate device: Operation not permitted")))
+		return QStringLiteral("That password is wrong. Open the disk again to try another one.");
+	if (message.contains(QLatin1String("wrong fs type")) || message.contains(QLatin1String("unknown filesystem type")))
+		return QStringLiteral("This disk can't be read. It is damaged, or it was formatted in a way that this system does not know. "
+							  "If another computer can still read it, copy its files there first.");
+	return message;
+}
+
 Places::Places(KFilePlacesModel *model, QWidget *parent)
 	: KFilePlacesView(parent)
 {
