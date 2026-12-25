@@ -13,9 +13,10 @@ i=0
 while [ ! -e "$part" ] && [ $i -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
 [ -e "$part" ] || panic "Valcon's disk did not appear."
 mkdir -p /run/cryptsetup
-if ! cryptsetup isLuks "$part"; then
-	# Never write over anything: the 16 MiB must be empty.
-	[ "$(dd if="$part" bs=1M count=16 2>/dev/null | tr -d '\000' | wc -c)" = 0 ] || panic "Valcon's disk is damaged."
+if ! cryptsetup isLuks "$part" || ! cryptsetup luksDump "$part" | grep -q ': luks2$'; then
+	# No header, or one without a key: the first start, or a power cut in the middle of the next command.
+	# Never write over anything else. The file system behind the 16 MiB must still be plain.
+	[ -n "$(blkid -p -O 16777216 -o value -s TYPE "$part")" ] || panic "Valcon's disk is damaged."
 	cryptsetup luksFormat --batch-mode --type luks2 --cipher cipher_null-ecb --key-size 256 --offset 32768 \
 		--pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$part" "$key" || panic "Valcon's disk could not be prepared."
 fi

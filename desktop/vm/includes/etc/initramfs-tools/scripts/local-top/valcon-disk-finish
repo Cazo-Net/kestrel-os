@@ -1,0 +1,82 @@
+#!/bin/sh
+# Put the header of the disk in order, if the power went off while the disk was encrypted.
+#   valcon-disk-finish [DEVICE]      disk.py gives the device, the early start doesn't
+#
+# cryptsetup 2.7.5 is not safe in a power cut at two moments. This changes only the description in the
+# LUKS2 header, not a key or any data, and it comes before the password is asked.
+#
+# 1. Before each part of the disk, "cryptsetup reencrypt" stores checksums of the old data and notes in the
+# header that it works on that part, but it doesn't wait for the checksums to be on the disk. With the note and
+# without the checksums, the next start takes old data for new. The header is there twice, and cryptsetup writes
+# the second copy, and then data, only after all of that. So while the second copy is older, go back to it.
+#
+# 2. When all data is encrypted, "cryptsetup reencrypt" first deletes the old keys and only then notes
+# that it is done. After a power cut in between, cryptsetup 2.7.5 wants the old keys to open the disk,
+# or it starts from the beginning and encrypts everything twice. So write that note here.
+[ "$1" != prereqs ] || exit 0
+part=$1
+if [ -z "$part" ]; then
+	uuid=$(sed -n 's/^valcon UUID=\([^ ]*\) .*/\1/p' /cryptroot/crypttab)
+	[ -n "$uuid" ] || exit 0
+	part=/dev/disk/by-uuid/$uuid
+	i=0
+	while [ ! -e "$part" ] && [ $i -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
+fi
+mkdir -p /run/cryptsetup
+work=/run/valcon-disk-finish
+rm -f $work.*
+
+# One copy of the header has 16 KiB: 4 KiB with a checksum over all of it, then the description.
+bytes() { dd if="$1" bs=64 skip="$2" count="$3" 2>/dev/null; }
+words() { dd if="$1" bs=8 skip="$2" count="$3" 2>/dev/null; }
+seal() {	# the same header with its checksum
+	{ bytes "$1" 0 7; bytes /dev/zero 0 1; bytes "$1" 8 248; } > $work.zero
+	bytes "$1" 0 7
+	for byte in $(sha256sum < $work.zero | cut -c1-64 | sed 's/../& /g'); do printf "\\$(printf %03o 0x$byte)"; done
+	dd if=/dev/zero bs=32 count=1 2>/dev/null
+	bytes "$1" 8 248
+}
+whole() { seal "$1" | cmp -s - "$1"; }
+number() { echo $((0x$(words "$1" 2 1 | od -An -tx1 | tr -d ' \n'))); }
+
+# cryptsetup would make both copies the same, so this has to come before it.
+bytes "$part" 0 256 > $work.first
+bytes "$part" 256 256 > $work.second
+if grep -q in-reencryption $work.first && whole $work.first && whole $work.second &&
+	[ "$(number $work.first)" -gt "$(number $work.second)" ]; then
+	# The first copy differs from the second in its mark at the start and in its place.
+	{ words $work.first 0 1; words $work.second 1 31; words $work.first 32 1; words $work.second 33 2015; } > $work.back
+	seal $work.back > $work.new
+	dd if=$work.new of="$part" bs=16384 conv=notrunc,fsync 2>/dev/null
+fi
+
+# Only if the new cipher covers the whole disk, and nothing but the two backup notes is left beside it.
+crypt='"type":"crypt","offset":"16777216","size":"dynamic","iv_tweak":"0"'
+aes='"encryption":"aes-xts-plain64","sector_size":512'
+json=$(cryptsetup luksDump --dump-json-metadata "$part" | tr -d ' \n\t')
+echo "$json" | grep -q "\"segments\":{\"0\":{$crypt,$aes},\"1\":{$crypt,[^{}]*\"flags\":\[\"backup-previous\"\]},\"2\":{$crypt,$aes,\"flags\":\[\"backup-final\"\]}}" || { rm -f $work.*; exit 0; }
+inside='([^{}]|\{[^{}]*\})*'
+slot=$(echo "$json" | sed -nE "s/.*\"([0-9]+)\":\{$inside\"type\":\"reencrypt\".*/\1/p")
+
+for copy in 0 1; do
+	bytes "$part" $((copy * 256)) 256 > $work.old
+	bytes $work.old 64 192 | tr -d '\000' | sed -E \
+		-e "s/,\"[0-9]+\":\{$inside\"type\":\"reencrypt\"$inside\}//" \
+		-e "s/\"keyslots\":\[\"${slot:-none}\"\],\"segments\":\[\]/\"keyslots\":[],\"segments\":[]/" \
+		-e 's/,"1":\{[^{}]*"flags":\["backup-previous"\]\},"2":\{[^{}]*"flags":\["backup-final"\]\}//' \
+		-e 's/"segments":\["1"\]/"segments":[]/' -e 's/"segments":\["0","2"\]/"segments":["0"]/' \
+		-e 's/,"requirements":\{"mandatory":\["online-reencrypt[^]]*\]\}//' > $work.json
+	{ bytes $work.old 0 64; cat $work.json; bytes /dev/zero 0 192; } > $work.long
+	bytes $work.long 0 256 > $work.new
+	seal $work.new > $work.$copy
+done
+cat $work.0 $work.1 > $work.both
+dd if=/dev/zero of=$work.both bs=1048576 seek=16 count=0 2>/dev/null    # the size that it must have for the check
+if cryptsetup luksDump $work.both | grep -q 'cipher: aes-xts-plain64' && ! cryptsetup luksDump $work.both | grep -qi 'reencrypt\|null'; then
+	# One of the two is whole at any time.
+	dd if=$work.1 of="$part" bs=16384 seek=1 conv=notrunc,fsync 2>/dev/null &&
+		dd if=$work.0 of="$part" bs=16384 conv=notrunc,fsync 2>/dev/null
+else
+	echo "Valcon's disk: the end of the encryption could not be noted." >&2
+fi
+rm -f $work.*
