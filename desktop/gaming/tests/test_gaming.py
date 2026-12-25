@@ -527,6 +527,26 @@ class Download(ContainerCase):
         self.fails("^Steam needs to be online", self.STARTS + "[2026-12-22 17:33:07] Error: Steam needs to be online to update.\n")
         self.fails("does not finish", *[self.UPDATES] * 4)
 
+    def test_a_full_disk_is_not_called_a_bad_connection(self):
+        with mock.patch.object(self.steam.shutil, "disk_usage", return_value=mock.Mock(free=10**6)):
+            self.fails("^The disk is full", "", then="exit 23")
+
+    def test_debian_s_script_is_only_for_the_first_time(self):
+        """Up to 1.0.0.83~ds-3 it installs Steam again at each start, when two files are missing that the 64-bit client can lack."""
+        self.assertEqual(self.steam.command(), [self.steam.COMMAND])
+        for part in ("ubuntu12_32/steam", "steam.sh", "deb-installer/version"):
+            self.assertEqual(self.steam.command(), [self.steam.COMMAND])
+            (self.steam.STEAM / part).parent.mkdir(parents=True, exist_ok=True)
+            script(self.steam.STEAM / part, f'echo "$@" > {self.home}/said')
+        script(self.home / "steam", "exit 1")
+        self.assertEqual(self.steam.run(["steam://rungameid/10"]), 0)
+        self.assertEqual((self.home / "said").read_text(), "-nominidumps -nobreakpad steam://rungameid/10\n")
+
+    def test_what_was_unpacked_halfway_is_unpacked_again(self):
+        self.steam.STEAM.mkdir(parents=True)
+        (self.steam.STEAM / "steam.sh").touch()
+        self.fetch(self.NOTHING_NEW, then="[ ! -e .steam/debian-installation/steam.sh ] || exit 1")
+
     def test_stopping_the_download_stops_steam_too(self):
         place = pathlib.Path("/usr/games/steam")
         place.parent.mkdir(exist_ok=True)
@@ -655,7 +675,7 @@ class Sandboxed(ContainerCase):
         flatpak, menu = self.home / "installed", self.home / "applications"
         self.enterContext(mock.patch.multiple(steam, HOME=self.home, READY=self.home / "ready"))
         self.enterContext(mock.patch.multiple(flatpaks, FLATPAK=flatpak, MENU=menu, STORE=[str(self.home / "store")]))
-        self.enterContext(mock.patch.multiple(sandboxed, FOLDER=self.folders, MENU=menu, SETTINGS=flatpak / "overrides/steam",
+        self.enterContext(mock.patch.multiple(sandboxed, FLATPAK=flatpak, FOLDER=self.folders, MENU=menu, SETTINGS=flatpak / "overrides/steam",
                                               ASKED=self.home / "asked-before/it"))
         self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
         script(self.home / "store", f"mkdir -p {flatpak}/app/com.valvesoftware.Steam/current/active; echo '{{\"done\": true}}'")
@@ -664,8 +684,11 @@ class Sandboxed(ContainerCase):
             case "$*" in
             "override "*) mkdir -p {flatpak}/overrides; touch {flatpak}/overrides/steam ;;
             *--command=*) mkdir -p {self.folders}/logs; touch {self.folders}/steam.sh
+                [ "$(cat {self.folders}/ubuntu12_32/steam)" = whole ] || exit 1
                 printf '%s' "{Download.NOTHING_NEW}" >> {self.folders}/logs/bootstrap_log.txt ;;
-            "run "*) mkdir -p {self.folders}/ubuntu12_32; touch {self.folders}/ubuntu12_32/steam; exit 71 ;;
+            "run "*) [ -e {self.folders}/steam.sh ] && exit 71  # as Steam's script does it
+                mkdir -p {self.folders}/ubuntu12_32; echo whole > {self.folders}/ubuntu12_32/steam
+                touch {self.folders}/steam.sh {self.folders}/bootstrap.tar.xz; exit 71 ;;
             esac""")
 
     def called(self):
@@ -686,7 +709,7 @@ class Sandboxed(ContainerCase):
             self.assertIn(f"--nofilesystem={place} ", closed)
         self.assertIn("--system-no-talk-name=org.freedesktop.UDisks2", closed)
         for start in (first, update):  # nothing of it can open a window
-            self.assertTrue(start.startswith("run --user --nosocket=x11 --nosocket=wayland "), start)
+            self.assertTrue(start.startswith("run --user --die-with-parent --nosocket=x11 --nosocket=wayland "), start)
         self.assertTrue(self.code.ASKED.exists())
         entry = self.home / "applications/com.valvesoftware.Steam.desktop"
         self.assertIn("Exec=valcon-gaming steam %U", entry.read_text())
@@ -699,9 +722,37 @@ class Sandboxed(ContainerCase):
         self.assertIn("uninstall --user --noninteractive --delete-data com.valvesoftware.Steam", self.called())
 
     def test_a_full_disk_is_said_first(self):
-        with mock.patch.object(self.code, "FREE_GB", 10**6), self.assertRaisesRegex(load().Problem, "1000000 GB of free disk space"):
+        with mock.patch.object(self.code, "FREE_GB", 10**6), self.assertRaisesRegex(self.code.Problem, "1000000 GB of free disk space"):
             self.fetch()
         self.assertFalse((self.home / "called").exists())
+        # With the sandbox here already, only Steam's own part has to fit.
+        (self.home / "installed/app/com.valvesoftware.Steam/current/active").mkdir(parents=True)
+        with mock.patch.object(self.code.shutil, "disk_usage", return_value=mock.Mock(free=6 * 10**9)):
+            self.fetch()
+
+    def test_what_was_unpacked_halfway_is_unpacked_again(self):
+        (self.folders / "ubuntu12_32").mkdir(parents=True)
+        (self.folders / "ubuntu12_32/steam").write_text("cut sho")
+        (self.folders / "steam.sh").touch()
+        (self.folders / "steamapps").mkdir()
+        self.fetch()
+        self.assertTrue(self.code.STEAM.ready())
+        self.assertTrue((self.folders / "steamapps").exists())
+
+    def test_a_removal_that_fails_says_so(self):
+        self.fetch()
+        current = self.home / "installed/app/com.valvesoftware.Steam/current"
+        shutil.rmtree(current)
+        current.symlink_to("x86_64/stable")  # flatpak could not take it away
+        with self.assertRaisesRegex(self.code.Problem, "could not be deleted"):
+            self.code.STEAM.remove()
+        self.assertTrue(self.code.STEAM.left())
+
+    def test_it_says_why_steam_stopped(self):
+        """Flathub's start script ends at once if Steam may open the whole home folder."""
+        for files, words in (("xdg-run/pipewire-0:ro;/mnt/games;", "^Steam stopped"), (f"/mnt/games;{self.home};", "whole home folder"), ("home:ro;", "whole home folder")):
+            script(self.home / "flatpak", f"printf '[Context]\\nshared=network;\\nfilesystems={files}\\n'")
+            self.assertRegex(self.code.STEAM.stopped(), words)
 
 
 class Frozen(ContainerCase):
@@ -1631,6 +1682,27 @@ class Desktop(WindowCase):
         number = self.window.job.processId()
         self.window.close()
         self.assertFalse(pathlib.Path(f"/proc/{number}").exists())
+
+    def test_a_removal_goes_on_when_the_window_is_closed(self):
+        self.answers("Some of Steam could not be deleted.", then=f"sleep 1; touch {self.place}/ended", code=1)
+        drive = self.place / "drive/steamapps"
+        drive.mkdir(parents=True)
+        with mock.patch.object(self.code.STEAM, "left", return_value=True):
+            self.window.show_state()
+            with mock.patch.object(self.code.ui, "ask", return_value=True) as ask, \
+                    mock.patch.object(self.code.library, "libraries", return_value=[self.place, drive, self.place / "unplugged/steamapps"]):
+                self.press("Remove Steam")  # also what a download left behind
+            self.assertIn(f"stay, and you can delete them yourself: {self.place}/drive", ask.call_args.args[2])
+            self.assertNotIn("unplugged", ask.call_args.args[2])
+            self.window.close()
+            self.assertFalse(self.window.isVisible())
+            self.until("Some of Steam could not be deleted.")
+            self.assertTrue((self.place / "ended").exists() and self.window.isVisible())
+            self.answers()
+            with mock.patch.object(self.code.ui, "ask", return_value=True), mock.patch.object(self.code.QApplication, "quit") as leave:
+                self.press("Remove Steam")
+                self.window.close()
+                self.until(lambda: leave.mock_calls)
 
     def test_game_mode_is_on_until_it_is_switched_off(self):
         self.assertTrue(self.code.games.game_mode())

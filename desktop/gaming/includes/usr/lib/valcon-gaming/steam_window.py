@@ -8,7 +8,7 @@ from functools import partial
 
 from PySide6.QtCore import QProcess, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QProgressBar, QVBoxLayout, QWidget
 
 TOOL = "/usr/bin/valcon-gaming"
 sys.dont_write_bytecode = True
@@ -19,6 +19,7 @@ _loader.exec_module(gaming)
 # The line above adds the folders that these are in.
 import frames
 import games
+import library
 from sandboxed import STEAM
 from valcon_apps import addon, single, ui
 from valcon_apps.job import Job
@@ -32,7 +33,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.setWindowTitle("Valcon Gaming")
         screen = self.screen().availableSize()
         self.resize(min(900, screen.width()), min(780, round(screen.height() * .92)))
-        self.job, self.said = None, ""
+        self.job, self.said, self.removing = None, "", False
         self.bar = QProgressBar(maximum=1000, textVisible=False)
         self.main = ui.button("", self.go, main=True)
         self.main.setMinimumWidth(140)
@@ -77,7 +78,8 @@ class Window(ui.ThemeWatch, QWidget):
         ready = STEAM.ready()
         self.bar.hide()
         self.terms.setVisible(not ready)
-        self.leave.setVisible(ready)
+        self.leave.setVisible(ready or STEAM.left())
+        self.leave.setEnabled(True)
         self.main.setEnabled(True)
         if addon.is_live():
             text = "Install Valcon on this computer first. It runs from its live image now, which forgets everything at shutdown."
@@ -100,6 +102,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.job.ended.connect(self.fetched)
         self.main.setText("Getting Steam")
         self.main.setEnabled(False)
+        self.leave.setEnabled(False)
         self.part = 0
         self.tell(0, "Starting")
         self.bar.show()
@@ -121,21 +124,25 @@ class Window(ui.ThemeWatch, QWidget):
         self.open()
 
     def remove(self):
-        if not ui.ask(self, "Remove Steam and its games?", "They are deleted from this computer, with saves that are not in Steam's cloud.",
+        away = [str(folder.parent) for folder in library.libraries()[1:] if not folder.is_relative_to(library.HOME / ".var") and folder.is_dir()]
+        stays = f"\n\nGames in these folders stay, and you can delete them yourself: {', '.join(away)}" if away else ""
+        if not ui.ask(self, "Remove Steam and its games?", "They are deleted from this computer, with saves that are not in Steam's cloud." + stays,
                       "Remove", danger=True):
             return
         self.job = Job(self, [TOOL, "steam", "--remove"])
         self.job.said.connect(lambda line: setattr(self, "said", line))
         self.job.ended.connect(self.removed)
+        self.removing = True
         self.main.setText("Removing Steam")
         self.main.setEnabled(False)
         self.leave.setEnabled(False)
         self.job.begin()
 
     def removed(self, code):
-        self.job = None
-        self.leave.setEnabled(True)
+        self.job, self.removing = None, False
         self.show_state((ui.plain(self.said) or "Steam could not be removed.") if code else "")
+        if self.isHidden():  # it was closed meanwhile
+            self.show() if code else QApplication.quit()
 
     def open(self, *links):
         """This window goes when Steam's one has come."""
@@ -158,11 +165,14 @@ class Window(ui.ThemeWatch, QWidget):
 
     def come(self, page="", token=""):
         if not self.job:
-            self.show_state("Steam stopped right after it started." if page.endswith("-stopped") else "")
+            self.show_state(STEAM.stopped() if page.endswith("-stopped") else "")
         ui.to_front(self, token)
 
     def closeEvent(self, event):
-        """The download can stop. It goes on from there the next time."""
+        """The download can stop. It goes on from there the next time. A removal goes on without the window."""
+        if self.removing:
+            event.ignore()
+            return self.hide()
         if self.job:
             self.job.terminate()
             self.job.waitForFinished(5000)
@@ -171,7 +181,7 @@ class Window(ui.ThemeWatch, QWidget):
 def make():
     window = Window()
     if single.page().endswith("-stopped"):
-        window.show_state("Steam stopped right after it started.")
+        window.show_state(STEAM.stopped())
     return window
 
 
