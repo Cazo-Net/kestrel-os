@@ -1279,6 +1279,19 @@ class SettingsTest(unittest.TestCase):
         self.assertIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder, "nvidia driver with secure boot"))
         self.assertEqual(knowledge.lookup("Thanks!", folder, "nvidia driver with secure boot"), "")
 
+    def test_own_names_are_plain_words_for_the_search(self):
+        """A question about "the store" finds the part that calls it Matjon."""
+        apps = {"store": {"name": "Matjon", "word": "Store", "old": ["Valcon Shop"]},
+                "monitor": {"name": "Task Watcher", "word": "", "old": ["Valcon Watcher"]}}
+        knowledge.own_names.cache_clear()
+        try:
+            with mock.patch.object(config, "app_names", return_value=apps):
+                self.assertEqual(knowledge.split("Is Matjon's list safe?"), knowledge.split("Is shop's list safe?"))
+                self.assertIn("task", knowledge.split("Open Task Watcher"))  # a name that has its plain word stays
+                self.assertNotIn("shop", knowledge.split("matjoning"))
+        finally:
+            knowledge.own_names.cache_clear()
+
     def test_answers_word_for_word(self):
         """What the documentation answers is shown as it stands. The model only says yes or no, and not even that where a name fits."""
         folder = ROOT / "usr/share/valcon-ai/knowledge"
