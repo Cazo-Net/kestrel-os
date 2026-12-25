@@ -19,6 +19,17 @@ fi
 # Systems from before 25 December 2026: a shorter minimize motion with 3D. The image's kwinrc is in no package.
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
 
+# Systems from before 26 December 2026: where the firmware and drivers for laptops come from. Only where the image's
+# file is unchanged, and so only once. The firmware itself comes with the next update.
+new=/usr/share/valcon-system
+if echo "cc70620ee5d2a33c56170fc2ca0dd26b18ccd8e0ccd1acc3360557270b48fd06  /etc/apt/preferences.d/valcon-linux.pref" | sha256sum -c --status 2>/dev/null; then
+	# The limits first: without them, Debian's next version would count as an update of everything.
+	cp "$new/valcon-firmware.pref" "$new/valcon-linux.pref" /etc/apt/preferences.d/
+	cp "$new/valcon-firmware.sources" /etc/apt/sources.list.d/
+fi
+# Debian starts thermald before the login screen. See valcon-background.target.
+[ ! -L /etc/systemd/system/multi-user.target.wants/thermald.service ] || systemctl reenable thermald.service
+
 # Ready-made machines from before 24 December 2026, 08:17 UTC: leave out the kernel's check of its clocks, which can
 # stand still in the first second of a start on a very slow machine. See desktop/vm/setup-disk.sh.
 if [ -z "$2" ] && [ -f /etc/default/grub.d/virtual-machine.cfg ] && [ ! -e /etc/default/grub.d/virtual-machine-clock.cfg ]; then

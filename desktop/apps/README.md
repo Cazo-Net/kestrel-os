@@ -366,6 +366,9 @@ Shows the picture of your webcam, takes photos and records videos.
 | --- | --- |
 | `Space` | Take a photo, or start and stop a video |
 
+Built-in cameras behind Intel's image processor (IPU6, in many business laptops since 2021) don't show up here. Firefox
+can use the ones that libcamera knows, by way of PipeWire. The newer IPU7 has no support yet. Neither was tried on a real laptop.
+
 In a virtual machine, the webcam belongs to the other system first. VMware: VM, Removable Devices, your camera, Connect. VirtualBox: Devices, USB, your camera. The
 window says so when it finds no camera.
 
