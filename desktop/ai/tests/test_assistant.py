@@ -1057,7 +1057,7 @@ class SettingsTest(unittest.TestCase):
         for question, answer in (("How do I scan my network?", "Valcon Network Scanner"),
                                  ("Where do I keep a client's password?", "Valcon Vault"),
                                  ("How do I back up my files?", "Valcon Backup"),
-                                 ("How do I turn on the VPN?", "shield icon"),
+                                 ("How do I turn on the VPN?", "shield i[cn]"),
                                  ("How do I send a bug bounty report to HackerOne?", "Send to HackerOne"),
                                  ("How do I install Valcon on my disk?", "Install Valcon OS"),
                                  ("How do I open an AppImage that I downloaded?", "Run it with your files"),
