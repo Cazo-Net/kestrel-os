@@ -142,13 +142,30 @@ def alone():
         os.close(lock)
 
 
+_stopped = False
+
+
+def stop(*_):
+    """Asked to end. Python ignores an exit that is raised at some moments, while it starts a helper process for example, so it is noted too."""
+    global _stopped
+    _stopped = True
+    sys.exit(1)
+
+
+def stopped():
+    if _stopped:
+        sys.exit(1)
+
+
 def install(given=None):
     """Add Unreal Engine from a zip file of Epic Games, or replace the one that is here. Returns the zip file."""
     if os.geteuid() == 0:
         raise Problem("Unreal Engine is added for you, not for the whole computer. Run this without sudo.")
     path = pathlib.Path(given) if given else newest()
     HOME.mkdir(parents=True, exist_ok=True)
-    before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that what is half unpacked goes at once
+    global _stopped
+    _stopped = False
+    before = signal.signal(signal.SIGTERM, stop)  # so that what is half unpacked goes at once
     try:
         with alone():
             put(path)
@@ -188,6 +205,7 @@ def put(path):
             engine = pathlib.Path(new, "all", top)
             (engine / SHIPPED).write_text("\n".join(str(project.relative_to(engine)) for project in engine.rglob("*.uproject")))
             os.sync()  # or a power cut could leave empty files in an engine that looks complete
+            stopped()
             if old:
                 old.rename(pathlib.Path(new, "old"))
             engine.rename(HOME / f"unreal-{number}")
@@ -237,10 +255,12 @@ def unpack(path, archive, target):
         try:
             for written in concurrent.futures.as_completed([pool.submit(write, n) for n in range(len(batches))]):
                 done += written.result()
+                stopped()
                 tell(done / total, f"Unpacking, {done // 10**9} of {total // 10**9} GB")
         except BaseException:
             pool.shutdown(cancel_futures=True)
             raise
+    stopped()
     # Links come last, so that no file is written through one.
     links = [info for info in archive.infolist() if is_link(info)]
     for info in links:
