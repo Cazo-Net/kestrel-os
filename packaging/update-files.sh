@@ -28,9 +28,10 @@ taken_back() {
 }
 
 # KDE's programs with Valcon's look are packages of their own, and only a higher number brings a new one to a computer.
+# So the number has to be newer than the last change of the file.
 kde_programs() {
-	number=$(git -C "$top" show "$base:$kde/apps/build.sh" | grep '^version=')
-	! grep -qxF "$number" "$top/$kde/apps/build.sh" ||
+	raised=$(git -C "$top" log -1 --format=%H -G '^version=' "$base..HEAD" -- "$kde/apps/build.sh")
+	[ -n "$raised" ] && git -C "$top" diff --quiet "$raised" HEAD -- "$1" ||
 		stop "$1" "raise the number after ~valcon in $kde/apps/build.sh, and add those packages to the update"
 }
 
@@ -95,7 +96,7 @@ list() {
 }
 
 if [ "$1" = --needs ]; then
-	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!desktop/tools')
+	added=$(git -C "$top" diff "$base" HEAD -- 'desktop/*packages.list' ':!*build-packages.list' ':!desktop/tools')
 	printf '%s\n' "$added" | sed -n 's/^+\([a-z0-9][a-z0-9.+-]*\).*/\1/p' | LC_ALL=C sort -u
 	exit 0
 fi
