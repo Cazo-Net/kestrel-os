@@ -15,7 +15,7 @@ for unit in "$files"/lib/systemd/system/*.service.d/50-valcon-sandbox.conf; do
 	grep -q "^u $user " "$files/lib/sysusers.d/$user.conf" || fail "$user is in no file for systemd-sysusers"
 	grep -q "<policy user=\"$user\">" "$files/share/dbus-1/system.d/$user.conf" || fail "$user may not offer its service"
 	grep -qE "^systemd-sysusers .*\b$user\.conf" "$top"/desktop/security/hooks/*.hook.chroot || fail "an image has no $user"
-	made=$(line "^systemd-sysusers .*\b$user\.conf") again=$(line 'systemctl daemon-reload')
+	made=$(line "^systemd-sysusers( \|\| true)?\$") again=$(line 'systemctl daemon-reload')
 	[ "${made:-9999}" -lt "$again" ] || fail "an update makes $user too late or not at all"
 done
 [ $seen -gt 0 ] || fail "no service has an account of its own"

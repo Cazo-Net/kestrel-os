@@ -5,7 +5,7 @@ installed comes as packages, built from the same repository.
 
 | Package | Brings |
 | --- | --- |
-| `valcon-system` | Every file of Valcon in `/usr` that changed since the image of 24 December 2026 |
+| `valcon-system` | What changed in Valcon since the image that people installed |
 | `valcon-archive-keyring` | The update server's address and public key. An update of it needs `valcon-system`, which is how systems that never had that package get it |
 | `valcon-cli` | The `valcon` command |
 | `valcon-tools` | The menu and helpers of the testing tools; the tools have packages of their own, under their own names |
@@ -16,55 +16,68 @@ The list of updates in Valcon Settings and `valcon update` show what a package i
 
 ## Build an update
 
-On Debian 13, with the repository's whole history:
+An update is the difference between two images: the one that people installed and one of today. The same commit gives the
+same image ([`../desktop/README.md`](../desktop/README.md)), so whatever differs is a change of Valcon, no matter if it is a file
+of an app, a drawn picture, a compiled program, a setting in `/etc` or a file of Debian's that a build hook changed.
 
-    sh ../desktop/desktops/kde/app-start/build.sh "$PWD/OUT"          # as root in a container
-    VERSION_SUFFIX=+1 ./build-packages.sh valcon-archive-keyring.pgp OUT
-    VERSION_SUFFIX=+1 ../desktop/tools/build-packages.sh OUT tools    # as root in a container
+**With each release**, write down what its image has, and commit that list. Without it, no update can be made for that release.
 
-Count the suffix up with each update. `update-files.sh --list` names what will be in it. When the counter of Valcon
-Monitor changed, the second command compiles it and needs `clang gcc make libbpf-dev`.
-When the wallpapers changed, it draws them, which takes about two minutes and needs `python3-numpy python3-pil
-librsvg2-bin`.
+    mount -o ro,loop filesystem.squashfs /mnt        # from the image's "live" folder
+    ./image-update.py list /mnt > images/0.2.0.list
 
-The first command builds the packages of KDE that open programs sooner; `update-files.sh --built` names them.
-`valcon-system` recommends at least these versions, so an update from Debian can still replace them. When a patch
-changes, count up `~valcon1` in that `build.sh`, or no installed system gets the change.
+**For an update**, build an image from today's commit with the same `SNAPSHOT` and `PICTURES` as the release, all its parts
+and tools included. Its file `VERSION` stays as it was. Then, on Debian 13:
 
-After going back, `valcon-undo` refuses exactly the versions that were undone, these packages among them. Such a
-system gets the next `valcon-system` all the same, and these packages when `~valcon1` was counted up, or after
-`valcon-undo allow`.
+    mount -o ro,loop filesystem.squashfs /mnt
+    ./image-update.py diff /mnt                      # what will be in it: + new or changed, - gone, ! anything else
+    mkdir OUT                                        # and copy into it the packages of Valcon that are newer than in the
+                                                     # release, from the .deb files in output-desktop/*/
+    IMAGE=/mnt VERSION_SUFFIX=+1 ./build-packages.sh valcon-archive-keyring.pgp OUT
+    ./image-update.py list /mnt > images/0.2.0+1.list
 
-The apps and the parts of the desktop in C++ (`desktop/apps/native`, and `decoration`, `files`, `games`, `minimize`, `rescue`,
-`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed, and so is
-the program between the boot screen and the desktop (`startup/boot-end.c`). That
-needs the packages in `desktop/apps/build-packages.list` and `desktop/desktops/kde/build-packages.list`, from the same Debian 13
-as the image. A new part needs a line in `update-files.sh`.
+Count the suffix up with each update, and commit the last file once the update is published. Each update holds everything since
+the release, so a computer can skip some. `images/` keeps the list of the release and of all updates since: what one of them
+brought has to stay in the next ones, or `dpkg` would delete it.
 
-KDE's programs in `desktop/desktops/kde/apps` are packages of their own, and share `look.h`, `look.cpp` and `shape.h` with
-Valcon's apps. When one of these changes, raise the number after `~valcon` in `desktop/desktops/kde/apps/build.sh`, build
-the four packages with it, and put them into `OUT`. `update-files.sh` stops until the number is raised.
+`build-packages.sh` stops, and says why, if a package of Valcon is missing in `OUT` or at a change that it can't carry:
 
-`update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
-to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
-way of its own in `valcon-system.postinst`, or a package of its own. A commit whose message ends with the line
-`Image-Build-Only: yes` is left out: it changes how an image is built, but nothing that an installed system needs.
+- an account or a group that no file in `/usr/lib/sysusers.d` makes
+- a program of Debian's whose special rights changed (setuid, capabilities), or a changed `dpkg-statoverride`
+- a file of Debian's that is no longer replaced by one of ours
+- a file with more than 200 MB, such as the assistant's model: give it a package of its own
 
-A file that the image has in no package, such as `/etc/xdg/mimeapps.list`, needs one line in `update-files.sh` that gives
-it a `path` in `$files_in`. The update then puts it in place, but only where its content is one that Valcon gave it
-before. A file that the owner changed or deleted stays that way.
+Such a change needs a step in `valcon-system.postinst`, with the line that the message asks for above it. A step runs again with
+each later update, so it has to leave alone what it has done before. A newer version of a Debian package is not in the update:
+it comes from Debian.
+
+What happens on the computer:
+
+| Files | |
+| --- | --- |
+| In `/usr`, with `valcon` in their path | They are in the package, and `dpkg` replaces or deletes them |
+| All others | [`place-files`](place-files) puts them in place, but only where the contents are some that Valcon or Debian gave the file before. What the owner changed or deleted stays that way |
+
+Then it renews the early start (`update-initramfs`) if something changed that is in it, such as the boot screen, and the boot menu
+(`update-grub`) in the same way. Settings in the home folders of people stay as they are; `/etc/skel` only counts for new ones.
+
+When the patches of KDE's programs change (`desktop/desktops/kde/app-start` and `apps`), count up the number after `~valcon` in
+their `build.sh`, or no installed system gets the change. After going back, `valcon-undo` refuses exactly the versions that were
+undone. Such a system gets the next `valcon-system` all the same.
+
+Systems from before 0.2.0 look for updates in another folder of the server (`/apt` instead of `/apt/2`), because these updates do not
+fit them. They were only for tests, and move to 0.2.0 with a new installation.
 
 ## Test it
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
-    tests/test_update_files.sh                          # update-files.sh stops at a change that an update can't carry
+    tests/test_image_update.py                          # an update brings what differs, and leaves the owner's changes alone
     ../desktop/tools/tests/test_packages.sh             # as root: older systems get the tools under their own names
-    ../desktop/tests/update_test.py Valcon.vmdk OUT     # a ready-made machine from before the update, in QEMU
-    ../desktop/tests/update_test.py Valcon.vmdk OUT --before EARLIER    # the same, from the update before
+    ../desktop/tests/update_test.py Valcon.vmdk OUT LIST     # a ready-made machine of the release, in QEMU
+    ../desktop/tests/update_test.py Valcon.vmdk OUT LIST --before EARLIER    # the same, from the update before
 
-The third one installs the update from a server on this computer, restarts, and goes back to before it.
-Without KVM it takes about an hour. Debian's servers stay out of it, so put
-the Debian packages that `update-files.sh --needs` names into `OUT` first.
+`LIST` is the list of the update's image. The third one installs the update from a server on this computer, restarts, compares
+each file with the new image, and goes back to before it. Without KVM it takes about an hour. Debian's servers stay out of it, so
+put the Debian packages that `valcon-system` depends on into `OUT` first.
 
 ## Look for known holes
 
