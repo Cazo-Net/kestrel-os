@@ -430,10 +430,11 @@ class Top(QWidget):
 
 
 def tile(p, r, icon, ratio):
-    """An app's icon on its dark tile."""
-    round_rect(p, r, r.width() * .19, TILE, clear(TEXT, .12))
-    side = r.width() * .68
-    if not icon.isNull():
+    """An app's own icon with nothing behind it, or an empty tile until it has arrived."""
+    side = r.width() * .94
+    if icon.isNull():
+        round_rect(p, r, r.width() * .19, TILE, clear(TEXT, .12))
+    else:
         key = f"valcon-store-{icon.cacheKey()}-{round(side * ratio)}"
         fit = QPixmap()
         if not QPixmapCache.find(key, fit):
