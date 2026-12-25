@@ -81,7 +81,7 @@ In a chat, these words begin with a slash
 - /help, /quit: Help, and leave
 ### The look
 - `valcon-desktop theme forest`: Change the theme: `plume`, `dark`, `light`, `arctic`, `forest`, `violet`, `crimson`, or `next`.
-- `valcon-desktop wallpaper feather`: Change the picture. Without a name, it lists them. A file of your own works too.
+- `valcon-desktop wallpaper feathers`: Change the picture. Without a name, it lists them. A file of your own works too.
 - `valcon-desktop accent '#22CC88'`: The color of buttons and selections. `theme` follows the theme again.
 - `valcon-desktop tiling off`: Stop putting windows side by side. `on` starts it again.
 - `valcon-desktop gaps 12`: The space between those windows, in pixels.

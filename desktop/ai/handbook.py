@@ -45,7 +45,7 @@ CORRECTIONS = {
     "Change the theme: `dark`,":
         "Change the theme: `plume`, `dark`,",
     "`valcon-desktop wallpaper radar`":
-        "`valcon-desktop wallpaper feather`",
+        "`valcon-desktop wallpaper feathers`",
     "`valcon-desktop dock left`: Where the dock is:":
         "`valcon-desktop dock left`: Where the bar is:",
     "When the dock hides:":
