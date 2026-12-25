@@ -215,7 +215,7 @@ class Window(QWidget):
         if row.advanced:
             self.turn_advanced(True)
         self.open(page.name)
-        QTimer.singleShot(50, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
+        QTimer.singleShot(50, row, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
         row.point_out()
         if row.control is not None:
             row.control.setFocus()

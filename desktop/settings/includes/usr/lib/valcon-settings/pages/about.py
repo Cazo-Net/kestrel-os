@@ -7,7 +7,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
 import surface
-from system import Failed, open_app, run
+from system import Failed, as_admin, open_app, run
 from widgets import Page, button
 
 SITE = "https://valcon.cazonet.org"
@@ -129,7 +129,7 @@ class About(Page):
         def change():
             if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", name):
                 raise Failed("Use letters, digits and hyphens, with a letter or digit at both ends.")
-            run("hostnamectl", "set-hostname", name, timeout=120)
+            as_admin("name", name)
         self.host.control.clearFocus()
         self.do(change)
 

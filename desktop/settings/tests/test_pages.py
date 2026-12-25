@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import runpy
 import sys
 import tempfile
 import time
@@ -12,6 +13,7 @@ from unittest import mock
 home = tempfile.TemporaryDirectory()
 os.environ["HOME"] = home.name
 os.environ.pop("XDG_CONFIG_HOME", None)
+PROGRAM = pathlib.Path("/usr/lib/valcon-settings")
 sys.path[:0] = ["/usr/lib/valcon-settings", "/usr/lib/valcon-apps", "/usr/lib/valcon"]
 sys.dont_write_bytecode = True
 
@@ -180,6 +182,33 @@ class Headphones(unittest.TestCase):
         with mock.patch.object(bluetooth, "call", side_effect=Failed("Call failed: br-connection-page-timeout")):
             with self.assertRaisesRegex(Failed, "Headset did not answer. Turn it on"):
                 bluetooth.join("/org/bluez/x", "Headset", True)
+
+
+class Name(unittest.TestCase):
+    """The computer's new name gets its address, or sudo would look for it on the network."""
+
+    def rename(self, hosts, name="falcon-2"):
+        with mock.patch.dict(os.environ):   # the program empties its environment
+            admin = runpy.run_path(str(PROGRAM / "admin"))
+        file = pathlib.Path(home.name, "hosts")
+        file.write_text(hosts)
+        run = mock.Mock()
+        with mock.patch.dict(admin["rename"].__globals__, HOSTS=file, run=run), mock.patch.object(os, "uname", return_value=mock.Mock(nodename="valcon")):
+            admin["rename"](name)
+        run.assert_called_once_with("hostnamectl", "set-hostname", name)
+        return file.read_text()
+
+    def test_the_old_name_goes_and_the_rest_stays(self):
+        self.assertEqual(self.rename("127.0.0.1 localhost\n127.0.1.1 valcon.lan valcon nas\n10.0.0.5 target\n"),
+                         "127.0.0.1 localhost\n127.0.1.1 falcon-2 nas\n10.0.0.5 target\n")
+
+    def test_without_a_line_for_it(self):
+        self.assertEqual(self.rename("127.0.0.1 localhost\n"), "127.0.0.1 localhost\n127.0.1.1 falcon-2\n")
+
+    def test_names_that_are_refused(self):
+        for name in ("", "-x", "x-", "Big", "a b", "a\nb", "x" * 64, "ü"):
+            with self.assertRaises(SystemExit, msg=name):
+                self.rename("", name)
 
 
 if __name__ == "__main__":
