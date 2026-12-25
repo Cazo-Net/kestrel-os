@@ -100,6 +100,9 @@ def unpack(name, checksum, old):
         if old:
             shutil.rmtree(old)
         pathlib.Path(new, name).rename(HOME / name)
+    same = HOME / "blender"  # where other programs find Blender after an update too
+    same.unlink(missing_ok=True)
+    same.symlink_to(name)
     text = (HOME / name / "blender.desktop").read_text()
     for path in (ENTRY, ICON):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -155,6 +158,7 @@ def start(files):
     if not folder():
         raise Problem("Blender is not installed. Open Graphics to add it.")
     prepare()
+    os.environ.setdefault("TMPDIR", "/var/tmp")  # or what Blender saves by itself would be in memory, and gone after a power failure
     start_unit("valcon-full-power", os.getpid())
     command = fastest(str(folder() / "blender"), *files)
     os.execvp(command[0], command)

@@ -258,6 +258,31 @@ about 5,000 together.
   no other app, talk to the lights and extra keys of gaming gear, and ends that when they are
   removed. The part of a keyboard that sends the keys stays closed to them.
 
+### Game engines
+
+Unity and Unreal Engine want an account and their own terms, so no store can carry them. **Game Engines** in the applications
+menu puts them in place, and a search for either in Valcon Store leads there.
+
+    valcon-engines status
+    valcon-engines install unity          # asks for your password
+    valcon-engines install unreal [ZIP]   # from Epic's zip file, by default the newest in Downloads
+    valcon-engines remove unity|unreal    # your projects stay
+
+- **Unity Hub** comes from Unity's own package source, so it is updated with the system. Unity's key is checked against a
+  fingerprint in `valcon_engines/unity.py`, and a pin lets that source offer nothing but the Hub. The one on Flathub is made by
+  volunteers and is older. You sign in, accept Unity's terms and add editors in the Hub itself.
+- **Unreal Engine**: Epic Games gives it to people who signed in on its page, as a zip file. Valcon checks that the file is
+  complete and really the engine for Linux, checks the free space, unpacks it with all processor cores into
+  `~/.local/share/valcon-engines`, and adds a menu entry that also opens `.uproject` files. Nothing lands outside that folder.
+  The zip file is deleted only if you say so.
+- Both start with a high limit of open files, which large projects need, and on the faster graphics card of a laptop. Unreal
+  Engine starts through Xwayland, because Epic calls its editor unusable on Wayland itself.
+- **Godot** is an ordinary app in the store, packaged by volunteers on Flathub. **Blender** comes through
+  [Graphics](../graphics/README.md).
+- Not tried yet: any of them on a real graphics card, and the real Unity Hub and Unreal Engine at all. The tests use stand-ins
+  (`tests/test_engines_unity.py`, `tests/test_engines_unreal.py`), because both makers' downloads need an account or were out of
+  reach of the test machine.
+
 ### Programs for Windows
 
 The store can run many programs for Windows. The first time, one click gets Windows support: Wine
