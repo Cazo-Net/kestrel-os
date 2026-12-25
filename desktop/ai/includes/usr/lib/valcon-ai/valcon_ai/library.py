@@ -135,7 +135,7 @@ def fetch(m, f, done, progress, cancelled):
     with urllib.request.urlopen(request, timeout=60) as r:
         if done and r.status != 206:  # the server sends the whole file again
             done = f.truncate(0)
-        while block := r.read(1 << 20):
+        while block := r.read1(1 << 16):     # what has come so far: read() would lose up to a megabyte at each cut
             if cancelled():
                 raise Cancelled
             done += len(block)
