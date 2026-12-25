@@ -106,9 +106,12 @@ def tests(d):
         "httpx": (f"echo http://{site}:{WEB} | {own} httpx -duc -silent -title -status-code -web-server -no-color; "
                   f"httpx -duc -silent -u {URL} -screenshot -screenshot-timeout 300s -srd {d}/httpx >&2; find {d}/httpx",
                   r"(?s)200.*Valcon test site.*Apache/2\.4\.49.*\.png"),
-        "gowitness": (f"cd {d} && for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
-                      f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path /usr/bin/chromium 2>&1; done; "
-                      f"head -c 4 {d}/shots/* | od -An -tx1", r"(ff d8 ff|89 50 4e 47)"),
+        # It opens pages that nobody trusts, so Chromium's own sandbox has to be on. Root can't have it.
+        "gowitness": (f"cd {d} && printf '#!/bin/sh\\necho \"$@\" >> {d}/started\\nexec /usr/bin/chromium \"$@\"\\n' > browser && chmod +x browser; "
+                      f"for i in 1 2 3; do ls {d}/shots/* 2>/dev/null && break; "   # the browser's first start can time out
+                      f"gowitness scan single -u {URL} --timeout 300 --screenshot-path {d}/shots --chrome-path {d}/browser 2>&1; done; "
+                      f"head -c 4 {d}/shots/* | od -An -tx1; [ $(id -u) = 0 ] || ! grep -oe --no-sandbox {d}/started || echo UNSAFE",
+                      r"(?s)(ff d8 ff|89 50 4e 47)(?!.*UNSAFE)"),
         "testssl": (f"testssl --quiet --color 0 --protocols --server-defaults --ip 127.0.0.1 https://localhost:{TLS}", r"(?s)TLS 1\.3.*test\.valcon\.internal"),
         "katana": (f"{own} katana -duc -silent -u http://{site}:{WEB} -d 3", r"/deep/hidden-by-link"),
         "ffuf": (f"ffuf -s -u {URL}/FUZZ -w {words}", r"(?m)^admin\nlogin$|^login\nadmin$"),

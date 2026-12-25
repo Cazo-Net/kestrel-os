@@ -215,6 +215,7 @@ build_go() {
 	(
 		cd "$dir"
 		[ "$name" != nuclei ] || fix_nuclei
+		[ "$name" != gowitness ] || fix_gowitness
 		fix_flaws "$sub"
 		go build -mod=readonly -ldflags="-s -w $flags" -o "$root/usr/bin/$name" "$sub"
 		check_flaws "$name" "$sub"
@@ -258,6 +259,13 @@ fix_nuclei() {
 	sed -i '/^func MustDisableSandbox() bool {$/,/^}$/s/return osutils\.IsLinux()$/return osutils.IsLinux() \&\& os.Geteuid() == 0/' \
 		pkg/protocols/headless/engine/engine.go
 	grep -q 'os.Geteuid() == 0' pkg/protocols/headless/engine/engine.go || die "nuclei's browser repair does not fit"
+}
+
+# fix_gowitness: only root needs the browser without its sandbox, as in nuclei.
+fix_gowitness() {
+	local files="pkg/runner/drivers/chromedp.go pkg/runner/drivers/go-rod.go"
+	sed -i 's/chromedp\.Flag("no-sandbox", true)/chromedp.Flag("no-sandbox", os.Geteuid() == 0)/; s/Set("no-sandbox")/NoSandbox(os.Geteuid() == 0)/' $files
+	[ "$(cat $files | grep -c 'os\.Geteuid() == 0')" = 2 ] || die "gowitness's browser repair does not fit"
 }
 
 build_nuclei_templates() {
