@@ -50,7 +50,9 @@ def at_once(path):
     """The command for a program that ran here before, which opens without the store, or None. What it takes is only loaded for such files."""
     if path.lower().endswith((".exe", ".msi")):
         from valcon_windows import apps
-        return ["valcon-windows", "open", path] if apps.opens_at_once(path) else None
+        if apps.opens_at_once(path):
+            return ["valcon-windows", "open", "--key", windows.key(path), path]
+        return None
     if linux.look(path).get("run") == "appimage":
         from valcon_linux import apps
         return ["valcon-linux-app", "open", path] if apps.opens_at_once(path) else None
