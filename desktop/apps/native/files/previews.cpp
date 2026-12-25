@@ -271,6 +271,7 @@ QPixmap Previews::get(const KFileItem &item, int size, int page)
 
 void Previews::forget()
 {
+	m_misses = 0;	// a few broken files in one folder must not cost the pictures in all others
 	for (const Wish &w : std::as_const(m_wishes))
 		m_waiting.remove(w.key);
 	m_wishes.clear();

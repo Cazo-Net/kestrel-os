@@ -198,12 +198,15 @@ Found Search::look(const QString &path, const QRegularExpression &what)
 	if (file.size() > LARGE || !file.open(QIODevice::ReadOnly))
 		return found;
 	const QByteArray data = file.readAll();
-	if (QByteArrayView(data).first(std::min<qsizetype>(data.size(), 8000)).contains('\0'))
+	const auto mark = QStringConverter::encodingForData(data);	// Windows writes some texts in UTF-16, with a mark at the start
+	if (!mark && QByteArrayView(data).first(std::min<qsizetype>(data.size(), 8000)).contains('\0'))
 		return found;
-	QStringDecoder decoder(QStringDecoder::Utf8);
+	QStringDecoder decoder(mark.value_or(QStringDecoder::Utf8));
 	QString text = decoder(data);
-	if (decoder.hasError())
+	if (decoder.hasError() && !mark)
 		text = QString::fromLatin1(data);
+	// The lines as the editor counts them. And "$" finds no end of a line before a "\r"
+	text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n').replace(QChar(0x2028), u'\n');
 	int line = 0;
 	qsizetype counted = 0;
 	for (auto it = what.globalMatch(text); it.hasNext() && found.hits.size() < MOST_PER_FILE;) {
