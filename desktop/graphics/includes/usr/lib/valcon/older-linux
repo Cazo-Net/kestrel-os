@@ -5,8 +5,14 @@ usage: older-linux [daily]        "daily" does nothing when the owner has switch
 
 Each version of a kernel is a Debian package with a name of its own. The newest Linux follows from
 linux-image-amd64, but nothing brings a newer 6.12, so its known holes would stay open for good.
+
+It also finishes updates that a full disk or a power cut left half done, and removes the versions of the newest
+Linux that nothing needs any more. unattended-upgrade does the first only in some cases, and the second only for
+what became unneeded while it ran. "Install updates" in Valcon Settings doesn't remove any.
 """
+import grp
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -15,6 +21,8 @@ import apt
 import apt_pkg
 
 NAME = re.compile(r"linux-image-6\.12\.\d+\+deb13(\.\d+)?-amd64")
+OF_ONE_VERSION = re.compile(r"linux-(base|binary|headers|image|kbuild|modules)-\d.*")
+JOURNAL = "/var/lib/dpkg/updates"      # what dpkg had done when it was cut off
 
 
 def choose(kernels, running):
@@ -41,6 +49,31 @@ def offered(package):
     return found.version if found and any(o.origin == "Debian" and o.trusted for o in found.origins) else None
 
 
+def unneeded(cache):
+    """Versions of Linux that no other package needs. apt always keeps the running one and the newest."""
+    return [p.shortname for p in cache if p.is_auto_removable and OF_ONE_VERSION.fullmatch(p.shortname)]
+
+
+def unfinished(cache):
+    """Packages that are unpacked, but not set up."""
+    done = apt_pkg.CURSTATE_INSTALLED, apt_pkg.CURSTATE_NOT_INSTALLED, apt_pkg.CURSTATE_CONFIG_FILES
+    return [p.shortname for p in cache if p._pkg.current_state not in done]
+
+
+def tell():
+    """Tell administrators who are logged in. The next updates try again, and tell again."""
+    boot = os.statvfs("/boot")
+    full = boot.f_bavail < boot.f_blocks // 10
+    admins = grp.getgrnam("sudo").gr_mem
+    for user in pwd.getpwall():
+        bus = f"/run/user/{user.pw_uid}/bus"
+        if user.pw_name in admins and os.path.exists(bus):
+            subprocess.run(["runuser", "-u", user.pw_name, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}", "timeout", "10", "notify-send",
+                            "-a", "Valcon", "-i", "dialog-warning", "-t", "0", "An update could not be finished",
+                            ("The start partition (/boot) is almost full. " if full else "") + "Valcon tries again with the next updates. "
+                            "To see why, open the Terminal and run: sudo apt install"], capture_output=True)
+
+
 def main():
     if os.geteuid():
         sys.exit("older-linux: only root can do this")
@@ -51,13 +84,32 @@ def main():
         return 0
     if os.path.isdir("/run/live/medium"):
         return 0
-    kernels = [(p.shortname, p.installed.version if p.installed else None, offered(p))
-               for p in apt.Cache() if NAME.fullmatch(p.shortname)]
-    new, old = choose(kernels, os.uname().release)
-    if not new and not old:
-        return 0
-    return subprocess.run(["apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "--purge",
-                           "install", *([new] if new else []), *(f"{name}-" for name in old)], stdin=subprocess.DEVNULL).returncode
+
+    keep = "--force-confdef", "--force-confold"     # the owner's own changes to settings
+    if any(name.isdigit() for name in os.listdir(JOURNAL)):
+        # Until this is done, neither apt nor unattended-upgrade does anything.
+        subprocess.run(["dpkg", *keep, "--configure", "-a"], stdin=subprocess.DEVNULL)
+
+    def change(install, remove):
+        return subprocess.run(["apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", *(f"-oDpkg::Options::={option}" for option in keep),
+                               "--no-install-recommends", "--purge", "install", *install, *(f"{name}-" for name in remove)],
+                              stdin=subprocess.DEVNULL).returncode
+
+    failed, cache = 0, apt.Cache()
+    if unfinished(cache):
+        failed = change([], unneeded(cache))
+        cache = apt.Cache()
+    # Until the newest Linux is complete, the older one stays as it is: it may be the only one that starts.
+    if not any(name.startswith("linux-") for name in unfinished(cache)):
+        kernels = [(p.shortname, p.installed.version if p.installed else None, offered(p))
+                   for p in cache if NAME.fullmatch(p.shortname)]
+        new, old = choose(kernels, os.uname().release)
+        old += unneeded(cache)
+        if new or old:
+            failed = change([new] if new else [], old)
+    if failed and unfinished(apt.Cache()):
+        tell()
+    return failed
 
 
 if __name__ == "__main__":
