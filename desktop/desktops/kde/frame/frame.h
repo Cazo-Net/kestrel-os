@@ -89,8 +89,9 @@ inline QPainterPath shape(const QRectF &frame, bool round)
 inline void header(QPainter *p, const QRectF &place, const QColor &color, const QColor &text)
 {
     QLinearGradient light(place.topLeft(), place.bottomLeft());
-    light.setColorAt(0, mix(color, text, .075));
-    light.setColorAt(1, mix(color, text, .02));
+    const bool dark = color.lightnessF() < .5;     // on a light theme the text's color makes it darker instead
+    light.setColorAt(0, mix(color, text, dark ? .075 : 0));
+    light.setColorAt(1, mix(color, text, dark ? .02 : .03));
     p->fillRect(place, light);
 }
 

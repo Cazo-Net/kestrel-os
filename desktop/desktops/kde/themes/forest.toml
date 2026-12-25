@@ -1,23 +1,24 @@
 name = "Forest"
-description = "Fresh green in the shade of trees"
+description = "Sage and fresh green in the shade of trees"
 dark = true
 
 [ui]
-window = "#16201B"
-view = "#0F1713"
-button = "#21312A"
-text = "#E6EFE8"
-muted = "#8FA698"
-accent = "#7CCB8A"
-on_accent = "#0A160D"
+window = "#131914"
+view = "#0F140F"
+button = "#253028"
+text = "#E6ECE4"
+muted = "#97A597"
+accent = "#C6DAC2"
+on_accent = "#111A12"
+mark = "#72C484"   # the falcon and the marks of open windows
 
 [ansi]
-red = "#EC7A6C"
-green = "#7CCB8A"
-yellow = "#E0C46C"
-blue = "#7FB4DC"
-magenta = "#BFA0DC"
-cyan = "#74C8B8"
+red = "#EC8C7C"
+green = "#90CB94"
+yellow = "#DCC07A"
+blue = "#8CB6D6"
+magenta = "#BEA8D6"
+cyan = "#84C6B6"
 
 [wallpaper]   # the picture that comes with the theme
 name = "Morning"

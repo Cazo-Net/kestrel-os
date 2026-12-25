@@ -1,23 +1,24 @@
 name = "Crimson"
-description = "Red light on dark embers"
+description = "Rose and ember red on dark wine"
 dark = true
 
 [ui]
-window = "#1A1416"
-view = "#100C0E"
-button = "#2C2024"
-text = "#F4EAEA"
-muted = "#AE989C"
-accent = "#F05A5A"
-on_accent = "#1A0606"
+window = "#1B1415"
+view = "#160F10"
+button = "#2F2426"
+text = "#F0E6E4"
+muted = "#AE9C9A"
+accent = "#E9C6C0"
+on_accent = "#221213"
+mark = "#EF5F58"   # the falcon and the marks of open windows
 
 [ansi]
-red = "#F05A5A"
-green = "#84C88C"
-yellow = "#ECB65C"
-blue = "#84ACE8"
-magenta = "#D08CD0"
-cyan = "#70C4C8"
+red = "#F0807A"
+green = "#A4C791"
+yellow = "#EAB06A"
+blue = "#94B2DA"
+magenta = "#D09CC0"
+cyan = "#8CC2C0"
 
 [wallpaper]   # the picture that comes with the theme
 name = "Ember"

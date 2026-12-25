@@ -1,23 +1,24 @@
 name = "Violet"
-description = "Violet light late at night"
+description = "Lilac and violet late at night"
 dark = true
 
 [ui]
-window = "#1C1829"
-view = "#14111F"
-button = "#2B253F"
-text = "#ECE8F6"
-muted = "#A096B8"
-accent = "#B894F6"
-on_accent = "#140C22"
+window = "#17151E"
+view = "#131118"
+button = "#2A2635"
+text = "#EAE6F0"
+muted = "#A39BB2"
+accent = "#D6CAEC"
+on_accent = "#1A1526"
+mark = "#A985F0"   # the falcon and the marks of open windows
 
 [ansi]
-red = "#F2708C"
-green = "#7CD0A0"
-yellow = "#F0C070"
-blue = "#88A8F8"
-magenta = "#B894F6"
-cyan = "#74CCE0"
+red = "#F0869A"
+green = "#98CCA4"
+yellow = "#E8BC80"
+blue = "#94AEEA"
+magenta = "#C2A2EE"
+cyan = "#86C4D6"
 
 [wallpaper]   # the picture that comes with the theme
 name = "Dusk"

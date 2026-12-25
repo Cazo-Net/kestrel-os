@@ -18,12 +18,13 @@ class Colors:
     muted: QColor
     accent: QColor
     ink: QColor     # on the accent color
+    mark: QColor    # the falcon
 
     @classmethod
     def now(cls, palette):
         """The colors that the desktop has now."""
         role = QPalette.ColorRole
-        return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText)))
+        return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText, role.Highlight)))
 
     @classmethod
     def of_scheme(cls, scheme):
@@ -33,8 +34,7 @@ class Colors:
         file.read(f"/usr/share/color-schemes/{scheme}.colors")
         return cls(*(QColor(*map(int, file[f"Colors:{group}"][key].split(",")[:3])) for group, key in (
             ("Window", "BackgroundNormal"), ("Window", "ForegroundNormal"), ("Window", "ForegroundInactive"),
-            ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"))))
-
+            ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"), ("Window", "ForegroundActive"))))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -154,7 +154,7 @@ class _Drawing:
                 yield QPointF(box.center().x(), box.y() + along) if upright else QPointF(box.x() + along, box.center().y())
 
         at, *others = places(self.piece(60 * (len(apps) + 1) + 12, 0), 60, len(apps) + 1)
-        self.icon("falcon", at.x() - 18, at.y() - 18, 36, QColor("#FF9A1F") if colors.window.lightnessF() < .5 else colors.accent)
+        self.icon("falcon", at.x() - 18, at.y() - 18, 36, colors.mark)
         for draw, at in zip(apps, others):
             draw(at)
         middle = self.piece(90 if upright else 180, .5).center()
@@ -177,8 +177,7 @@ class _Drawing:
             self.icon(name, at.x() - 14, at.y() - 14, 28, QColor(color))
 
     def globe(self, at):
-        self.round(QRectF(at.x() - 20, at.y() - 20, 40, 40), 20, QColor("#FF6A2B"))
-        self.round(QRectF(at.x() - 11, at.y() - 9, 22, 22), 11, QColor("#7542E5"))
+        self.tile(at, ("world", "#EFE8DE"))
 
     def prompt(self, at):
         self.tile(at, ("terminal-2", "#EFE8DE"))
@@ -263,8 +262,8 @@ class _Drawing:
     def terminal(self, box):
         colors, inside = self.colors, self.window(box, "terminal-2", front=True)
         x, y = inside.x(), inside.y()
-        self.icon("valcon", x, y - 4, 96, colors.accent)
-        self.paint.fillRect(QRectF(x + 116, y + 2, 2.5, 84), colors.accent)
+        self.icon("valcon", x, y - 4, 96, colors.mark)
+        self.paint.fillRect(QRectF(x + 116, y + 2, 2.5, 84), colors.mark)
         for i, (wide, strength) in enumerate(((190, .95), (150, .6), (170, .6))):
             self.lines(x + 138, y + 10 + i * 28, (wide, colors.text, strength))
         for i, said in enumerate(((90, 70, 130), (), (260,), (180, 60), (220, 90), ())):
@@ -274,7 +273,7 @@ class _Drawing:
             if len(said) in (1, 2):         # what a command wrote
                 self.lines(x, y, *((wide, colors.muted if k else colors.text, .55) for k, wide in enumerate(said)))
             else:                           # a prompt, and the command after it
-                self.paint.fillRect(QRectF(x, y - 8, 84, 24), colors.accent)
+                self.paint.fillRect(QRectF(x, y - 8, 84, 24), colors.mark)
                 self.lines(x + 100, y, *((wide, colors.text, .9) for wide in said or (12,)), high=8 if said else 10)
         self.paint.restore()
 

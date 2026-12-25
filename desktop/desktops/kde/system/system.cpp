@@ -205,7 +205,12 @@ public:
     {
         const auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
         config->reparseConfiguration();
-        return config->group(QStringLiteral("Colors:Window")).readEntry("ForegroundActive", QColor(255, 154, 31));
+        // From the theme's own file: in kdeglobals KDE puts the user's accent color in its place, and that
+        // is for buttons and selections.
+        const QString scheme = QStringLiteral("color-schemes/%1.colors").arg(config->group(QStringLiteral("General")).readEntry("ColorScheme"));
+        const QString file = QStandardPaths::locate(QStandardPaths::GenericDataLocation, scheme);
+        const KConfig theme(file.isEmpty() ? QStringLiteral("kdeglobals") : file, KConfig::SimpleConfig);
+        return theme.group(QStringLiteral("Colors:Window")).readEntry("ForegroundActive", QColor(255, 154, 31));
     }
 
     static bool plain()

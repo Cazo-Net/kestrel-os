@@ -73,7 +73,7 @@ def preview(t):
 def color_scheme(t, scheme):
     u, ansi = t["ui"], t["ansi"]
     alternate = toward_text(t, .035)
-    header = toward_text(t, .016 if t["dark"] else .05)
+    header = toward_text(t, .016 if t["dark"] else .02)
     quiet = mix(u["muted"], u["text"], .55)
 
     def group(name, background, alt, text=u["text"], muted=u["muted"], accent=falcon_color(t), link=ansi["blue"]):
@@ -85,9 +85,10 @@ def color_scheme(t, scheme):
         return f"[Colors:{name}]\n" + "".join(f"{k}={kde(v)}\n" for k, v in values.items()) + "\n"
 
     on = u["on_accent"]
+    darker = 2 if t["dark"] else 0      # what is disabled gets darker, but on ivory that would look yellow
     return (
         "[ColorEffects:Disabled]\nColor=56,56,56\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\n"
-        "ContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect=2\n\n"
+        f"ContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect={darker}\n\n"
         "[ColorEffects:Inactive]\nEnable=false\n\n"
         + group("Button", u["button"], alternate) + group("Complementary", u["window"], alternate)
         + group("Header", header, u["window"]) + group("Header][Inactive", u["window"], header)

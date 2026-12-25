@@ -8,7 +8,7 @@ sys.path[:0] = os.path.dirname(os.path.abspath(__file__)), "/usr/lib/valcon"  # 
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget)
@@ -47,6 +47,7 @@ class Window(QWidget):
         self.menu.setItemDelegate(Entry(self.menu))
         self.menu.setMouseTracking(True)
         self.menu.viewport().setAutoFillBackground(False)
+        self.menu.viewport().setBackgroundRole(QPalette.ColorRole.Window)     # for the strip behind the scroll bar
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
         self.menu.setAccessibleName("Groups of settings")
         self.menu.currentRowChanged.connect(self.show_group)

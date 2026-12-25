@@ -12,6 +12,8 @@ if [ $EUID = 0 ]; then
 		. /usr/share/bash-completion/bash_completion
 	fi
 fi
+# Folders that everyone may write to, like /tmp, stand on green in ls, and their names can't be read there.
+LS_COLORS=${LS_COLORS/:tw=30;42:ow=34;42:/:tw=1;34:ow=1;34:}
 __valcon_style= __valcon_times= __valcon_greeting= __valcon_start=
 while IFS== read -r __valcon_name __valcon_value; do
 	case $__valcon_name in

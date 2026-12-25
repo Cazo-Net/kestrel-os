@@ -322,6 +322,7 @@ def update_open_terminals(scheme, history):
     now = effective()
     values = {key: words[now[name]] if words else now[name] for name, (_, key, words) in PROFILE.items()}
     cursor = {key: values.pop(key) for key in ("CursorShape", "BlinkingCursorEnabled")}
+    cursor["UseCustomCursorColor"] = "false"   # or else Konsole makes it white, also on a light theme
     values["ColorScheme"] = scheme
     if history:
         values.update({"HistoryMode": "2"} if now["history"] == "unlimited" else {"HistoryMode": "1", "HistorySize": now["history"]})

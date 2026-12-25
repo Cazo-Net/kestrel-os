@@ -6,7 +6,7 @@ import sys
 import threading
 
 from PySide6.QtCore import QEvent, QProcess, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -47,6 +47,7 @@ class Window(QWidget):
         self.menu.setItemDelegate(Entry(self.menu))
         self.menu.setMouseTracking(True)
         self.menu.viewport().setAutoFillBackground(False)
+        self.menu.viewport().setBackgroundRole(QPalette.ColorRole.Window)     # for the strip behind the scroll bar
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
         self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.menu.setAccessibleName("Pages")
@@ -218,9 +219,11 @@ class Window(QWidget):
     def colors(self):
         """The colors now or, while a new theme or color is on its way, the new ones."""
         theme = self.desktop.themes().get(self.state["theme"])
-        if not self.recolors or not theme:
+        if not theme:
             return miniature.Colors.now(self.palette())
         colors, accent = miniature.Colors.of_scheme(theme["scheme"]), self.state["accent"]
+        if not self.recolors:
+            return dataclasses.replace(miniature.Colors.now(self.palette()), mark=colors.mark)
         return colors if accent in (None, "theme") else dataclasses.replace(colors, accent=QColor(accent))
 
     def wallpaper(self, value=None):

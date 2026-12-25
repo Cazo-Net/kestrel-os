@@ -324,6 +324,7 @@ def rows(large=False):
     w.setMouseTracking(True)
     w.setFrameShape(QFrame.Shape.NoFrame)
     w.viewport().setAutoFillBackground(False)
+    w.viewport().setBackgroundRole(Role.Window)     # for the strip behind the scroll bar
     w.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     return w
 

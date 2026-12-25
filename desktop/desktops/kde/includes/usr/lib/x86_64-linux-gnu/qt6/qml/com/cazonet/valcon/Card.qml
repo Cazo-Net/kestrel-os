@@ -18,8 +18,10 @@ Shape {
         return solid ? Kirigami.ColorUtils.linearInterpolation(base, ink, part)
                      : Qt.alpha(ink, part);
     }
+    // The light on it. A light theme's text would make it darker, so there it is some white instead.
     function lit(part, share) {
-        return warm > 0 && !solid ? Qt.alpha(accent, warm * share) : warm > 0 ? Qt.tint(over(part), Qt.alpha(accent, warm * share)) : over(part);
+        const plain = solid && base.hslLightness > 0.5 ? Kirigami.ColorUtils.linearInterpolation(base, "white", part * 8) : over(part);
+        return warm > 0 ? solid ? Qt.tint(plain, Qt.alpha(accent, warm * share)) : Qt.alpha(accent, warm * share) : plain;
     }
 
     ShapePath {

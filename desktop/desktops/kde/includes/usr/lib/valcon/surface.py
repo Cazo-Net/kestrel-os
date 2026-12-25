@@ -46,6 +46,8 @@ class Tones:
         self.bottom = self.over(.026) if self.dark else mix(paper, self.window, .3)
         self.edge = self.over(.115 if self.dark else .14)
         self.shine = self.over(.26) if self.dark else paper      # where light falls on an upper edge
+        # How much white is in the upper edge of a part in the accent color. A dark one would shine with as much as a pale one.
+        self.light = .2 if self.accent.lightnessF() > .4 else .06
 
     def over(self, part):
         """The text's color at this strength over the window's."""
@@ -247,7 +249,7 @@ class Button(Reached, QAbstractButton):
         if self.main:
             path = outline(box, SMALL, SMALL_CUT)
             fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-            fill.setColorAt(0, mix(tones.accent, QColor("white"), .20 + max(lift, 0)))
+            fill.setColorAt(0, mix(tones.accent, QColor("white"), tones.light + max(lift, 0)))
             fill.setColorAt(1, mix(tones.accent, QColor("black" if lift < 0 else "white"), abs(lift)))
             paint.fillPath(path, fill)
             ink = tones.ink
@@ -398,7 +400,7 @@ def badge(paint, box, icon, tones, on=False, size=19):
     path = outline(box, 9, 9)
     if on:
         fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-        fill.setColorAt(0, mix(tones.accent, QColor("white"), .18))
+        fill.setColorAt(0, mix(tones.accent, QColor("white"), tones.light))
         fill.setColorAt(1, tones.accent)
         paint.fillPath(path, fill)
     else:
@@ -573,7 +575,7 @@ class Switch(Reached, QAbstractButton):
         tones, on = Tones(self), self._place
         track = QRectF((self.width() - 44) / 2 + .5, (self.height() - 24) / 2 + .5, 43, 23)
         fill = QLinearGradient(track.topLeft(), track.bottomLeft())
-        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), .16), on))
+        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), tones.light), on))
         fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
         path = outline(track, 11.5)
         paint.fillPath(path, fill)

@@ -449,7 +449,7 @@ class Main(Press):
             p.setOpacity(.42)
         path = surface.outline(box, surface.SMALL * u, surface.SMALL_CUT * u)
         fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-        fill.setColorAt(0, surface.mix(tones.accent, QColor("white"), .28 if self.lit() else .20))
+        fill.setColorAt(0, surface.mix(tones.accent, QColor("white"), tones.light + (.08 if self.lit() else 0)))
         fill.setColorAt(1, surface.mix(tones.accent, QColor("white"), .08 if self.lit() else 0))
         p.fillPath(path, fill)
         if self.ringed:

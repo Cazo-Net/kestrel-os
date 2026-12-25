@@ -94,6 +94,13 @@ QColor mixed(const QColor &a, const QColor &b, qreal share)
                             a.blueF() + (b.blueF() - a.blueF()) * share, a.alphaF());
 }
 
+// How much white is in the upper edge of a part in the accent color. A dark one would shine with as much
+// as a pale one.
+qreal light(const QColor &accent)
+{
+    return accent.lightnessF() > .4 ? .2 : .06;
+}
+
 void chevron(QPainter *painter, const QPointF &centre, bool up, const QColor &color)
 {
     const qreal w = 4, h = up ? -2 : 2;
@@ -563,7 +570,7 @@ private:
         const QRectF rect = option->rect;
         if (details && isMain(details) && look.enabled) {
             const QColor bottom = look.down ? look.accent.darker(115) : look.hover ? mixed(look.accent, Qt::white, .12) : look.accent;
-            part(painter, rect, Shape::lit(rect, mixed(bottom, Qt::white, look.down ? 0 : .2), bottom),
+            part(painter, rect, Shape::lit(rect, mixed(bottom, Qt::white, look.down ? 0 : light(look.accent)), bottom),
                  look.keyboard ? QBrush(look.text) : QBrush(Qt::NoBrush), Round, Cut);
         } else {
             toolButton(rect, painter, look, details && details->features & QStyleOptionButton::Flat);
@@ -805,7 +812,7 @@ private:
             }
             // Opaque underneath, so the groove does not show through a disabled handle.
             part(painter, knob, slider->palette.color(QPalette::Window), Qt::NoBrush, 6, 6);
-            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, .3), look.accent), Qt::NoBrush, 5.5, 5.5);
+            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, 1.5 * light(look.accent)), look.accent), Qt::NoBrush, 5.5, 5.5);
         }
     }
 
