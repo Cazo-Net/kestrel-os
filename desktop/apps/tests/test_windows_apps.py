@@ -392,6 +392,21 @@ class TestInside(unittest.TestCase):
             self.assertFalse(inside.only_a_document(shortcut))
 
 
+    def test_what_single_programs_need(self):
+        """By the name of the file, or of the entry in the Start menu, and also when another way is tried."""
+        with tempfile.TemporaryDirectory() as folder:
+            place, got = pathlib.Path(folder), []
+            starter = inside.Starter.__new__(inside.Starter)
+            starter.quiet, starter.say = [], lambda **what: None
+            starter.attempt = lambda command, more, *rest: got.append(more) or ""
+            for name in ("GnuCash.lnk", "MuseScore4.exe", "other.exe"):
+                (place / name).touch()
+                with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "wine"):
+                    starter.start({"path": place / name})
+        self.assertEqual(got, [{"PANGOCAIRO_BACKEND": "fc"}, *({"QSG_RHI_BACKEND": "opengl", **more} for _version, more in inside.WAYS.values()),
+                               *(more for _version, more in inside.WAYS.values())])
+
+
 class TestNet(Base):
     def test_which_version(self):
         for kind, wanted, versions in (("x64", 3, [8]), ("x64", 8, [8]), ("x86", 9, [8, 10]), ("x64", 11, []), ("arm64", 8, [])):
