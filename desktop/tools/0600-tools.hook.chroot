@@ -15,7 +15,8 @@ cat > /etc/systemd/system/valcon-own-certificate.service <<-'END'
 	DefaultDependencies=no
 	After=sysinit.target
 	Conflicts=shutdown.target
-	Before=postgresql.service shutdown.target
+	# The database itself is postgresql@17-main; postgresql.service only stands for all of them.
+	Before=postgresql@17-main.service postgresql.service shutdown.target
 
 	[Service]
 	Type=oneshot
