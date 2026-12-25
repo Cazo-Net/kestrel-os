@@ -46,16 +46,16 @@ def nmcli(*args):
 
 
 def network():
-    """{"name", "uuid", "dns"} of the network that this computer is in, or None."""
-    for kind in ("wifi", "ethernet"):
+    """{"name", "uuid", "dns", "joined"} of the network that this computer is in, or None. "joined" is new each time."""
+    for kind in ("wifi", "ethernet", "bt", "gsm"):   # the last two are a phone over Bluetooth and a modem
         for line in nmcli("-t", "-f", "TYPE,STATE,DEVICE", "device").splitlines():
             found, state, device = line.split(":", 2)
             if (found, state) != (kind, "connected"):
                 continue
-            shown = nmcli("-g", "GENERAL.CONNECTION,GENERAL.CON-UUID,IP4.DNS,IP6.DNS", "device", "show", device).splitlines()
-            servers = [s for part in shown[2:] for s in part.split(" | ") if s]
+            shown = nmcli("-g", "GENERAL.CONNECTION,GENERAL.CON-UUID,GENERAL.CON-PATH,IP4.DNS,IP6.DNS", "device", "show", device).splitlines()
+            servers = [s for part in shown[3:] for s in part.split(" | ") if s]
             if servers:
-                return {"name": shown[0], "uuid": shown[1], "dns": servers}
+                return {"name": shown[0], "uuid": shown[1], "joined": shown[2], "dns": servers}
     return None
 
 
@@ -106,13 +106,19 @@ class Folder:
         shutil.rmtree(self.path, ignore_errors=True)
 
 
+def through_proxy():
+    """A company that wants a proxy lets nothing else out, so no answer means nothing there."""
+    return subprocess.run(["kreadconfig6", "--file", "kioslaverc", "--group", "Proxy Settings", "--key", "ProxyType", "--default", "0"],
+                          text=True, capture_output=True).stdout.strip() != "0"
+
+
 def plain(name):
     """A network's name for a notification. A stranger chose it, and notifications show <a> and <b> as links and bold text."""
     return html.escape("".join(c if c.isprintable() else " " for c in name))
 
 
 def look():
-    """After joining a network: say so when it wants a sign-in. The user's service starts this whenever a network changes."""
+    """After joining a network: say so when it wants a sign-in, or has no internet. The user's service starts this whenever a network changes."""
     if TUNNEL.exists() or BLOCKED.exists():
         return   # nothing may go outside, and a VPN that works shows that nobody has to sign in
     time.sleep(2)   # joining takes a few steps, and each of them starts this
@@ -131,19 +137,22 @@ def look():
                 break
             time.sleep(3)
     SEEN.write_text(now)
-    if said != "portal":
+    if said == "yes" or not said and through_proxy():
         return
-    ask = subprocess.Popen(["notify-send", "--app-name=Internet", "--icon=network-wireless", "--expire-time=0", "--wait", "--action=open=Sign in", "--",
-                            "This network wants you to sign in", f"{plain(here['name'])} lets you onto the internet after that."],
-                           stdout=subprocess.PIPE, text=True)
+    if said:
+        expire, act, words = "0", "Sign in", ("This network wants you to sign in", f"{plain(here['name'])} lets you onto the internet after that.")
+    else:
+        expire, act, words = "-1", "Find the cause", ("Connected, but no internet", f"{plain(here['name'])} works, but the internet behind it does not answer.")
+    ask = subprocess.Popen(["notify-send", "--app-name=Internet", "--icon=network-wireless", f"--expire-time={expire}", "--wait", f"--action=open={act}", "--",
+                            *words], stdout=subprocess.PIPE, text=True)
     while ask.poll() is None:
         time.sleep(2)
-        if (network() or {}).get("uuid") != here["uuid"]:
+        if (network() or {}).get("joined") != here["joined"]:
             ask.terminate()   # takes the message away as well
             SEEN.unlink(missing_ok=True)
             return
     if ask.stdout.read().strip() == "open":
-        subprocess.Popen(["systemd-run", "--user", "--quiet", "--collect", TOOL, "signin"])
+        subprocess.Popen(["systemd-run", "--user", "--quiet", "--collect", *((TOOL, "signin") if said else ("valcon-settings", "network"))])
 
 
 def in_the_way():

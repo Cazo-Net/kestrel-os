@@ -37,12 +37,14 @@ Advanced: rotation, arranging several displays, HDR, night light by location, co
 - Wi-Fi: The networks in range. Click one to join it
 - Flight mode: Turns off Wi-Fi, Bluetooth and mobile data
 - Cable: The state of the cable connection
+- VPN of a company or university: Cisco AnyConnect, GlobalProtect, FortiClient, Ivanti, F5, IKEv2, L2TP, or a file
+- Share, beside the network in use: A code that phones read to join it
 - Live traffic: Which programs use the network, and how much
 - VPN: Opens Valcon Privacy
 - Sign in to a network: Opens the page of a hotel, train or café
 - No internet?: Fix it looks for the cause, repairs it, and tells you what it was
 - Slow internet?: Test says which part is slow, in about 15 seconds. It downloads up to 100 MB
-Advanced: hidden network, addresses, limited data plan, connect by itself, random hardware address, DNS servers, private name lookups, notice sign-in pages, IPv6, hotspot, proxy, connection timeouts, web search keywords.
+Advanced: hidden network, saved networks, addresses and a fixed one, limited data plan, connect by itself, random hardware address, DNS servers, private name lookups, notice sign-in pages, IPv6, hotspot, proxy, a cable that wants a user name, connection timeouts, web search keywords.
 ### Bluetooth
 `valcon-settings bluetooth`
 - Bluetooth: On or off

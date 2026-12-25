@@ -89,7 +89,17 @@
   <mime-type type="application/x-pem-key">
     <comment>Key of a server or a certificate</comment>
     <sub-class-of type="text/plain"/>
-    <magic priority="80"><match type="string" value="-----BEGIN " offset="0"/></magic>
+    <!-- By name: mails and keys of PGP begin in the same way, and have kinds of their own -->
+    <magic priority="80">
+      <match type="string" value="-----BEGIN CERTIFICATE" offset="0"/>
+      <match type="string" value="-----BEGIN PRIVATE KEY" offset="0"/>
+      <match type="string" value="-----BEGIN ENCRYPTED PRIVATE KEY" offset="0"/>
+      <match type="string" value="-----BEGIN RSA PRIVATE KEY" offset="0"/>
+      <match type="string" value="-----BEGIN EC PRIVATE KEY" offset="0"/>
+      <match type="string" value="-----BEGIN EC PARAMETERS" offset="0"/>
+      <match type="string" value="-----BEGIN DSA PRIVATE KEY" offset="0"/>
+      <match type="string" value="-----BEGIN OPENSSH PRIVATE KEY" offset="0"/>
+    </magic>
     <glob pattern="*.key" weight="80"/>
   </mime-type>
 </mime-info>

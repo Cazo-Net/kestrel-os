@@ -11,7 +11,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-privacy"))
-sys.modules["vpn"] = types.SimpleNamespace(TUNNEL="valcon-vpn", NM=None)  # the real one needs NetworkManager
+sys.modules["vpn"] = types.SimpleNamespace(TUNNEL="valcon-vpn", NM=None, is_ours=None)  # the real one needs NetworkManager
 import state  # noqa: E402
 
 

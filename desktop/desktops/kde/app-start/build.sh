@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build three parts of KDE that every Qt program loads, with patches that make programs open
-# sooner and need less memory, as Debian 13 packages inside a Debian 13 root. See README.md.
+# sooner and need less memory, and the file dialog of Firefox with a fix, as Debian 13 packages
+# inside a Debian 13 root. See README.md.
 #
 #   build.sh OUTPUT_DIR
 #
@@ -67,4 +68,6 @@ build plasma-integration 6.3.6-1 "Load the parts for files and for Qt Quick only
 	plasma-integration
 build kf6-kiconthemes 6.13.0-2 "Load one picture plugin for an SVG icon, not all of them." \
 	libkf6iconthemes6 libkf6iconwidgets6
+build xdg-desktop-portal-kde 6.3.5-1 "Offer the documents to save in when a program names no folder." \
+	xdg-desktop-portal-kde
 ls -l "$out"
