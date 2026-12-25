@@ -56,9 +56,15 @@ POWERSHELL = r"PowerShell\1\ShellIds\Microsoft.PowerShell"
 SETTINGS = {
     r"HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements": {name: ours for ours, names in FONTS.items() for name in names},
     r"HKEY_CURRENT_USER\Control Panel\Desktop": {"FontSmoothingGamma": 1400},   # Java 8 ends if smooth text has none
+    r"HKEY_CURRENT_USER\Software\Wine\AppDefaults\msedgewebview2.exe": {"Version": "win7"},   # web pages in a window stay empty otherwise
+    r"HKEY_CURRENT_USER\Software\Wine\AppDefaults\marktext.exe\X11 Driver": {"Decorated": "N"},   # it draws its own title, below Wine's
     # Some installers only want to know that it is there.
     **{rf"HKEY_LOCAL_MACHINE\Software\{part}Microsoft\{POWERSHELL}": {"Path": r"C:\windows\System32\WindowsPowerShell\v1.0\powershell.exe"} for part in ("", "Wow6432Node\\")},
 }
+# What single programs need with Wine, by the beginning of their name.
+ALONE = {"gnucash": {"PANGOCAIRO_BACKEND": "fc"},   # text: its letters lie on each other
+         "jadx": {"JAVA_TOOL_OPTIONS": "-Dflatlaf.useWindowDecorations=false"},   # window: Wine's title bar covers its menu
+         "musescore": {"QSG_RHI_BACKEND": "opengl"}}   # picture: it stands still with Direct3D
 # Proton brings libraries of its own, and takes the old way to 32-bit programs unless it is told, which the seal refuses.
 PROTON = {"WINEARCH": "wow64", "LD_LIBRARY_PATH": "/wine/lib/x86_64-linux-gnu", "WINEDLLPATH": "/wine/lib/vkd3d:/wine/lib/wine", "XLOCALEDIR": "/wine/share/X11/locale",
           "WINEFSYNC": "1", "WINENTSYNC": "1", "WINE_LARGE_ADDRESS_AWARE": "1", "DXVK_LOG_LEVEL": "none", "VKD3D_DEBUG": "none", "VKD3D_SHADER_DEBUG": "none"}
@@ -331,9 +337,11 @@ class Starter:
         command = {"exe": ["wine", path], "msi": ["wine", "msiexec", "/i", path]}.get(kind, ["wine", "start", "/wait", "/unix", path])
         if order.get("console"):   # in a window that stays, so that its words can be read
             command = ["wine", "wineconsole", "cmd", "/k", "call", "Z:" + path.replace("/", "\\")]
+        alone = {} if proton() else next((more for start, more in ALONE.items() for title in (name, os.path.basename(path))
+                                          if title.lower().startswith(start)), {})
         LOG.write_bytes(b"")
         for way in ways:
-            version, more = WAYS[way]
+            version, more = WAYS[way][0], {**alone, **WAYS[way][1]}
             if more and proton():
                 more = {**more, "WINEDLLOVERRIDES": os.environ["WINEDLLOVERRIDES"].replace("=n,b", "=b")}
             place = rf"HKCU\Software\Wine\AppDefaults\{name}"
