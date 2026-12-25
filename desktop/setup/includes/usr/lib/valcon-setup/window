@@ -26,17 +26,18 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QComple
 
 HERE = Path(__file__).resolve().parent
 APPLY = ["sudo", "-n", str(HERE / "apply")]
-PICTURE = Path("/usr/share/valcon/setup.png")
+PICTURE = Path("/usr/share/valcon/setup.jpg")
 STORAGE = Path("/run/live/persistence/valcon-storage")  # open when the USB stick keeps files
-DESK, PANEL, FIELD = "#07080A", "#0C0E11", "#14171B"
-LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#23272D", "#363C44", "#DDE2E7", "#8D969F", "#FF9A1F", "#0A0B0D"
+# The colors of the theme Plume
+DESK, PANEL, FIELD = "#0B0A09", "#171614", "#131210"
+LINE, STRONG, TEXT, QUIET, ACCENT, ON_ACCENT = "#302E2B", "#42403C", "#EFE8DE", "#A79E93", "#E3D6C4", "#1B1815"
 ALIGN = Qt.AlignmentFlag
 # The colors and shapes of desktop/STYLE.md
 STYLE = f"""
 * {{ font-family: "Hanken Valcon", Inter; color: {TEXT}; }}
 #quiet, #label {{ color: {QUIET}; }}
 #label {{ font-size: 14px; }}
-#error {{ color: #FF8A7A; }}
+#error {{ color: #F08A78; }}
 QLineEdit, QComboBox {{ background: {FIELD}; border: 1px solid {STRONG}; border-radius: 9px; padding: 0 14px; min-height: 42px;
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
 QLineEdit:focus, QComboBox:focus, QListWidget:focus {{ border-color: {ACCENT}; }}

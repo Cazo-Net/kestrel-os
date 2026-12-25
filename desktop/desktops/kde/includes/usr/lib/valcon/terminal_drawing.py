@@ -199,7 +199,7 @@ def _text(paint, room, v, shades):
         high = 4 * ink.line - (ink.line - ink.high)
         icon(paint, "valcon", QRectF(ink.x + 2, ink.y, high, high), accent)
         ink.left += high + 34
-        paint.fillRect(QRectF(ink.left - 20, ink.y, 1.6, high), accent)
+        paint.fillRect(QRectF(ink.left - 20, ink.y, 1.6, high), faint(text, .35))
         ink.x = ink.left
         ink.write("Valcon", text, True)
         for said in (" OS", "Developed by CAZO NET", "Debian 13   x86_64", "Kernel 6.12"):

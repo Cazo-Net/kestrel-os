@@ -18,7 +18,7 @@ sys.path.append(str(SOURCE.parents[2] / "apps/includes/usr/lib/valcon-apps"))
 
 try:
     from PySide6.QtCore import QTimer
-    from PySide6.QtGui import QColor, QPixmap, QPalette
+    from PySide6.QtGui import QColor, QImage, QPalette, QPixmap
     from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
 except ImportError as e:
     raise unittest.SkipTest(f"PySide6 is not installed: {e}")
@@ -45,7 +45,7 @@ class Case(unittest.TestCase):
         (self.dir / "cmdline").write_text("boot=live quiet splash\n")
         self.patch(welcome, SEEN=self.dir / "state/seen", CMDLINE=self.dir / "cmdline", LIVE=self.dir / "live",
                    TOOLS=self.dir / "tools.list")
-        self.patch(welcome.miniature, theme=lambda theme, size, scale: QPixmap(size * scale))   # needs the installed themes
+        self.patch(welcome.miniature, theme=lambda *_: QPixmap(16, 9))
         self.patch(welcome.desktop, themes=lambda: THEMES, current_theme=lambda: "dark", shortcuts=lambda: KEYS)
         env = mock.patch.dict(os.environ, XDG_DATA_DIRS=str(self.dir), XDG_DATA_HOME=str(self.dir / "home"))
         env.start()

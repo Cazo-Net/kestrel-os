@@ -53,7 +53,7 @@ from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QDialog, QGridLayou
 sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_apps import ui
 from valcon_apps.ui import surface
-import miniature
+import miniature  # beside surface.py
 
 # valcon-desktop knows the themes and shortcuts, and changes them.
 TOOL = str(pathlib.Path(__file__).resolve().with_name("valcon-desktop"))
@@ -166,7 +166,7 @@ class Dots(QWidget):
 
 class Choice(QAbstractButton):
     """A theme to pick: its picture, its name, and a frame in the accent color when chosen."""
-    PICTURE, MARGIN = QSize(240, 135), 10
+    PICTURE, MARGIN = QSize(224, 126), 10
 
     def __init__(self, theme):
         super().__init__()
@@ -272,22 +272,21 @@ class Tour(ui.ThemeWatch, QDialog):
         words.setFixedWidth(430)
         hero.setLayout(ui.box(words, 1, across=True, margins=(34, 24, 34, 24)))
         first = [card(icon, title, text) for icon, title, text in (
-            ("preferences-desktop-theme", "Your look", "Choose a theme, and make every color yours."),
+            ("preferences-desktop-theme", "Your look", "Pick a theme. Every color is yours."),
             ("preferences-desktop-keyboard", "Your keys", "The shortcuts worth learning first."),
             ("applications-utilities", "Your tools", "What Valcon has, ready to open."))]
         return ui.page(1, hero, self.grid(first, 3, gap=16), 1, margins=(24, 24, 24, 0), gap=16)
 
     def themes_page(self):
         group = QButtonGroup(self)
-        now, choices = desktop.current_theme(), []
+        now, choices = desktop.current_theme(), surface.Flow(Choice.PICTURE.width() + 2 * Choice.MARGIN)
         for name, theme in desktop.themes().items():
             choice = Choice(theme)
             choice.setChecked(name == now)
             choice.clicked.connect(lambda _checked, n=name: self.set_theme(n))
             group.addButton(choice)
-            choices.append(choice)
-        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.",
-                         self.grid(choices, 3))
+            choices.add(choice)
+        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.", choices)
 
     def shortcuts_page(self):
         keys = dict(desktop.shortcuts())
@@ -295,8 +294,8 @@ class Tour(ui.ThemeWatch, QDialog):
         cards = [ui.Card(ui.label(text, wrap=False), 1, *map(Key, combination.split(" or ")[0].split("+")),
                          across=True, margins=(16, 9, 12, 9), gap=4) for text, combination in rows]
         every = ui.button("See or change all shortcuts", lambda: self.start("valcon-customize", "shortcuts"))
-        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone, or click the falcon at the start of the bar, "
-                         "for the Start menu with all apps.",
+        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone, or click the falcon at the left of the bar, "
+                         "for the Start menu with your apps, folders and settings.",
                          self.grid(cards, 2, down=True), ui.box(every, 1, across=True))
 
     def apps_page(self):

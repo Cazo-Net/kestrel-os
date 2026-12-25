@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""Draw the picture behind the setup: the landscape of the desktop at dusk, without its falcon.
+"""Draw the picture behind the setup: the desktop's own wallpaper, a little darker.
 
-usage: background.py THEMES_FOLDER > setup.svg
+usage: background.py DESKTOP_FOLDER > setup.jpg
 
-The falcon is in the window. The landscape is the one the desktop shows afterwards, so the setup
-leads into it.
+DESKTOP_FOLDER holds themes/ and wallpapers/. The desktop shows the same feathers afterwards, so the
+setup leads into it.
 """
 import pathlib
+import subprocess
 import sys
+import tempfile
 import tomllib
 
-themes = pathlib.Path(sys.argv[1])
-sys.path.insert(0, str(themes))
-import drawing  # noqa: E402
+from PIL import Image
 
-look = tomllib.loads((themes / "dark.toml").read_text())["wallpaper"]
-land = drawing.scene(look).rsplit("<g transform", 1)[0]  # the falcon is the last part
-dusk = f'<rect width="{drawing.WIDTH}" height="{drawing.HEIGHT}" fill="#07080A" opacity=".42"/>'
-print(drawing.svg(land + dusk, 1920, 1080), end="")
+desktop = pathlib.Path(sys.argv[1])
+name = tomllib.loads((desktop / "themes/plume.toml").read_text())["wallpaper"]["name"]
+with tempfile.TemporaryDirectory() as folder:
+    subprocess.run([sys.executable, desktop / "wallpapers/generate.py", folder, "1920", name], check=True)
+    picture = Image.open(next(pathlib.Path(folder).glob("**/1920x1080.*"))).convert("RGB")
+picture.point(lambda level: round(level * .75)).save(sys.stdout.buffer, "JPEG", quality=92, subsampling=0)

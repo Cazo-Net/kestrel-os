@@ -21,6 +21,7 @@ from fontTools.svgLib.path import parse_path
 out, logo = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 WIDTH, ASCENT, DESCENT = 600, 1020, 300   # a cell of JetBrains Mono, in units of 1/1000 em
 HEIGHT = ASCENT + DESCENT
+SPACE = 340                               # between two lines: 5 pixels at 11.25 points, as themes/generate.py sets it
 OVERLAP = 100                             # hides the seams, also with fonts of other heights
 LARGE, SMALL = 0x10CA00, 0x10CA40         # private characters that no other font uses
 
@@ -56,22 +57,22 @@ right, bottom = (max(p[i] for p in points) for i in (0, 1))
 glyphs, characters = {".notdef": TTGlyphPen(None).glyph()}, {}
 
 
-def pieces(first, columns, rows):
+def pieces(first, columns, rows, space=0):
     """Cut the falcon, as wide as the given cells and in the middle of their height."""
-    scale = columns * WIDTH / (right - left)
-    down = (rows * HEIGHT - (bottom - top) * scale) / 2
+    scale, line = columns * WIDTH / (right - left), HEIGHT + space
+    down = (rows * line - (bottom - top) * scale) / 2
     falcon = [[(round((x - left) * scale), round((y - top) * scale + down)) for x, y in polygon] for polygon in outline.polygons]
     for row in range(rows):
         for column in range(columns):
-            x, y = column * WIDTH, row * HEIGHT
-            low, high = (x - OVERLAP, y - OVERLAP), (x + WIDTH + OVERLAP, y + HEIGHT + OVERLAP)
+            x, y = column * WIDTH, row * line
+            low, high = (x - OVERLAP, y - OVERLAP), (x + WIDTH + OVERLAP, y + line + OVERLAP)
             scissors = pyclipper.Pyclipper()
             scissors.AddPaths(falcon, pyclipper.PT_SUBJECT)
             scissors.AddPath((low, (high[0], low[1]), high, (low[0], high[1])), pyclipper.PT_CLIP)
             pen = TTGlyphPen(None)
             for part in scissors.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO):
                 # Here y points down and in the font up, so the direction has to turn around too.
-                part = [(px - x, ASCENT - (py - y)) for px, py in part]
+                part = [(px - x, ASCENT + space // 2 - (py - y)) for px, py in part]
                 pen.moveTo(part[0])
                 for point in part[1:]:
                     pen.lineTo(point)
@@ -82,7 +83,7 @@ def pieces(first, columns, rows):
     return ["".join(chr(first + 16 * row + column) for column in range(columns)) for row in range(rows)]
 
 
-large = pieces(LARGE, 9, 4)
+large = pieces(LARGE, 9, 4, SPACE)
 pieces(SMALL, 2, 1)
 
 font = FontBuilder(1000, isTTF=True)
