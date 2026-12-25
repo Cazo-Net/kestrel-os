@@ -140,7 +140,12 @@ class Workspace:
         # Only what a tool needs: no proxy, API key or cloud setting comes in from the session.
         env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
-        held = sandbox.with_hosts(argv, self.hosts_file(number, pins)) if pins else argv
+        env["HF_LOAD_ALL"] = "true"  # or httpx, katana and nuclei read only 4096 names of the hosts file, and ask DNS for the rest
+        held = argv
+        if pins and Path(argv[0]).name == "testssl":  # it asks DNS when a name has two addresses in the hosts file
+            address = next((a for found in pins.values() for a in found if ":" not in a), None) or next(iter(pins.values()))[0]
+            held = [argv[0], *(["-6"] if ":" in address else []), "--ip", address, *argv[1:]]
+        held = sandbox.with_hosts(held, self.hosts_file(number, pins)) if pins else argv
         return self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
 
     def closed(self, path):

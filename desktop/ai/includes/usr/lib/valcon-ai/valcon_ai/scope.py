@@ -56,8 +56,8 @@ class Target:
                 raise ScopeError(f"{text!r} is not a valid web address")
             self.text = f"{url.scheme.lower()}://{self._netloc()}{rest}"
         else:
-            m = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\]:(\d{1,5})|([^:/]+):(\d{1,5})", text)
-            if m:
+            m = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\](?::(\d{1,5}))?|([^:/]+):(\d{1,5})", text)
+            if m and (m[2] or m[4]):
                 self.port = int(m[2] or m[4])
                 if not 0 < self.port < 65536:
                     raise ScopeError(f"{text!r} has an invalid port")
