@@ -3,9 +3,7 @@
 # /usr/lib/modprobe.d/valcon-*.conf.
 # usage: module-guard MODULE [KERNEL VERSION]        with a version it only answers
 case $1 in
-	tls) fixed='6.12.122 7.3.9' ;;       # CVE-2026-145930
-	af_key) fixed='6.12.122 7.3.9' ;;    # CVE-2026-146209
-	rxrpc) fixed='6.12.0 7.3.9' ;;       # CVE-2026-146217, came with Linux 6.14, so 6.12 never had it
+	tls) fixed='6.12.122 7.3.9' ;;    # CVE-2026-145930
 	*) echo "module-guard: unknown module" >&2; exit 2 ;;
 esac
 version=${2:-$(uname -r)}
