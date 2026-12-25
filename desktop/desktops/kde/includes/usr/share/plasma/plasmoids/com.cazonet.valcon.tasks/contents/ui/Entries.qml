@@ -19,8 +19,9 @@ ListView {
     readonly property int least: 40
     // Until the next piece of the bar, without the end of this one
     readonly property int most: Math.max(3 * (least + spacing), room.space - 20)
-    // Entries get smaller when there are many, and below a point the list scrolls.
-    readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / Math.max(1, count)) - spacing))
+    // Entries get smaller when there are many, and below a point the list scrolls. Then only whole ones show.
+    readonly property int shown: Math.max(1, Math.min(count, Math.floor((extent + spacing) / (least + spacing))))
+    readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / shown) - spacing))
 
     Layout.minimumHeight: vertical ? Math.min(3 * (least + spacing), Layout.preferredHeight) : -1
     Layout.preferredHeight: vertical ? Math.min(most, Math.max(1, count) * (full + spacing) - spacing) : -1
@@ -36,6 +37,7 @@ ListView {
     clip: true
     interactive: vertical ? contentHeight > height : contentWidth > width
     boundsBehavior: Flickable.StopAtBounds
+    snapMode: ListView.SnapToItem
     keyNavigationEnabled: true
     // The wheel moves a list that is too long, also in a bar at the bottom, and the open window's entry is always in it.
     WheelHandler {
@@ -43,7 +45,7 @@ ListView {
         enabled: entries.interactive
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: wheel => {
-            const by = (wheel.angleDelta.y || wheel.angleDelta.x) / 120 * (entries.least + entries.spacing);
+            const by = (wheel.angleDelta.y || wheel.angleDelta.x) / 120 * (entries.step + entries.spacing);
             if (entries.vertical) {
                 entries.contentY = Math.max(entries.originY, Math.min(entries.originY + entries.contentHeight - entries.height, entries.contentY - by));
             } else {
