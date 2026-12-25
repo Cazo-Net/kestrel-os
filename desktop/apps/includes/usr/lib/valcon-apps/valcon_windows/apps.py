@@ -20,7 +20,7 @@ import threading
 import time
 
 from valcon_apps import progress
-from valcon_apps.addon import Problem, span, telling
+from valcon_apps.addon import Problem, span, telling, waiting
 from valcon_store import windows
 
 from . import look, seal, support
@@ -410,7 +410,7 @@ def get_proton(app, lock, text):
     lock.write("proton")   # for held()
     lock.flush()
     try:
-        with telling(lambda share: app.steps.say("proton", share)):
+        with telling(lambda share: app.steps.say("waiting" if waiting() else "proton", share)):
             support.add_proton()
     finally:
         lock.truncate(0)
@@ -613,7 +613,7 @@ def get_net(app, kind, wanted, late):
     step, way = app.steps.step, app.steps.way
     app.steps.say("net")
     try:
-        with telling(lambda share: app.steps.say("net", share)):
+        with telling(lambda share: app.steps.say("waiting" if waiting() else "net", share)):
             for number, version in enumerate(versions):
                 with span(number / len(versions), (number + 1) / len(versions)):
                     support.add_net(kind, version)

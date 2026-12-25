@@ -18,6 +18,7 @@ STEPS = {
     "support": "Getting Windows support, {support} MB. This is needed only once.",   # no start does it: the store gets it before one
     "proton": "Getting Proton, {proton} MB. This is needed only once.",
     "net": "Getting Microsoft's .NET. This is needed only once.",
+    "waiting": "Waiting for the connection to the internet. The download goes on by itself.",
     "unpacking": "Unpacking it. This is needed only once.",
     "preparing": "Preparing Windows for it.",
     "starting": "Starting it{way}.",

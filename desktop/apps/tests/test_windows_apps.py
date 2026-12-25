@@ -1295,15 +1295,21 @@ class TestSeal(Base):
         def fetch():
             addon.tell(.5, "Downloading")
             seen.extend(progress.running())
+            with mock.patch.object(addon, "_waits", True):   # the connection is gone for a while, and the download waits for it
+                addon.tell(.5, "Waiting for the connection")
+                seen.extend(progress.running())
+            addon.tell(.6, "Downloading")
             self.add_proton()
         said = self.steps()
         with mock.patch.object(apps, "with_proton", self.with_proton), mock.patch.object(support, "metered", return_value=False), \
                 mock.patch.object(apps, "wanted") as asked, mock.patch.object(support, "add_proton", fetch), mock.patch.object(progress, "PAUSE", 0):
             apps.open_file(path)
         asked.assert_not_called()
-        self.assertEqual(said, [("preparing", ""), ("starting", "Wine"), ("proton", ""), ("preparing", ""), ("again", "Proton"), ("open", "Proton")])
-        (note,) = seen
+        self.assertEqual(said, [("preparing", ""), ("starting", "Wine"), ("proton", ""), ("waiting", ""), ("proton", ""), ("preparing", ""), ("again", "Proton"),
+                                ("open", "Proton")])
+        note, waits = seen
         self.assertEqual((note["step"], note["part"], progress.words(note)), ("proton", .5, ("Good Tool 1.0", f"Getting Proton, {support.PROTON_MB} MB. This is needed only once.")))
+        self.assertEqual((waits["step"], waits["part"], progress.words(waits)[1]), ("waiting", .5, "Waiting for the connection to the internet. The download goes on by itself."))
         app = apps.of_file(path)
         self.assertEqual((app.known["way"], progress.failure(app.known), [title for title, *_ in self.told], progress.running(), [a.key for a in apps.apps(failed=True)]),
                          ("Proton", None, ["Getting Proton for Good Tool 1.0"], [], [app.key]))
