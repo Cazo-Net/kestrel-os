@@ -208,7 +208,8 @@ Before you give up, try the keyboard language and Caps Lock, and look where you 
 
 ## How do I delete a vault?
 Keywords: delete vault, remove vault, erase vault, get rid of vault, old vault, destroy vault, delete vault without password, vault folder, empty vault
-Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first. - Open Lokron and choose the vault. If it is open, lock it first.
+Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first.
+- Open Lokron and choose the vault. If it is open, lock it first.
 - Where it asks for the password, press "Delete", then "Move to the trash". You don't need the password for this.
 - Empty the trash. Until then the vault is still there, locked.
 A client's vault from Client mode is in `~/engagements/NAME/vaults`. Older copies can still be in your backups.
