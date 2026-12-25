@@ -282,7 +282,7 @@ class Recon:
 
     def index(self):
         """Sort the issues that are new by host. To look through all issues for each host takes seconds in a large company."""
-        if self.indexed is not self.issues:
+        if self.indexed is not self.issues or len(self.issues) < self.count:
             self.indexed, self.count, self.by_host, self.known = self.issues, 0, {}, set()
         for i in self.issues[self.count:]:
             self.by_host.setdefault(i["host"], []).append(i)
