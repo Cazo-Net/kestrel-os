@@ -36,6 +36,9 @@ fi
 # Laptops with a GTX 16 or RTX 20 and NVIDIA's driver from before 26 December 2026: the card may switch off while it is idle.
 python3 -c 'import sys; sys.path.insert(0, "/usr/lib/valcon-apps"); from valcon_graphics import drivers; drivers.save_battery()' || true
 
+# Which font shows which language. The link in /etc is in no package.
+[ -e /etc/fonts/conf.d/59-valcon.conf ] || ln -sfn /usr/share/valcon/fonts.conf /etc/fonts/conf.d/59-valcon.conf
+
 # Sound on laptops with SoundWire.
 /usr/lib/valcon/sound-profiles
 

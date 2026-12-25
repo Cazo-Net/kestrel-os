@@ -59,6 +59,8 @@ fonts-firacode
 fonts-hack
 fonts-cascadia-code
 fonts-noto-core
+# Arabic, Persian and Urdu with lines that fit menus and lists
+fonts-vazirmatn-variable
 fonts-noto-color-emoji
 # Basics people expect on any desktop: Chinese, Japanese and Korean text, spelling,
 # manual pages, remote login, and disks from Windows and cameras.
