@@ -87,7 +87,7 @@ class Apps(Page):
     name, title, icon, again = "apps", "Apps", "view-grid-symbolic", 0
     also = ("default-apps", "startup-apps")
     note = "What opens your files and links, and what starts by itself."
-    words = "default applications programs browser email startup autostart"
+    words = "default applications programs browser email startup autostart installed"
     more = (("kcm_filetypes", "Every file type"), ("kcm_componentchooser", "More default programs"), ("kcm_autostart", "Add programs and scripts to the start"),
             ("kcm_solid_actions", "When a device is connected"), ("kcm_plasmasearch", "What the launcher searches"),
             ("kcm_krunnersettings", "Search window"), ("kcmspellchecking", "Spelling"), ("kcm_desktoppaths", "Folders for downloads and documents"))
@@ -103,7 +103,8 @@ class Apps(Page):
         self.terminal.control.chosen.connect(lambda v: self.do(lambda: self.set_terminal(v)))
         self.start = self.card("Start with the desktop")
         card = self.card()
-        card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="menu", advanced=True)
+        card.row("Add or remove apps", "", button("Open", lambda: self.do(lambda: open_app("valcon-store"))), words="uninstall programs install store features")
+        card.row("Edit the launcher", "Rename, move or hide programs.", button("Open", lambda: self.do(lambda: open_app("kmenuedit"))), words="start menu", advanced=True)
 
     def set_terminal(self, name):
         write("kdeglobals", "General", "TerminalService", name)

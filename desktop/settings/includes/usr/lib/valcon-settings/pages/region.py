@@ -71,7 +71,7 @@ class Region(Page):
     name, title, icon = "region", "Time and language", "globe-symbolic"
     also = ("date", "time", "language", "clock")
     note = "Clock, time zone and the language of the desktop."
-    words = "time clock timezone language locale format region date"
+    words = "time clock timezone language locale format region date calendar week"
     more = (("kcm_clock", "Set the clock by hand"), ("kcm_regionandlang", "Other languages, numbers, money, paper size and units"))
 
     def build(self):

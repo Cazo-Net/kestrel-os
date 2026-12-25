@@ -59,7 +59,7 @@ class Accessibility(Page):
         self.text.control.chosen.connect(lambda v: self.do(lambda: set_text_size(v)))
         self.zoom = card.row("Magnifier", "Meta and + zooms in, Meta and - zooms out.", Switch(), words="zoom enlarge")
         self.zoom.control.chosen.connect(lambda on: self.do(lambda: set_effect("zoom", on)))
-        self.reader = card.row("Screen reader", "Reads out what is on the screen. Turn it off again with Meta+Alt+S.", Switch(), words="orca speech voice blind")
+        self.reader = card.row("Screen reader", "Reads out what is on the screen. Turn it off again with Meta+Alt+S.", Switch(), words="orca speech voice blind narrator")
         self.reader.control.chosen.connect(lambda on: self.do(lambda: set_access("ScreenReader", "Enabled", on)))
         self.filter = card.row("Color filter", "", Choice(FILTERS), words="color blind daltonism grayscale")
         self.filter.control.chosen.connect(lambda v: self.do(lambda: set_filter(v)))

@@ -202,6 +202,13 @@ class Wifi(unittest.TestCase):
             with self.assertRaisesRegex(Failed, "saved password for Home .* Forget"):
                 network.rejoin("Home", "u-1")
 
+    def test_someone_who_is_no_administrator_adds_a_network_for_herself(self):
+        for groups, kept in (((), True), (("netdev",), False), (("sudo",), False)):
+            with mock.patch.object(network, "run", return_value="") as run, mock.patch.object(network.os, "getgroups", return_value=[5]), \
+                    mock.patch.object(network.grp, "getgrall", return_value=[mock.Mock(gr_name=g, gr_gid=5) for g in groups]):
+                network.join("Cafe")
+            self.assertEqual(run.call_args.args[-2:] == ("private", "yes"), kept, groups)
+
     def test_a_network_needs_a_name(self):
         dialog = network.Password(self.page, "", ask_name=True)
         go = next(b for b in dialog.findChildren(network.QDialogButtonBox)[0].buttons() if b.text().replace("&", "") == "Connect")

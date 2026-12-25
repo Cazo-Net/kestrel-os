@@ -208,7 +208,9 @@ class Window(QWidget):
 
     def open(self, name):
         """Open a page by its name, or search for the words when there is no such page."""
-        kind = self.kinds.get(name) or next((k for k in self.kinds.values() if name in k.also), None)
+        kinds = list(self.kinds.values())
+        kind = self.kinds.get(name) or next((k for k in kinds if name in k.also), None) \
+            or len(name) > 2 and next((k for k in kinds if any(each.startswith(name) for each in (k.name, *k.also))), None)
         if kind:
             self.leave_search()
             self.show_page(kind.name)

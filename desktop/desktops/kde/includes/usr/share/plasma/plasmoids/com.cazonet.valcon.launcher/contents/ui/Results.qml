@@ -16,6 +16,8 @@ ListView {
     property bool web          // the first result searches the web
     readonly property bool offered: count > 0 && web && !/^\S+:/.test(launcher.runnerModel.query)
 
+    readonly property var asking: ({"valcon-settings.desktop": "", "valcon-store.desktop": "--find="})     // how they are told what to look for
+
     function move(step) {
         sheet.pointing = false;
         choose(currentIndex + step);
@@ -26,6 +28,14 @@ ListView {
     }
     function start() {
         const row = chosen ? currentIndex : offered ? -1 : 0;
+        // Settings and the store found by one of their keywords go straight to what was typed.
+        const words = launcher.runnerModel.query.trim().toLowerCase();
+        const asked = row >= 0 && currentItem ? asking[currentItem.app] : undefined;
+        if (asked !== undefined && !currentItem.Accessible.name.toLowerCase().includes(words)) {
+            System.Shell.start(currentItem.app.replace(".desktop", ""), [asked + words]);
+            launcher.close();
+            return;
+        }
         // A few results, such as the examples of the help, only change what is typed.
         if (row >= 0 && row < count && model.trigger(row, "", null)) {
             launcher.close();
