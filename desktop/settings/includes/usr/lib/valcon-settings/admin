@@ -300,16 +300,35 @@ def on_battery(power=None):
     return bool(cables) and not any((cable / "online").read_text().strip() == "1" for cable in cables if (cable / "online").exists())
 
 
-def take_ready(ready=None, archives=None):
-    """Give apt what the background downloaded. apt checked each file against the signed list when it downloaded it, and
-    only compares the size of a file that lies in its folder. So one that was damaged since, for example by a power
-    cut, is left out here if it can't be read as a package, and removed after an install that failed (see updates)."""
-    ready, archives = ready or READY, archives or ARCHIVES
-    for package in sorted(ready.glob("*.deb")):
-        if run("dpkg-deb", "--info", str(package), check=False).returncode:
-            package.unlink(missing_ok=True)     # then it is downloaded again
-            continue
+def whole(package):
+    """Can every file in this package be read? "dpkg-deb --info" says yes for one whose contents are damaged."""
+    try:
+        return not subprocess.run(["dpkg-deb", "--fsys-tarfile", str(package)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  stdin=subprocess.DEVNULL).returncode
+    except OSError:
+        return False
+
+
+def drop_damaged(folder=None):
+    """Delete downloaded packages that can't be read, so that they are downloaded again. apt checked each against the signed
+    list when it downloaded it, and afterwards only compares the size of a file that lies in its folder. One that was
+    damaged since, for example by a power cut, would fail in every install."""
+    for package in sorted((folder or ARCHIVES).glob("*.deb")):
         try:
+            if package.is_file() and not whole(package):
+                package.unlink()
+        except OSError:
+            pass
+
+
+def take_ready(ready=None, archives=None):
+    """Give apt what the background downloaded, without what was damaged since."""
+    ready, archives = ready or READY, archives or ARCHIVES
+    drop_damaged(ready)
+    for package in sorted(ready.glob("*.deb")):
+        try:
+            if not package.is_file() or package.is_symlink():
+                continue
             half = archives / f".{package.name}.valcon"
             shutil.move(package, half)     # the folders may be on different disks
             half.replace(archives / package.name)
@@ -383,8 +402,7 @@ def updates(what):
             # An install that stopped halfway: finish what is unpacked, get what is missing, then go on.
             note_failed(run("dpkg", "--force-confdef", "--force-confold", "--configure", "-a", check=False))
             note_failed(in_turn(*upgrade[:7], "--fix-broken", "--no-remove", "install"))     # an update never removes a program
-            # A downloaded file that was damaged on the disk since would fail again and again: apt keeps a file of the right size.
-            run("apt-get", "clean", check=False)
+            drop_damaged()     # only these are downloaded again; the others install without a connection
             if (done := in_turn(*upgrade)).returncode:
                 note(done)
                 sys.exit(plain(done, "Some updates may be installed already."))

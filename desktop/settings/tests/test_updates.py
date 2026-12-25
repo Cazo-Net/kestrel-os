@@ -44,7 +44,7 @@ class Waiting(unittest.TestCase):
         self.log = pathlib.Path(self.folder.name, "log/updates.log")
         self.ready, self.archives, self.power = (pathlib.Path(self.folder.name, name) for name in ("ready", "archives", "power"))
         self.archives.mkdir()
-        self.admin["updates"].__globals__.update(OLDER_LINUX="/none", LOG=self.log, READY=self.ready, ARCHIVES=self.archives, POWER=self.power,
+        self.admin["updates"].__globals__.update(whole=lambda package: "damaged" not in package.name, OLDER_LINUX="/none", LOG=self.log, READY=self.ready, ARCHIVES=self.archives, POWER=self.power,
                                                  OLD_NAMES=pathlib.Path("/none"))
         self.clock, self.ran = 0, []
 
@@ -146,8 +146,12 @@ class Waiting(unittest.TestCase):
 
     def test_an_install_that_stops_halfway_is_repaired(self):
         broke = "E: Sub-process /usr/lib/valcon-undo/dpkg returned an error code (1)"
+        for name in ("good", "damaged"):
+            (self.archives / f"{name}_2_all.deb").write_text(name)
+        (self.archives / "folder.deb").mkdir()
         self.apt(install=[broke, ""])
-        self.assertEqual(self.ran, ["list", "download", "install", "finish", "repair", "clean", "install"])     # clean: a damaged download
+        self.assertEqual(self.ran, ["list", "download", "install", "finish", "repair", "install"])
+        self.assertEqual(sorted(path.name for path in self.archives.iterdir()), ["folder.deb", "good_2_all.deb"])     # a damaged download goes, the others stay
         self.assertRegex(self.failed(install=[broke]), "^One update could not be finished, also after a repair. Some updates may be installed already.")
 
     def test_words_that_valcon_does_not_know(self):
@@ -189,11 +193,12 @@ class Waiting(unittest.TestCase):
     def test_the_install_takes_what_the_background_downloaded(self):
         self.background()
         (self.ready / "a_2_all.deb").write_text("package")
-        (self.ready / "c_2_all.deb").write_text("damaged")
+        (self.ready / "damaged_2_all.deb").write_text("damaged")
         (self.ready / "partial/b_2_all.deb").write_text("half")
-        self.apt(**{"dpkg-deb": ["", "dpkg-deb: error: 'c_2_all.deb' is not a Debian format archive"]})
+        (self.ready / "0.deb").mkdir()     # nothing that stops the others
+        self.apt()
         self.assertEqual(sorted(path.name for path in self.archives.iterdir()), ["a_2_all.deb"])
-        self.assertEqual(sorted(path.name for path in self.ready.iterdir()), ["partial"])
+        self.assertEqual(sorted(path.name for path in self.ready.iterdir()), ["0.deb", "partial"])
 
     def test_the_background_never_waits_and_never_speaks(self):
         self.assertEqual(self.background(list=[TAKEN[1]]), ["list"])
