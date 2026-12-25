@@ -12,6 +12,7 @@ os.environ.pop("XDG_CONFIG_HOME", None)
 sys.path[:0] = ["/usr/lib/valcon-settings", "/usr/lib/valcon"]
 sys.dont_write_bytecode = True
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLabel, QSlider
 
 app = QApplication([])
@@ -49,6 +50,7 @@ class Names(unittest.TestCase):
         row.control.chosen.connect(heard.append)
         row.control.parts[1].click()    # as a screen reader does
         self.assertEqual((heard, row.control.value(), row.control.accessibleDescription()), (["right"], "right", "Right"))
+        self.assertEqual({part.focusPolicy() for part in row.control.parts}, {Qt.FocusPolicy.NoFocus})   # one stop for Tab, not two
         row.control.set_options((("up", "Up"),))
         self.assertEqual([part.accessibleName() for part in row.control.parts], ["Up"])
 

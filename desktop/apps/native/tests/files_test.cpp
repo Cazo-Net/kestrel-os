@@ -980,6 +980,44 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			QVERIFY(item.name() != "a.txt" && item.name() != "sub");
 	}
 
+	/** A browser copies a picture together with a piece of the page. */
+	void pastePictureFromABrowser()
+	{
+		Folder f;
+		Shown w(url(f()));
+		if (!canCopy())
+			QSKIP("Another program copied something before, and now it takes a real key");
+		QTimer yes;	// the question has a loop of its own, so nothing after it runs meanwhile
+		connect(&yes, &QTimer::timeout, &yes, [] {
+			if (auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+				question->accept();
+		});
+		yes.start(200);
+		auto *page = new QMimeData;
+		page->setHtml("<img src=x>");
+		page->setImageData(QImage(8, 8, QImage::Format_RGB32));
+		page->setData("image/png", "a picture");
+		QApplication::clipboard()->setMimeData(page);
+		w.run("paste");
+		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList("pasted file.png"), 10000);
+		QCOMPARE(read(f("pasted file.png")), "a picture");
+
+		yes.stop();
+		int questions = 0;
+		QTimer no;
+		connect(&no, &QTimer::timeout, &no, [&questions] {
+			if (auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+				++questions;
+				question->reject();
+			}
+		});
+		no.start(200);
+		w.run("paste");
+		QTest::qWait(1500);
+		QCOMPARE(questions, 1);	// and no error after it
+		QCOMPARE(f.list().size(), 1);
+	}
+
 	void aNameThatIsTooLong()
 	{
 		Folder f;
@@ -1801,6 +1839,35 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(Network::withName(QUrl("smb://bob@pc/music")), QUrl("smb://bob@pc/music"));
 		QCOMPARE(Network::withName(QUrl("smb://other/music")), QUrl("smb://other/music"));
 		QCOMPARE(Network::withName(QUrl("smb:/")), QUrl("smb:/"));
+	}
+
+	void aNetworkFolderIsKeptOnce()
+	{
+		PlacesModel places;
+		const auto known = [&places](const QUrl &url) {
+			int found = 0;
+			for (int row = 0; row < places.rowCount(); ++row)
+				found += places.url(places.index(row, 0)) == url;
+			return found;
+		};
+		const QUrl folder("smb://ann@pc/photos");
+		places.keep("photos", folder);
+		QTRY_COMPARE(known(folder), 1);
+		places.keep("photos", folder);
+		QTest::qWait(200);
+		QCOMPARE(known(folder), 1);
+	}
+
+	void aDiskWithALinuxSystemKeepsItsOwner()
+	{
+		QTemporaryDir disk;
+		const QDir top(disk.path());
+		QVERIFY(top.mkpath(u"Films/etc"_s));
+		QVERIFY(!PlacesModel::hasSystem(disk.path()));
+		QVERIFY(top.mkpath(u"@/etc"_s));	// as on a disk with Btrfs
+		QVERIFY(QFile::link(u"../usr/lib/os-release"_s, top.filePath(u"@/etc/os-release"_s)));	// leads nowhere here
+		QVERIFY(PlacesModel::hasSystem(disk.path()));
+		QVERIFY(PlacesModel::hasSystem(top.filePath(u"@"_s)));
 	}
 
 	void disksInPlainWords()

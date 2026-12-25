@@ -21,24 +21,10 @@ LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p
                     r"|<thead>.*?</thead>| The service is built and not switched on yet\.", re.S)
 # Where the pages are behind the system. Take a line out once the website says it right.
 CORRECTIONS = {
-    "Valcon can't run it as it is. Double-click its installer, and the store shows the same app for Valcon or the closest one.":
-        'Double-click it. Valcon Store shows the same app for Valcon first, if there is one, and "Run it" runs the Windows program '
-        "behind a seal. Drivers, the newest Office and Adobe's programs don't work.",
-    "It never runs the installer.": 'It runs the Windows program only when you press "Run it" or "Run the Windows version".',
-    "With a Windows installer in place of that, it shows the matching app.":
-        "With a Windows program in place of that, it shows the matching app, and can run the file.",
-    "Make the next restart one for games with strict anti-cheat.":
-        "Needs the account for games first. Checks this computer and, if it fits, makes the next restart one for games with strict anti-cheat.",
-    "\n- `gitleaks dir -s .`: Scan a folder that is not a git project at all.": "",  # this version has no "dir"
-    "Wallpaper: one of 15, or your own picture.": "Wallpaper: one of Valcon's, or your own picture.",
-    "An installation needs a disk of 20 GB or more.": "An installation needs a disk of 12 GB or more; 20 GB is better.",
-    "- Disk: 20 GB or more": "- Disk: 12 GB or more; 20 GB is better",
-    "You install the rest with `sudo apt update && sudo apt upgrade`.":
-        'You install the rest in Settings, Security, Updates, "Install all", or with `sudo apt update && sudo apt upgrade`.',
-    " In the version that is being finished": "",
-    "Ctrl+1 to Ctrl+4: Overview, traffic, programs, connections": "Ctrl+1 to Ctrl+5: Overview, traffic, programs, connections, processor",
-    "- Ctrl+R, Ctrl+S: On the traffic page: record, or save a table": "- Ctrl+R, Ctrl+S, Ctrl+H: On the traffic page: record, save a table, history",
-    "Save power, balanced or full speed": "Save power, balanced or full power",
+    "Neither comes with a password list: bring your own, or build one. The discovery lists under `/usr/share/seclists/Discovery` are for web paths, not passwords.":
+        "Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Credentials`. You can also bring your own.",
+    "Only the lists for discovery are included. Password lists for John and Hashcat are not.":
+        "The lists for discovery are included, and two of common passwords in `Passwords/Common-Credentials`. rockyou is not.",
     # The look since Valcon 0.2.0. The website shows it when that version is out.
     "Restart the bar and the dock.":
         "Restart the bar.",
@@ -52,14 +38,14 @@ CORRECTIONS = {
         "When the bar hides:",
     "\n- `valcon-desktop bar-hiding autohide`: Show the bar at the top only at the edge. `none` keeps it.":
         "",
+    "opens with the Valcon OS button":
+        "opens with the falcon in the bar",
     "- Top bar: appears when the pointer touches the top edge. It has the Valcon OS button on the left, the date and time in the middle, and sound, network and power on the right.":
         "- Bar: in three pieces along the lower edge. The falcon, which opens the Start menu, and your applications are on the left, the date and time in the middle, and sound, network and power on the right.",
     "\n- Dock: the applications you use most, at the bottom. It hides when a window needs the space.":
         "",
     "move the dock, keep the top bar in view,":
         "move the bar, choose when it hides,",
-    "The new look — the dock, the thin top bar and the new Start menu — is now the default.":
-        "The new look, called Plume, with the bar in three pieces and the new Start menu, is now the default.",
     "- Hide the bar at the top: It appears when the mouse reaches the edge":
         "- Hide the bar: It appears when the mouse reaches the edge",
     "- Place of the dock:":
@@ -68,11 +54,9 @@ CORRECTIONS = {
         "### The bar is gone or stuck",
     "- The bar at the top may be hidden. Move the mouse to the upper edge.\n- The dock makes room when a window needs its place.":
         "- The bar may be hidden. Move the mouse to the lower edge.\n- If it was deleted, `valcon-desktop reset` brings it back, with the rest of the look that Valcon came with.",
-    "\n### Time and language\n": """
-### Games
-`valcon-settings games`. Game mode, frame limit, frame counter, your games, and "Does my game run?".
-### Time and language
-"""}
+    "The new look — the dock, the thin top bar and the new Start menu — is now the default. What is left for it is a test on more real computers.\nA calmer look, Plume, comes next: dark feathers, warm colors, one bar at the bottom in three pieces, and a Start menu with two columns. This chapter changes when it is finished.":
+        "The new look, called Plume, with the bar in three pieces and the new Start menu, is now the default. For the whole desktop, what is left is a test on real computers.",
+}
 BLOCKS = {"p", "li", "tr", "dt", "h2", "h3", "h4", "pre", "div"}
 
 

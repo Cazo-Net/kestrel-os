@@ -371,7 +371,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Hanken Valcon", the letters of the desktop, from the font Hanken Grotesk |

@@ -2,7 +2,7 @@
 ## What is on the screen
 The desktop is KDE Plasma. The logo, wallpapers, launcher, window frames, start menu and login screen were made for Valcon.
 - Bar: in three pieces along the lower edge. The falcon, which opens the Start menu, and your applications are on the left, the date and time in the middle, and sound, network and power on the right.
-- Launcher: opens with the Valcon OS button or the Meta key, which is the Windows key on most keyboards. Type to find applications, files and settings.
+- Launcher: opens with the falcon in the bar or the Meta key, which is the Windows key on most keyboards. Type to find applications, files and settings.
 - Workspaces: four separate desktops, so that each part of a job can have its own.
 ## Startup and shutdown
 One picture carries the whole start. A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready. It wears the colors of your theme once Valcon is installed. When you shut down, the falcon is there again.

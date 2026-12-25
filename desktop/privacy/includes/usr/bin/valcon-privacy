@@ -6,7 +6,8 @@ usage: valcon-privacy COMMAND
   status [--json]     what is true right now
   list [--json]       the VPNs you added
   address             your own address inside the VPN
-  import FILE [NAME]  add a WireGuard (.conf) or OpenVPN (.ovpn) file; does not connect
+  import FILE [NAME [USER]]
+                      add a WireGuard (.conf) or OpenVPN (.ovpn) file; does not connect
   remove NAME
   on [NAME]           connect; without a name, the last one used
   off                 disconnect and remove the block
@@ -46,9 +47,13 @@ def block(*args):
 def nmcli(*args):
     """nmcli and not libnm, because it waits for the result and can ask for a password through the desktop."""
     from vpn import Problem
-    p = subprocess.run(["nmcli", "--wait", "45", "connection", *args], text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    # Long enough to type a password and a code from a phone.
+    p = subprocess.run(["nmcli", "--wait", "180", "connection", *args], text=True, capture_output=True, stdin=subprocess.DEVNULL)
     if p.returncode:
-        raise Problem((p.stderr or p.stdout).strip().splitlines()[0].removeprefix("Error: "))
+        said = (p.stderr or p.stdout).strip()
+        if "vpn.secrets" in said:
+            raise Problem("The VPN's server did not let you in. Check the password, and the user name that you gave with the file.")
+        raise Problem(said.splitlines()[0].removeprefix("Error: "))
 
 
 def last(switch):
@@ -151,7 +156,7 @@ def main():
                 if not (own := state.address()):
                     raise Problem("No VPN gives this computer an address now.")
                 print(own)
-            case ["import", path, *name] if len(name) < 2:
+            case ["import", path, *name] if len(name) < 3:
                 print(f"Added {switch.add(path, *name)}. It is off.")
             case ["remove", name]:
                 connection = switch.find(name)

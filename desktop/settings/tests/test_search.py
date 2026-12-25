@@ -93,7 +93,7 @@ class Search(unittest.TestCase):
                              "clipboard history": "Clipboard after a restart", "narrator": "Screen reader", "on-screen keyboard": "Keyboard on the screen",
                              "screen saver": "Lock the screen after", "taskbar": "Place of the bar", "task manager": "Every running program",
                              "airplane mode": "Flight mode", "change password": "Users", "sign in options": "Users", "switch user": "Users", "system restore": "Updates", "power options": "Power and battery",
-                             "event viewer": "Timeline", "startup apps": "Apps", "night light": "Night light", "volume mixer": "Sound"}.items():
+                             "event viewer": "Timeline", "startup apps": "Apps", "night light": "Night light", "projector": "Screen", "volume mixer": "Sound"}.items():
             with self.subTest(words):
                 self.window.search.setText(words)
                 self.build_all()

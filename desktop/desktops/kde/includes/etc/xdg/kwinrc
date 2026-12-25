@@ -24,6 +24,9 @@ magiclampEnabled=true
 # a longer push, which a virtual machine's pointer cannot give.
 [Windows]
 ElectricBorderPushbackPixels=0
+# When the Start menu or the quick panel closes, the window that was in use has the keyboard again,
+# also when it is on another screen than the bar.
+SeparateScreenFocus=false
 
 [Effect-magiclamp]
 AnimationDuration=460

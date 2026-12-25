@@ -39,6 +39,30 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">typing</annotate>
   </action>
+  <action id="com.cazonet.valcon.settings.vpn">
+    <description>Install what a company's VPN needs</description>
+    <message>Enter your password to install what this kind of VPN needs.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">vpn</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.proxy">
+    <description>Set the proxy for updates</description>
+    <message>Enter your password to change the proxy that updates go through.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">proxy</annotate>
+  </action>
   <action id="com.cazonet.valcon.settings.language">
     <description>Make another language ready</description>
     <message>Enter your password to get this language for the desktop, Firefox and the spelling.</message>

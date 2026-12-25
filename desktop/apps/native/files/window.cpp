@@ -99,6 +99,23 @@ static bool areIn(const QList<QUrl> &urls, const QUrl &folder)
 	});
 }
 
+/**
+ * A picture that was copied in a browser comes with a piece of its page, and KDE offers that first: the picture became a
+ * web page without a picture. This has the picture first. Nothing if no picture was copied that way.
+ */
+static QMimeData *pictureFirst(const QMimeData *data)
+{
+	const QString png = QStringLiteral("image/png"), page = QStringLiteral("text/html");
+	if (!data || data->hasUrls() || !data->hasFormat(png) || !data->hasFormat(page))
+		return nullptr;
+	auto *sorted = new QMimeData;
+	for (const QString &kind : {png, QStringLiteral("image/jpeg"), page}) {
+		if (data->hasFormat(kind))
+			sorted->setData(kind, data->data(kind));
+	}
+	return sorted;
+}
+
 /** Copies beside their originals get a new name without a question, as in other file managers. */
 static void nameQuietly(KIO::CopyJob *copy)
 {
@@ -944,7 +961,7 @@ void Window::connectPane(Pane *p)
 		p->setProperty("offered", true);	// not again each time something changes in there
 		if (const QUrl url = p->url(); !m_keep.isEmpty() && url.host() == m_keep.host() && url.path() == m_keep.path()) {
 			m_keep.clear();
-			m_model->addPlace(p->title(), url.adjusted(QUrl::RemovePassword), QStringLiteral("folder-remote"));
+			m_model->keep(p->title(), url.adjusted(QUrl::RemovePassword));
 		}
 	});
 	m_fields->addWidget(p->field());
@@ -1003,7 +1020,7 @@ void Window::offerChanges(QPointer<Pane> pane)
 	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
 		return;
 	const QString disk = m_model->removable(folder);
-	if (disk.isEmpty())
+	if (disk.isEmpty() || PlacesModel::hasSystem(folder.toLocalFile()))
 		return;
 	pane->notice()->offer(QStringLiteral("You can only read what is on this disk, because it was set up on another computer."), QStringLiteral("Allow changes"), [this, pane, folder, disk] {
 		QDBusMessage ask = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.UDisks2"), disk, QStringLiteral("org.freedesktop.UDisks2.Filesystem"), QStringLiteral("TakeOwnership"));
@@ -1720,7 +1737,10 @@ void Window::paste(const QUrl &folder)
 	const bool beside = areIn(from, folder), cut = !from.isEmpty() && KIO::isClipboardDataCut(data);
 	if (cut && (beside || (s_moving && s_moved == from)))
 		return;	// they are there already, or on their way
-	KIO::PasteJob *job = KIO::paste(data, folder);
+	QMimeData *sorted = pictureFirst(data);
+	KIO::PasteJob *job = KIO::paste(sorted ? sorted : data, folder);
+	if (sorted)
+		sorted->setParent(job);
 	if (cut) {
 		s_moving = job;
 		s_moved = from;
@@ -1729,7 +1749,10 @@ void Window::paste(const QUrl &folder)
 		connect(job, &KIO::PasteJob::copyJobStarted, this, &nameQuietly);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	connect(job, &KJob::result, this, [](KJob *done) {
+		if (done->error() && done->error() != KIO::ERR_NO_CONTENT)	// that is a "Cancel" at the name, and has no text
+			done->uiDelegate()->showErrorMessage();
+	});
 	QPointer<Pane> p = pane();
 	p->expect();
 	connect(job, &KIO::PasteJob::itemCreated, this, [p, folder](const QUrl &url) {

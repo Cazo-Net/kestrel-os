@@ -120,3 +120,14 @@ replace(notices / "FullRepresentation.qml", lambda text: text.replace(
 for name in ("appmenubar", "defaultPanel", "emptyPanel"):
     replace(plasma / f"layout-templates/org.kde.plasma.desktop.{name}/metadata.json",
             lambda text: json.dumps(json.loads(text) | {"NoDisplay": True}, ensure_ascii=False, indent=4) + "\n")
+
+# In the clipboard's list the text of the chosen entry fades out below its buttons. Without a graphics card
+# that drew nothing, so the text was gone. There it ends beside the buttons. The program has these files built in and
+# takes them from there, unless "prefer" is gone.
+SOFTWARE = "GraphicsInfo.api === GraphicsInfo.Software"
+clipboard, = pathlib.Path("/usr/lib").glob("*/qt6/qml/org/kde/plasma/private/clipboard")
+replace(clipboard / "ClipboardItemDelegate.qml", lambda text: text.replace(
+    "visible: !menuItem.ListView.isCurrentItem\n", f"visible: !menuItem.ListView.isCurrentItem || {SOFTWARE}\n").replace(
+    "implicitWidth + expandButtonLoader.anchors.rightMargin\n", "implicitWidth + expandButtonLoader.anchors.rightMargin\n"
+    f"                + ({SOFTWARE} && menuItem.ListView.isCurrentItem ? toolButtonsLoader.width : 0)\n"))
+replace(clipboard / "qmldir", lambda text: "".join(line for line in text.splitlines(True) if not line.startswith("prefer ")))

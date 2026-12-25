@@ -121,7 +121,7 @@ In a chat, these words begin with a slash
 - `valcon-gaming info`: What the separate account for games would change.
 - `sudo valcon-gaming install`: Add that account. `remove` takes it away and keeps the games. `--delete-games` deletes those too.
 - `sudo valcon-gaming windows`: Make the next restart one into Windows, if it is on the same computer.
-- `sudo valcon-gaming anticheat`: Needs the account for games first. Checks this computer and, if it fits, makes the next restart one for games with strict anti-cheat.
+- `sudo valcon-gaming anticheat`: Check this computer and, if it fits, make the next restart one for games with strict anti-cheat. It needs the account for games first.
 ### CAZO EASM
 - `valcon login`: Save your key for CAZO's service.
 - `valcon scan example.com --type quick`: Scan a domain from CAZO's servers. Without `--type`, it is a full scan.

@@ -30,6 +30,9 @@ SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | 
                                       r"|\bgithub_pat_\w{20,}|\bgl[a-z]{2,6}-[\w-]{16,}|\bsk-[\w-]{20,}|\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_\w{16,}|\bnpm_[A-Za-z0-9]{30,}"
                                       r"|\bpypi-[\w-]{30,}|\bAIza[\w-]{30,}|\bGOCSPX-[\w-]{20,}|\bSG\.[\w-]{16,}\.[\w-]{16,}|\bhf_[A-Za-z0-9]{30,}|\bdckr_pat_[\w-]{20,}"
                                       r"|\bhooks\.slack\.com/(?:services|workflows)/[\w/-]{10,}|\bdiscord(?:app)?\.com/api/webhooks/[\w/-]{10,}")),
+           ("a password hash", re.compile(r"[$](?:[1-7y]|2[abxy]|P|H|S|apr1|scrypt|argon2\w*|pbkdf2[\w-]*|krb5\w*)[$][^\s\"':]{8,}|\{(?:s?sha\d*|s?md5|crypt|pbkdf2[\w-]*)\}[\w+/=$.]{8,}"
+                                          r"|\bscram-sha-\d+[$][^\s\"']{8,}|\bpbkdf2_\w+[$][^\s\"']{8,}", re.I)),
+           (MAYBE := "what can be a password hash", re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", re.I)),     # or a number of something else
            ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)"))]
 # A setting with a password or key, as in a file that a server gave away. A value of stars is covered already. A value without
 # quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
@@ -56,9 +59,10 @@ LOOK = re.compile(r"""\*{4}|(?<!by)(?<!com)pass(?!ed\b|es\b|ing\b|ive|age|enger|
     |pwd|psk|\bpin\b|\botp\b|secret|token|credential|\bcreds?\b|key\W{0,8}[:=]|[_-]key|(?:api|access|private|encryption)[ ]?key|cookie|sess(?:ion)?[ _-]?id|bearer|jwt
     |authori[sz]ation|\bauth\b|auth[_-]|\bhash|\bsalt\b|signature|\bsig=|community|[$][\w-]{1,12}[$]|\bAKIA|\bAIza|\beyJ|\bbasic\s+[\w+/=]{6}
     |(?<![a-z])(?:pw|pswd|mdp|clave)(?![a-z])|(?<![0-9a-f])[0-9a-f]{32}
-    |github_pat|\bgl[a-z]{2,6}-\w|\bsk-\w|\b[rs]k_\w|\bnpm_\w|webhook|hooks[.]slack
+    |scram-sha|\{s?(?:sha|md5)|\{crypt|github_pat|\bgl[a-z]{2,6}-\w|\bsk-\w|\b[rs]k_\w|\bnpm_\w|webhook|hooks[.]slack
     |(?<!\S)(?:-u|--user|--proxy-user)\b|(?<!\S)-p[^\s\d]|[^\s/:@]{1,60}[:/][^\s/@]{1,200}@|//[^\s/@]{1,200}@""", re.I | re.X)
 # Most keys are long and mix digits, large and small letters. This also finds those of a service that nobody listed here.
+PICTURED = re.compile(r"(\bdata:image/[\w.+-]{1,20};base64,)([\w+/=]{40,})", re.I)      # a page's source can hold thousands of such lines
 RANDOM = re.compile(r"(?<!\w)(?=\w*[0-9])(?=\w*[A-Z])(?=\w*[a-z])\w{20,}")
 
 
@@ -140,8 +144,17 @@ def held(text):
     return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
 
 
+def alike(one, two):
+    """Whether two paragraphs look like entries of the same list."""
+    begins = [p[0].strip()[0] for p in (one, two)]
+    return len(one) == len(two) and (begins[0] == begins[1] if not all(c.isalnum() for c in begins) else max(len(x.split()) for x in one + two) < 4)
+
+
 def to_look_at(text):
-    """The lines of a text that can hold something secret, each with what stands below it, up to the next empty line. If that is less than three lines, the next paragraph too."""
+    """The lines of a text that can hold something secret, each with what stands below it, up to the next empty line. If that is less than three lines, the next paragraph too,
+    and those after it that look the same, because a list can have an empty line after each entry.
+    """
+    text = PICTURED.sub(lambda m: f"{m[1]}[{len(m[2])} characters of a picture]", text)
     lines, found = text.split("\n"), set()
     parts, start = [], None       # where each paragraph begins and ends
     for n, row in enumerate([*lines, ""]):
@@ -150,6 +163,10 @@ def to_look_at(text):
         elif start is not None:
             parts.append((start, n))
             start = None
+    ends = list(range(len(parts)))      # with which paragraph the list of each one ends
+    for k in reversed(ends[:-1]):
+        if alike(lines[slice(*parts[k])], lines[slice(*parts[k + 1])]):
+            ends[k] = ends[k + 1]
     part, last = 0, 0
     for _, look in SECRETS:      # these also know keys that no word tells
         for m in look.finditer(text):
@@ -164,6 +181,7 @@ def to_look_at(text):
             while below < 3 and to + 1 < len(parts):
                 to += 1
                 below += parts[to][1] - parts[to][0]
+            to = ends[to]
             found.update(range(max(n, last), parts[to][1]))
             last = max(last, parts[to][1])
     return [lines[n] for n in sorted(found) if lines[n].strip()]
@@ -183,7 +201,7 @@ def mask(text):
     for look in VALUES:
         text = look.sub(r"\1********", text)
     for what, look in SECRETS:
-        if what != "a cookie" and look not in VALUES:      # a cookie's name says something, so the tester covers that by hand
+        if what not in ("a cookie", MAYBE) and look not in VALUES:      # a cookie's name says something, so the tester covers that by hand
             text = look.sub("********", text)
     return text
 

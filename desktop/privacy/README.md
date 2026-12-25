@@ -4,6 +4,7 @@ A switch for your own VPN, a block for everything outside it, and a separate bro
 uses Tor. All of it is off until you turn it on.
 
     valcon-privacy import FILE      # a WireGuard .conf or OpenVPN .ovpn file; does not connect
+    valcon-privacy import FILE NAME USER   # when its server wants a user name, as companies' do
     valcon-privacy on [NAME]
     valcon-privacy block on         # nothing leaves outside the VPN
     valcon-privacy status           # what is true right now (--json for programs)
@@ -103,7 +104,7 @@ VPN rest while it is open, and come back when the sign-in worked, when the windo
 after ten minutes, even if the program was killed.
 
 To notice such a network, Valcon asks deb.debian.org for one page after joining it. A message with
-a button appears when something else answers. With the VPN or the block on, it asks nothing.
+a button appears when something else answers, and another when nothing answers at all. With the VPN or the block on, it asks nothing.
 Settings, Internet, "Notice sign-in pages" turns this off.
 
 ## Private name lookups
@@ -131,6 +132,9 @@ Names that end in local, lan, internal, intranet, corp, home or private are not 
 - While a network's sign-in page is open, the block and the VPN rest, for ten minutes at most.
   Programs that are open can reach the network, and the internet once it lets them, in this time.
 
+- VPNs added elsewhere, such as Cisco's or Fortinet's in Settings, are not part of the switch. It says
+  when one is on, and the block cuts it off.
+
 ## Test
 
     sudo tests/run.sh                    # leaks, a hotel's page, name lookups, Tor and a restart, in small virtual machines
@@ -142,6 +146,5 @@ The first makes its own small internet with a router, DNS, a web site, VPN serve
 network, and records what crosses the cable. It first checks that each way to leak is seen with
 the VPN off.
 
-Not tested: the real Quad9 and Cloudflare, a real hotel's network, a commercial VPN (only a file of the form that Proton's have), a VPN that asks for a
-password, the real Tor network, Wi-Fi, mobile modems and other physical hardware, and waking from
+Not tested: the real Quad9 and Cloudflare, a real hotel's network, a commercial VPN (only a file of the form that Proton's have), the real Tor network, Wi-Fi, mobile modems and other physical hardware, and waking from
 sleep.

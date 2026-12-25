@@ -23,6 +23,11 @@ ROOM = 2100   # characters of notes for one question; a computer without a graph
 PIECE = 1100  # the longest part of the handbook that goes along as one
 LEAST = 4.5   # below this score, a part has nothing to do with the question
 NEAR = 0.6   # a part goes along if its score is at least this share of the best one's
+WHOLE = 700   # a part of up to this many characters stays as it is
+# When the best part is shown as the answer. Set with 300 questions whose parts were judged one by one, see README.md.
+SCORE, HAS, TITLE, AHEAD, STORY = 0.45, 0.6, 0.5, 0.1, 11.5
+WHAT_IS = re.compile(r"\W*what(?:.?s| is| are| does)\W+(?:the |a )?(?:valcon.?s? )?(.+?)(?: do| for)?\W*", re.I)
+SITE = "https://valcon.cazonet.org/docs/"
 KEEP = 0.4    # a point of a list stays if it fits at least this well, next to the best one
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
 INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|#]+)+)")
@@ -40,7 +45,9 @@ had has have having he hello help her here hey him his hi how i if in into is is
 many may maybe me might more most much must my need needs new next no not nothing now of off ok on one only or other our out over own
 please put really right same say says see she should so some something still such take tell than thank thanks that the their them then
 there these they thing things this those through to too try trying up us use used using ve very want wanted wants was way we well were
-what when where which while who whole why will with without won work working works would yet you your valcon""".split())
+what when where which while who whole why will with without won work working works would yet you your valcon
+wheres whats hows whos theres heres im ive id dont cant wont didnt isnt arent doesnt wasnt couldnt shouldnt wouldnt havent hasnt gonna wanna
+pls plz thx anyone someone somehow actually basically explain""".split())
 # What people say, and what Valcon's texts call it
 MEANS = {
     "app": "program", "application": "program", "software": "program", "uninstall": "remove", "delete": "remove", "exe": "windows program",
@@ -84,7 +91,7 @@ MEANS |= {stem(w): m for w, m in MEANS.items() if stem(w) not in MEANS}  # also 
 
 def split(text):
     text = KEYS.sub(" ", WINDOWS.sub(lambda m: f" {CALLED[re.sub(r'[ +-]+', ' ', m[0])]} ", text.lower()))
-    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("wordlist", "word list"),
+    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("wordlist", "word list"), ("back up", "backup"), ("backing up", "backup"),
                      ("next to", "beside"), ("side by side", "beside")):
         text = text.replace(two, one)
     return [w for w in re.findall(r"[a-z0-9]+", re.sub(r"n't\b|'\w\b", "", text)) if (len(w) > 1 or w.isdigit()) and w not in COMMON]
@@ -101,6 +108,7 @@ class Section:
     heads: frozenset  # the words of the title and the keywords, which count more
     counts: Counter
     length: int
+    page: str = ""    # the page of the website's documentation, or nothing for a note
 
 
 def pairs(found):
@@ -108,13 +116,13 @@ def pairs(found):
     return [f"{a} {b}" for a, b in zip(found, found[1:])]
 
 
-def section(title, body, keywords="", above="", asked=None):
+def section(title, body, keywords="", above="", asked=None, page=""):
     heads = frozenset(words(f"{title} {keywords}"))
     lines = [words(line) for line in [above, title, *body.splitlines()]]
     counts = Counter(w for line in lines for w in line + pairs(line))
     title = f"{above}, {title}" if above else title
     counts.update(set(words((asked or {}).get(title, ""))))
-    return Section(title, body, heads, counts, sum(map(len, lines)))
+    return Section(title, body, heads, counts, sum(map(len, lines)), page)
 
 
 def pieces(text):
@@ -139,6 +147,11 @@ def sections(folder=FOLDER, handbook=None):
         keywords, body = (first[9:], rest) if first.startswith("Keywords:") else ("", body)
         if body.strip():
             found.append(section(title.lstrip("# "), body.strip(), keywords))
+    for path in sorted((folder.parent / "answers").glob("*.md")):  # short answers to what people ask most
+        for block in re.split(r"^(?=## )", path.read_text(errors="replace"), flags=re.M)[1:]:
+            title, _, body = block.partition("\n")
+            keywords, _, body = body.partition("\n") if body.startswith("Keywords:") else ("", "", body)
+            found.append(section(title.lstrip("# "), body.strip(), keywords.removeprefix("Keywords:")))
     handbook = handbook or folder.parent / "handbook"
     try:  # what people say for it: {title: words}
         asked = json.loads((handbook / "words.json").read_text())
@@ -151,8 +164,14 @@ def sections(folder=FOLDER, handbook=None):
             title = head.lstrip("# ")
             if head.startswith("## "):
                 above = title
-            found += [section(title, part.strip(), above="" if title == above else above, asked=asked) for part in pieces(body)]
+            found += [section(title, part.strip(), above="" if title == above else above, asked=asked, page=path.stem) for part in pieces(body)]
     return found
+
+
+def rarity(every):
+    """In how many parts each word is, and a function for what a word weighs: a rare one says more."""
+    known = Counter(w for s in every for w in s.heads | s.counts.keys())
+    return known, lambda w: math.log(1 + (len(every) - known[w] + 0.5) / (known[w] + 0.5))
 
 
 def rank(question, folder=FOLDER, before=""):
@@ -160,7 +179,7 @@ def rank(question, folder=FOLDER, before=""):
     what each word weighs. before is the question before it, which counts if this one points back with a word such as
     "it". This is the usual BM25 ranking, with the words of a title counted extra."""
     every = sections(folder)
-    known = Counter(w for s in every for w in s.heads | s.counts.keys())
+    known, rare = rarity(every)
     single = [w for w in known if " " not in w]
     wanted = {}
     for text, share in ((question, 1.0), (before if THIS.search(question) else "", 0.3)):
@@ -178,7 +197,7 @@ def rank(question, folder=FOLDER, before=""):
         for pair in pairs([stem(w) for w in asked]):
             wanted[pair] = max(wanted.get(pair, 0), share * 0.6)
     average = sum(s.length for s in every) / max(len(every), 1)
-    weight = {w: share * math.log(1 + (len(every) - known[w] + 0.5) / (known[w] + 0.5)) for w, share in wanted.items() if known[w]}
+    weight = {w: share * rare(w) for w, share in wanted.items() if known[w]}
     ranked = []
     for s in every:
         score = 0
@@ -194,6 +213,8 @@ def rank(question, folder=FOLDER, before=""):
 def fitting(body, weight):
     """A part without the points of its lists that have little to do with the question. A small model misses the one
     that matters among many, and reading them takes seconds."""
+    if len(body) < WHOLE:
+        return body
     lines = body.splitlines()
     worth = {}
     for i, line in enumerate(lines):
@@ -218,6 +239,69 @@ def lookup(question, folder=FOLDER, before="", room=ROOM):
         chosen.append(f"{s.title}:\n{body}")
         room -= len(body)
     return "\n\n".join(reversed(chosen))
+
+
+def named(s):
+    """Where a part comes from, for the user."""
+    title = s.title if ":" in s.title else s.title.replace(", ", ": ", 1)
+    return f'"{title}", {SITE}{s.page}/' if s.page else f'"{title}"'
+
+
+def find(question, folder=FOLDER, before=""):
+    """What the documentation has for a question: (the part that surely answers it or None, the nearest four, whether
+    these are worth a look). The language model has no hand in this: a small one tells even the right part wrongly."""
+    every = sections(folder)
+    plain = lambda text: re.sub(r"\W+", " ", text.lower()).strip()
+    if same := [s for s in every if plain(s.title) == plain(question)]:
+        return same[0], same, True
+    if name := WHAT_IS.fullmatch(question):  # "What is Valcon Recon?": the part with that name above it
+        name, asked = name[1].lower(), question.strip(" ?!.").lower()
+        for s in every:
+            if s.title.lower().rstrip("?") == asked or s.title.split(":")[0].lower().removeprefix("valcon ") == name:
+                return s, [s], True
+    ranked, weight = rank(question, folder, before)
+    asked, nearest = set(words(question)), [s for _score, s in ranked[:4]]
+    if not asked or not ranked or len(question.split()) < 2:
+        return None, nearest, False
+    _known, rare = rarity(every)
+    also = {w: set(words(MEANS.get(w, ""))) for w in split(question)}
+    also = {stem(w): others or set(words(MEANS.get(stem(w), ""))) for w, others in also.items()}
+    total = lambda found: sum(map(rare, found))
+    (score, best), title = ranked[0], set(words(ranked[0][1].title))
+    has = total(w for w in asked if {w, *also.get(w, ())} & (best.heads | best.counts.keys())) / total(asked)
+    named = total(title & asked.union(*also.values())) / total(title) if title else 0
+    ahead = 1 - ranked[1][0] / score if len(ranked) > 1 else 1
+    sure = score >= SCORE * 2.2 * sum(weight.values()) and has >= HAS and (named >= TITLE or ahead >= AHEAD)
+    return best if sure else None, nearest, has >= HAS or score >= STORY  # a story around it has many other words
+
+
+def fitted(s, question, folder=FOLDER, before=""):
+    return fitting(s.body, rank(question, folder, before)[1])
+
+
+def shown(s, question, folder=FOLDER, before=""):
+    """A part word for word, with its source."""
+    return f"From Valcon's documentation, {named(s)}:\n\n{fitted(s, question, folder, before)}"
+
+
+def known(name, folder=FOLDER):
+    """Whether the documentation has every word of a name, such as "rockyou"."""
+    asked = words(name.replace("_", " "))
+    return bool(asked) and all(any(w in s.counts for s in sections(folder)) for w in asked)
+
+
+def titled(question, folder=FOLDER):
+    """Whether one part is about exactly what a question names, such as "client mode"."""
+    asked = set(words(question))
+    return any(asked <= set(words(s.title)) for s in sections(folder)) if asked else False
+
+
+def unsure(parts):
+    """Where to look when no part surely answers a question."""
+    pages = "".join(f"{i}. {named(s)}\n" for i, s in enumerate(parts, 1))
+    return ("I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\n"
+            + (f"One of these parts may help. Type its number to read it:\n\n{pages}\n" if pages else "")
+            + f"You can also search in Valcon Settings (Meta+Shift+X), or read {SITE}.")
 
 
 def cves(text):

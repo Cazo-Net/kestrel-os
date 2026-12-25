@@ -10,6 +10,11 @@ that the program never used. `build.sh` builds the three packages with one patch
 | `plasma-integration` | The parts for files (KIO) and for Qt Quick are plugins of their own, loaded with a program that uses them, or for the first file dialog |
 | `kf6-kiconthemes` | The first SVG icon loads one picture plugin, not all thirty |
 
+It also builds `xdg-desktop-portal-kde`, which shows the file dialogs of Firefox and of apps from Flathub. When a
+program named no folder, the dialog for saving started in `/`, where nobody may save: "Save to PDF" in Firefox
+then saved nothing and said nothing. Now it starts where the program saved last, or in the documents. Firefox
+uses this dialog because `common/includes/usr/lib/firefox-esr/valcon.cfg` says so.
+
 Programs in Python also read Qt for Python's own files from a folder of compiled files, see
 `apps/includes/usr/lib/valcon-apps/pyside-start`.
 

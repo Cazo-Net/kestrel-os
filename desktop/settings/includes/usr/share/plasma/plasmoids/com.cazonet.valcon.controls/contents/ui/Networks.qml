@@ -121,7 +121,7 @@ ColumnLayout {
                             PC3.Label {
                                 Layout.fillWidth: true
                                 text: entry.used ? `Down ${entry.speed(entry.down)}, up ${entry.speed(entry.up)}` : entry.busy ? "Connecting…"
-                                    : entry.known ? "Saved" : entry.open ? "Open: others can read what is not encrypted" : "Needs a password"
+                                    : entry.known ? "Saved" : entry.open ? "Open: others can read what is not encrypted" : entry.simple ? "Needs a password" : "Needs a user name and password"
                                 opacity: 0.75
                                 elide: Text.ElideRight
                                 font: Kirigami.Theme.smallFont
