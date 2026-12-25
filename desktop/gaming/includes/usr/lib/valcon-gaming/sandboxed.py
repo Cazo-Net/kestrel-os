@@ -26,6 +26,7 @@ ASKED = steam.HOME / f".var/app/{APP}/.local/share/steam-wrapper/messages/no-inp
 
 class Steam(Launcher):
     OPEN = ""
+    WINDOW = "steam"  # without it the bar takes Steam's windows for "Gaming mode", whose entry is named steam.desktop
 
     def ready(self):
         return super().ready() and steam.ready(FOLDER)
