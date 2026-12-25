@@ -464,8 +464,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 One picture carries the whole start: the Valcon mark, small, flat and sharp, in the middle of a
 black screen. It stands in the same place in the start menu's first picture, in the boot screen,
 above the question for a disk's passphrase, on the login screen and until the desktop is ready.
-While the computer works, bright points draw the falcon's outline, and light fills it. Wherever the
-computer waits for the user, the falcon stands still in full light. Nothing else moves.
+Bright points draw the falcon's outline once, and light fills it. From then on it stays lit until the
+desktop is there, so the start looks like one start and not like several. While the computer works,
+a gleam passes over the falcon every 2.4 seconds. Wherever the computer waits for the user, the falcon
+stands still. Nothing else moves.
 
 | Step | Program | Files |
 | --- | --- | --- |
@@ -498,8 +500,9 @@ computer waits for the user, the falcon stands still in full light. Nothing else
 - **The boot screen leaves the processor to the starting system.** Only the falcon is drawn again,
   132 pixels wide, and its pictures are solid: Plymouth takes several times as long for
   transparent ones.
-- **A question for a passphrase stands below the mark.** The falcon waits in full light
-  meanwhile. The animation goes on when the disk is open.
+- **A question for a passphrase stands below the mark.** If the falcon isn't drawn to the end yet,
+  that goes on beside the question. Then it waits in full light, and the next gleam says that the
+  answer has come.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.

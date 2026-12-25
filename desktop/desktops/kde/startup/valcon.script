@@ -1,5 +1,6 @@
-// The boot screen, and the one for shutdown and restart: the Valcon mark, which light draws
-// again and again until the login screen or the desktop appears. Nothing waits for it.
+// The boot screen, and the one for shutdown and restart: the Valcon mark, which light draws once. Then
+// it stays lit, also above a question for a passphrase, and a gleam passes over it now and then until
+// the login screen or the desktop appears. Nothing waits for it.
 // scene.py draws the pictures, and generate.py fills in the @values@.
 //
 // The pictures are in /run/valcon-startup, where the initramfs puts them in the colors of the chosen
@@ -7,8 +8,9 @@
 
 LIGHTS = "../../../../../run/valcon-startup/";  // from this theme's folder
 PER_SECOND = @PER_SECOND@;
-ROUND = @ROUND@;                                // pictures until the light repeats itself
-AWAKE = @AWAKE@;                                // the picture that looks like the mark itself
+BEGIN = @BEGIN@;                                // the first picture of a round, after the falcon is drawn
+LAST = @LAST@;                                  // the picture that stays for the rest of a round
+ROUND = @ROUND@;                                // pictures in a round
 
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
@@ -72,11 +74,12 @@ fun arrange() {
 
 seconds = 0;      // since the boot screen program started
 clock = 0;        // since the light began, as the pictures count
-if (leaving) clock = AWAKE / PER_SECOND;        // The screen before this one showed the mark.
+if (leaving) clock = BEGIN / PER_SECOND;        // The screen before this one showed the mark.
 ready = 0;
 shown = -1;
 ended = 0;        // whether the light has gone
 asking = 0;
+rest = 0;         // where "clock" waits during a question: at the begin of a round
 before = 0;       // "seconds" at the last refresh
 pace = 1;         // time between two pictures on average, in pictures
 step = 1;         // how many pictures the light moves on at once
@@ -107,8 +110,10 @@ fun refresh() {
         global.before = seconds;
     }
     stride();
-    if (asking || ended) return;
-    number = Math.Int(clock * PER_SECOND + 0.5) % ROUND;
+    if (ended) return;
+    if (asking) global.clock = Math.Min(clock, rest);
+    number = Math.Int(clock * PER_SECOND + 0.5);
+    if (number > BEGIN) number = Math.Min(BEGIN + (number - BEGIN) % ROUND, LAST);
     if (number == shown) return;
     image = Image(LIGHTS + number + ".png");
     if (!image) return;                         // /run is moving from the initramfs to the system
@@ -132,13 +137,15 @@ fun status(text) {
 Plymouth.SetUpdateStatusFunction(status);
 
 // The passphrase for an encrypted disk, or for the storage of a USB stick (see storage/), which can
-// also stay closed. The falcon waits in full light, and the animation goes on when the answer has come.
+// also stay closed. It comes below the falcon, which is drawn to the end or finishes its gleam and then
+// waits in full light. When the answer has come, the next gleam begins.
 attempts = 0;
 fun ask(prompt, count) {
     if (!asking) {
         global.asking = 1;
         global.attempts++;
-        light.SetOpacity(0);
+        rounds = Math.Int((clock * PER_SECOND - BEGIN) / ROUND + 0.999);
+        global.rest = (BEGIN + Math.Max(rounds, 0) * ROUND) / PER_SECOND;
         entry.SetOpacity(1);
         // askpass can cut the end of the question off, so look only at how it starts.
         global.optional = prompt.SubString(0, 25) == "Passphrase of your Valcon";
@@ -164,8 +171,6 @@ fun carry_on() {
     entry.SetOpacity(0);  hint.SetOpacity(0);  storage.SetOpacity(0);  retry.SetOpacity(0);
     caps.SetOpacity(0);  skip.SetOpacity(0);
     for (i = 0; i < 24; i++) if (dot[i]) dot[i].SetOpacity(0);
-    global.clock = AWAKE / PER_SECOND;
-    if (!ended) light.SetOpacity(1);
 }
 Plymouth.SetDisplayNormalFunction(carry_on);
 

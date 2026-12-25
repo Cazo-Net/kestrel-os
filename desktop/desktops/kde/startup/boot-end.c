@@ -49,6 +49,13 @@ static uint8_t *screen; /* What is on the display now. */
 static size_t size;
 static struct picture mark; /* The falcon in full light. */
 
+/* A number says where the light is: below BEGIN the falcon is being drawn, and then the rounds follow. */
+static int after(int number, int step)
+{
+	number += step;
+	return number < BEGIN + ROUND ? number : number - ROUND;
+}
+
 static double now(void)
 {
 	struct timespec t;
@@ -232,7 +239,7 @@ static int boot_screen_shows(void)
 		for (char *at = news.bytes; at < news.bytes + length;) {
 			struct inotify_event *event = (struct inotify_event *)at;
 			int k;
-			if (event->len && sscanf(event->name, "%d.png", &k) == 1 && k >= 0 && k < ROUND)
+			if (event->len && sscanf(event->name, "%d.png", &k) == 1 && k >= 0 && k <= LAST)
 				number = k;
 			at += sizeof *event + event->len;
 		}
@@ -241,19 +248,20 @@ static int boot_screen_shows(void)
 	return number;
 }
 
-/* Where the light was when the program before this one ended. After a logout this is long ago. */
+/* Where the light was when the program before this one ended. After a logout this is long ago, and the
+   falcon is lit already. */
 static int place_before(void)
 {
 	double when;
-	int number = 0;
+	int number = LAST;
 	FILE *file = fopen(PLACE, "r");
 
 	if (!file)
-		return 0;
+		return LAST;
 	if (fscanf(file, "%d %lf", &number, &when) != 2 || now() < when || now() > when + PATIENCE / 2)
-		number = 0;
+		number = LAST;
 	fclose(file);
-	return number < 0 || number >= ROUND ? 0 : number;
+	return number < 0 || number >= BEGIN + ROUND ? LAST : number;
 }
 
 /* Note where the light is, with the time since the computer started. */
@@ -281,7 +289,9 @@ static void show_picture(struct picture *falcon, int left, int top)
 /* Show one picture of the light. They stay in memory, because they come again. */
 static void show(int number, int left, int top)
 {
-	static struct picture pictures[ROUND];
+	static struct picture pictures[LAST + 1];
+	if (number > LAST)
+		number = LAST;
 	struct picture *light = &pictures[number];
 	char file[16];
 
@@ -349,13 +359,13 @@ int main(int arguments, char **argument)
 	} else {
 		number = drawing ? boot_screen_shows() : -1;
 		if (drawing && number < 0)
-			number = AWAKE; /* It waits for a passphrase or shows text. */
+			number = LAST; /* The gleam is over, or it waits for a passphrase. */
 		if (!drawing && system("plymouth update --status=valcon-alone && sleep .05"))
 			fprintf(stderr, "The boot screen doesn't answer.\n");
 		if (system("plymouth deactivate"))
 			fprintf(stderr, "The boot screen doesn't leave.\n");
 		if (drawing) {
-			show(number = (number + 1) % ROUND, left, top);
+			show(number = after(number, 1), left, top);
 			put(0, mode.yres);
 			drawing = !ioctl(framebuffer, FBIOPAN_DISPLAY, &mode); /* Fails when a display server was faster. */
 		}
@@ -379,7 +389,7 @@ int main(int arguments, char **argument)
 		if (drawing) {
 			show(number, left, top);
 			note(number);
-			number = (number + step) % ROUND;
+			number = after(number, step);
 		}
 		/* Not in every round, because it takes longer than a picture. */
 		if (begin > looked + .2) {
