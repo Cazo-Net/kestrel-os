@@ -17,7 +17,7 @@ from valcon_ai.text import clean, line
 
 from . import bounty_page, drafts, explain, findings, report, settings
 from .hunt_look import ReportRow
-from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
+from .look import SEVERITY, Code, Step, button, card, label, mark, surface, ui
 from .map import STATES, Map
 from .recon import AGAIN, CAZO, FIRST, SECOND, STAGES, Recon, sort_name
 from .space import FIELDS, Busy, Space
@@ -64,7 +64,6 @@ class Issue(QAbstractButton):
         box = QRectF(self.rect())
         surface.sheet(paint, box, tones, 11, 13, lift=.04 if self.underMouse() else 0, focus=self.hasFocus())
         middle = QPointF(24, box.center().y())
-        glow(paint, middle, 17, self.color, .8)
         paint.setPen(Qt.PenStyle.NoPen)
         paint.setBrush(self.color)
         paint.drawEllipse(middle, 5, 5)

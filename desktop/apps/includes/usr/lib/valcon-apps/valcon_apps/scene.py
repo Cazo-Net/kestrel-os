@@ -172,10 +172,6 @@ class Scene(QWidget):
             p.setOpacity(full)
             p.setClipRect(QRectF(self.card.left(), self.card.top(), end - self.card.left(), self.card.height()), Qt.ClipOperation.IntersectClip)
             p.drawPixmap(at, picture)
-            shine = QLinearGradient(end - 26 * u, 0, end, 0)
-            shine.setColorAt(0, surface.faint(tones.accent, 0))
-            shine.setColorAt(1, surface.faint(tones.accent, .26))
-            p.fillRect(QRectF(end - 26 * u, self.card.top(), 26 * u, self.card.height()), shine)
             p.restore()
         # The light ends where the words begin, or they are hard to read.
         words, ground = self.column.geometry().right(), surface.mix(tones.top, tones.bottom, .5)
@@ -433,7 +429,7 @@ class Press(QAbstractButton):
 
 
 class Main(Press):
-    """The one thing to do here: the accent color, with the cut corner."""
+    """The one thing to do here: the accent color."""
 
     def face(self):
         font = typeface("lead", self.unit)
@@ -473,7 +469,7 @@ class Link(Press):
 
 
 class Pick(Press):
-    """One of several values in a row. The chosen one is amber."""
+    """One of several values in a row. The chosen one has the accent color."""
 
     def __init__(self, text, name, chosen=False, action=None):
         super().__init__(text, name=name)

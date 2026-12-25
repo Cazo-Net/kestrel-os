@@ -56,15 +56,13 @@ def outline(box, radius=CARD, _cut=0):
     """A rectangle with round corners. The lower right one was cut off before Plume, and callers may still say how much."""
     left, top, right, bottom = box.left(), box.top(), box.right(), box.bottom()
     radius = min(radius, box.width() / 2, box.height() / 2)
+    turn = 2 * radius      # parts of a circle, so that a switch and its knob are round at their ends
     path = QPainterPath(QPointF(left + radius, top))
-    path.lineTo(right - radius, top)
-    path.quadTo(right, top, right, top + radius)
-    path.lineTo(right, bottom - radius)
-    path.quadTo(right, bottom, right - radius, bottom)
-    path.lineTo(left + radius, bottom)
-    path.quadTo(left, bottom, left, bottom - radius)
-    path.lineTo(left, top + radius)
-    path.quadTo(left, top, left + radius, top)
+    path.arcTo(right - turn, top, turn, turn, 90, -90)
+    path.arcTo(right - turn, bottom - turn, turn, turn, 0, -90)
+    path.arcTo(left, bottom - turn, turn, turn, 270, -90)
+    path.arcTo(left, top, turn, turn, 180, -90)
+    path.closeSubpath()
     return path
 
 

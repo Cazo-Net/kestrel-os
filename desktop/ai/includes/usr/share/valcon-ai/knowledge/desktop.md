@@ -1,6 +1,6 @@
 # Desktop settings
 Keywords: desktop theme dark light wallpaper colour color shortcut keyboard screen display panel font lock workspace appearance customize customise settings welcome tour bar dock taskbar clock snap tiling phone android iphone sms hibernate silent sound wifi bluetooth broken
-KDE Plasma. Valcon AI itself changes theme, accent colour, wallpaper, text size, dock, snapping and workspaces with change_look; each can be undone.
+KDE Plasma. Valcon AI itself changes theme, accent colour, wallpaper, text size, the place of the bar, snapping and workspaces with change_look; each can be undone.
 Valcon Settings (Meta+Shift+X) holds every setting; Meta+X opens the quick panel.
 - Theme, screen size, scale: Valcon Settings, Desktop and screen. Or `valcon-desktop theme light`.
 - Valcon Customize: Wallpapers (also your own), Shortcuts (Meta+/ lists them), Windows (workspaces, gaps), Bars (move or hide).

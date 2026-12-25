@@ -129,7 +129,7 @@ def frame(kdeglobals):
     def color(name, otherwise):
         found = re.search(r"^\[Colors:Window\]$(?:\n(?!\[).*)*?\n" + name + r"=(\d+),(\d+),(\d+)", kdeglobals, re.M)
         return "#" + "".join(f"{min(int(n), 255):02x}" for n in found.groups()) if found else otherwise
-    back, text, faint = color("BackgroundNormal", "#0f131b"), color("ForegroundNormal", "#e8ebf0"), color("ForegroundInactive", "#8e9bad")
+    back, text, faint = color("BackgroundNormal", "#131210"), color("ForegroundNormal", "#EFE8DE"), color("ForegroundInactive", "#A79E93")
     return f"""border.width: 1
 window.active.border.color: {faint}
 window.inactive.border.color: {back}

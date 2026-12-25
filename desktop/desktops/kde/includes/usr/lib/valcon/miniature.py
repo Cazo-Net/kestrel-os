@@ -177,8 +177,7 @@ class _Drawing:
             self.icon(name, at.x() - 14, at.y() - 14, 28, QColor(color))
 
     def globe(self, at):
-        self.round(QRectF(at.x() - 20, at.y() - 20, 40, 40), 20, QColor("#FF6A2B"))
-        self.round(QRectF(at.x() - 11, at.y() - 9, 22, 22), 11, QColor("#7542E5"))
+        self.tile(at, ("world", "#EFE8DE"))
 
     def prompt(self, at):
         self.tile(at, ("terminal-2", "#EFE8DE"))
@@ -189,7 +188,7 @@ class _Drawing:
         self.round(QRectF(at.x() - 13, at.y() - 6, 26, 17), 3, QColor("#EFE8DE"))
 
     def radar(self, at):
-        self.tile(at, ("radar-2", "#D6A56A"))
+        self.tile(at, ("affiliate", "#D6A56A"))
 
     def sliders(self, at):
         self.tile(at, ("settings", "#EFE8DE"))
@@ -243,12 +242,6 @@ class _Drawing:
         paint.save()
         paint.setClipPath(head, Qt.ClipOperation.IntersectClip)
         paint.fillRect(QRectF(box.x(), box.y(), box.width(), TITLE), faint(colors.text, .06))
-        if front:       # the light that marks the active window
-            wide = box.width() * .5
-            light = QLinearGradient(box.center().x() - wide / 2, 0, box.center().x() + wide / 2, 0)
-            for place, strength in ((0, 0), (.5, 1), (1, 0)):
-                light.setColorAt(place, faint(colors.accent, strength))
-            paint.fillRect(QRectF(box.center().x() - wide / 2, box.y(), wide, 5), light)
         paint.restore()
         self.icon(icon, box.x() + 16, box.y() + 11, 20, colors.accent if front else colors.text)
         self.lines(box.center().x() - 55, box.y() + 18, (110, colors.text, .8 if front else .5), high=7)

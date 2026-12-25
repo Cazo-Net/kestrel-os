@@ -111,7 +111,7 @@ class Choice(QComboBox):
 
 
 class Tabs(Segments):
-    """The pages of a group, side by side, with light on the open one."""
+    """The pages of a group, side by side. They move closer together where there is little room."""
 
     def __init__(self):
         super().__init__(())
@@ -126,7 +126,13 @@ class Tabs(Segments):
         self.setVisible(len(self.options) > 1)
         self.updateGeometry()
 
-    def set_room(self, room):
+    def set_room(self, room, width):
+        """room is what is best around the words, and width is how much all tabs may take."""
+        measure = QFontMetrics(QApplication.font())
+        spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
+        room = max(8, min(room, spare // max(1, len(self.options))))
+        if room == self.room:
+            return
         open_one = self.value() if self.at >= 0 else None
         self.room = room
         self.set_options(self.options)

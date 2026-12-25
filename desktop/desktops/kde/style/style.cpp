@@ -1,6 +1,6 @@
 // Valcon widget style: how buttons, fields, tabs, menus and lists look inside applications.
 // It draws the parts that give an application its character and leaves the rest to Breeze.
-// Parts have round corners and a soft light from above. What can be pressed carries Valcon's cut corner.
+// Parts have round corners and thin lines.
 // All colours come from the palette, so every Valcon theme gets matching applications.
 #include "../frame/shape.h"
 #include "terminal.h"
@@ -801,11 +801,11 @@ private:
             knob.moveCenter(handle.center());
             knob = knob.toRect();
             if (active || look.keyboard) {
-                part(painter, knob.adjusted(-3, -3, 3, 3), faded(look.accent, look.down ? .4 : .25), Qt::NoBrush, 8, 8);
+                part(painter, knob.adjusted(-3, -3, 3, 3), faded(look.accent, look.down ? .4 : .25), Qt::NoBrush, 12);
             }
             // Opaque underneath, so the groove does not show through a disabled handle.
-            part(painter, knob, slider->palette.color(QPalette::Window), Qt::NoBrush, 6, 6);
-            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, .3), look.accent), Qt::NoBrush, 5.5, 5.5);
+            part(painter, knob, slider->palette.color(QPalette::Window), Qt::NoBrush, 9);
+            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, .3), look.accent), Qt::NoBrush, 8);
         }
     }
 

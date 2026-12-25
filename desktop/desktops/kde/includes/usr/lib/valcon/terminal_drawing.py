@@ -3,7 +3,7 @@
 v is always what valcon-terminal calls the settings: {"prompt": "valcon", "font": "JetBrains Mono", ...}.
 """
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QLinearGradient, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
 
 from miniature import icon
 from surface import faint, mix
@@ -170,10 +170,6 @@ def window(size, scale, v, shades, desktop, small=.74):
     _text(paint, inside, v, shades)
     paint.setClipping(False)
     paint.strokePath(edge, QPen(mix(desktop.window, desktop.text, .24), 1.4))
-    light = QLinearGradient(box.width() * .3, 0, box.width() * .7, 0)
-    for place, strength in ((0, 0), (.5, 1), (1, 0)):
-        light.setColorAt(place, faint(desktop.accent, strength))
-    paint.fillRect(QRectF(box.width() * .3, 0, box.width() * .4, 2.5), light)
     paint.end()
     return picture
 
