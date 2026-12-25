@@ -58,6 +58,20 @@ class Tell(unittest.TestCase):
             print_tell.tell("P", "Out of paper.", "<img src=x> waits for it.")
         self.assertEqual(start.call_args.args[0][-1], "&lt;img src=x&gt; waits for it.")
 
+    def test_a_title_is_not_read_as_an_option(self):
+        with mock.patch.object(print_tell.subprocess, "Popen") as start:
+            print_tell.tell("P", "Out of paper.", "- list waits for it.")
+        self.assertEqual(start.call_args.args[0][-3:], ["--", "P: Out of paper.", "- list waits for it."])
+
+    def test_a_printer_that_is_off_is_asked_less_and_less(self):
+        off = {"P": printer("The printer may not exist or is unavailable at this time.")}, [JOB], set()
+        empty = {"P": printer("Printing.", "media-empty-warning")}, [JOB], set()
+        with mock.patch.object(print_tell, "look", side_effect=[off] * 7 + [empty, empty, ({}, [], set())]), \
+                mock.patch.object(print_tell, "tell") as tell, mock.patch.object(print_tell.time, "sleep") as sleep:
+            print_tell.watch()
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 10, 20, 40, 60, 60, 60, 5, 10])
+        self.assertEqual([call.args[1] for call in tell.call_args_list], [printing.SILENT, "Out of paper."])
+
 
 class Look(unittest.TestCase):
     def test_who_stopped_a_page(self):
