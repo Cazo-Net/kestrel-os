@@ -68,6 +68,13 @@ if [ "$(cat "$builder/.ready" 2>/dev/null || echo none)" != "$snapshot" ]; then
 		"$suite" "$builder" "$mirror" "$(ls /usr/share/debootstrap/scripts/$suite 2>/dev/null || echo /usr/share/debootstrap/scripts/sid)"
 	echo "$snapshot" > "$builder/.ready"
 fi
+# So do the packages that were compiled with them. The attack surface tools have a build of their own.
+if [ "$(cat "$out/snapshot" 2>/dev/null)" != "$snapshot" ]; then
+	for dir in "$out"/*/; do
+		case $dir in "$builder/" | "$out/tools/") ;; *) rm -f "$dir"*.deb "$dir"built-from ;; esac
+	done
+	echo "$snapshot" > "$out/snapshot"
+fi
 rm -f "$builder/etc/apt/apt.conf.d/99proxy"
 [ -z "$proxy" ] || echo "Acquire::http::Proxy \"$proxy\";" > "$builder/etc/apt/apt.conf.d/99proxy"
 # What the build itself needs. A desktop and our own apps can add more, such as a compiler.
@@ -131,6 +138,7 @@ for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here
 		chmod +x "$c/hooks/normal/$(basename "$h")"
 	done
 done
+[ -z "$snapshot" ] || sed -i "s,^URIs: http://deb.debian.org/debian$,URIs: $mirror," "$c/includes.chroot/etc/apt/sources.list.d/valcon-firmware.sources"
 # What has to be compiled of our own apps: the traffic counter of Valcon Monitor, Valcon Files
 # and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
@@ -359,6 +367,6 @@ cp "$work"/chroot.packages.live "$out/packages.txt" 2>/dev/null || true
 {
 	echo "commit $(git -C "$top" rev-parse HEAD)$(git -C "$top" diff --quiet HEAD -- || echo ' with changes')"
 	echo "DESKTOP=$desktop TOOLS=${TOOLS:-0} AI=${AI:-0} RECON=${RECON:-0} SNAPSHOT=$snapshot"
-	(cd "$out" && sha256sum "$(basename "$iso")" $(ls pictures.yml.xz tools/*.deb 2>/dev/null))
+	(cd "$out" && sha256sum "$(basename "$iso")" $(ls pictures.yml.xz */*.deb 2>/dev/null))
 } > "$out/built-from.txt"
 ls -lh "$iso"
