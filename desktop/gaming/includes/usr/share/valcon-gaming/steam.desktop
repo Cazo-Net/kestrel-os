@@ -5,3 +5,4 @@ Comment=Play games in the separate gaming account
 Exec=valcon-gaming play
 Icon=steam
 Categories=Game;
+NoDisplay=true
