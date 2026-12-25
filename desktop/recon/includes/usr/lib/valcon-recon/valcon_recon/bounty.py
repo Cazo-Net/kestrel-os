@@ -15,15 +15,14 @@ from functools import cache
 from pathlib import Path
 
 from valcon_ai.engagement import Engagement
+from valcon_ai.program import FILE, RATE, check_header, rules_of, unreadable
 from valcon_ai.scope import HOSTNAME, Scope, ScopeError, check_entry, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
 from .space import hold
 
-FILE = "bounty.json"             # the program's rules, in the client's folder
 LARGEST = 5_000_000              # bytes of a scope file
 SUFFIXES = Path("/usr/share/publicsuffix/public_suffix_list.dat")
-RATE = 10                        # requests a second, until the hunter enters what the program allows
 # How the platforms name what is a host, and what is not. Anything else is only offered, never taken by itself.
 HOSTS = {"url", "domain", "wildcard", "cidr", "ipaddress", "api", "website", "network", ""}
 OTHERS = {"googleplayappid", "applestoreappid", "testflight", "otheripa", "otherapk", "windowsappstoreappid", "sourcecode", "hardware",
@@ -41,7 +40,6 @@ PACE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.\d+)?\s*(?:(?:ht
                   r"(s(?:ec(?:ond)?)?|m(?:in(?:ute)?)?)\b", re.I)
 KEY = re.compile(r"automat|scann|\brate\b|rate.?limit|requests? (?:per|a|/)|per second|throttl|\bheaders?\b|user.?agent|\bvpn\b|gateway|nuclei|"
                  r"out[- ]of[- ]scope|not in scope|do not|don't|must not|prohibit|forbid|not allowed|not permitted", re.I)
-HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
 
 
 @dataclass
@@ -430,13 +428,6 @@ def allowed_rate(rules):
 
 # Keeping
 
-def check_header(text):
-    text = text.strip()
-    if text and not HEADER.fullmatch(text):
-        raise ScopeError("Write the header as Name: value, such as X-Bug-Bounty: your-name, without commas")
-    return text
-
-
 TEXTS = ("platform", "name", "link", "read", "rules", "key", "number", "currency")
 PLAIN = ("alerts", "unchecked", "needs", "left")
 TABLES = ("unclear", "others", "notes", "unwanted", "news", "weaknesses")
@@ -446,10 +437,9 @@ def load(folder):
     """What is known about the program that a client folder is for, or None if it isn't for one."""
     try:
         saved = json.loads((Path(folder) / FILE).read_text())
-        rate = saved.get("rate")
+        rules = rules_of(saved)
         found = {k: str(saved.get(k) or "") for k in TEXTS}
-        found["header"] = check_header(str(saved.get("header") or ""))
-        found["rate"] = rate if type(rate) is int and 1 <= rate <= 1000 else RATE
+        found["header"], found["rate"] = rules.header, rules.rate
         for k in PLAIN:
             found[k] = [str(x) for x in saved.get(k) or []]
         for k in TABLES:
@@ -462,7 +452,7 @@ def load(folder):
     except FileNotFoundError:
         return None
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:
-        raise ScopeError(f"The program's rules in {Path(folder) / FILE} can't be read: {line(e)}") from None
+        raise unreadable(folder, e) from None
 
 
 def changes(old, new):

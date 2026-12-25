@@ -110,8 +110,8 @@ printf '%s\n' /etc/apt/sources.list.d/valcon.sources /etc/apt/apt.conf.d/50valco
 # Every Valcon has the keyring, so this is what brings the package below to the ones that don't have it.
 package valcon-archive-keyring "gpgv, curl${update:+, valcon-system (= $version)}" "Valcon update server and its public key"
 
-install -Dm755 "$top/cli/valcon" "$work/valcon-cli/usr/bin/valcon"
-package valcon-cli "python3, ca-certificates" "Valcon command line: scan a domain through a CAZO server"
+sh "$top/cli/install.sh" "$work/valcon-cli"
+package valcon-cli "python3, ca-certificates" "The valcon command: control the whole system from the terminal"
 
 [ -n "$update" ] || exit 0
 sh "$top/packaging/update-files.sh" "$work/valcon-system"

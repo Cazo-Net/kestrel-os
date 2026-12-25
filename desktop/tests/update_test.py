@@ -160,6 +160,8 @@ END""")
         check("The switch for screens that freeze reaches the start", "amdgpu.dcdebugmask=0x410" in now and "amdgpu.dcdebugmask" not in cmdline)
         rc, out = vm.sh("sysctl -n dev.tty.ldisc_autoload net.core.bpf_jit_harden; cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
         check("The kernel's settings are in force", out.split() == ["0", "1", "0"], out.replace("\n", " "))
+        rc, out = vm.sh("cat /proc/sys/kernel/split_lock_mitigate; test -c /dev/ntsync && echo ntsync")
+        check("Linux is set up for games", out.split() == ["0", "ntsync"], out.replace("\n", " "))
         failed = vm.sh("systemctl --failed --plain --no-legend; systemctl --user --failed --plain --no-legend", user=USER)[1]
         check("No service failed", not failed, failed)
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings phone")

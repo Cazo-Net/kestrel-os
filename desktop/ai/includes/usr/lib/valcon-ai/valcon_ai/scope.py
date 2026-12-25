@@ -152,7 +152,11 @@ class Scope:
         return t
 
     def check_addresses(self, targets):
-        """Refuse a host name that points into an excluded address or network, as far as DNS says now."""
+        """Refuse a host name that points into an excluded address or network, as far as DNS says now.
+
+        Returns {name: its addresses} of the names that were looked up, so that the scan can be held to them.
+        """
+        checked = {}
         nets = [n for n in (parse_host(e) for e in self.exclude if not e.startswith("*.")) if is_net(n)]
         for text in targets if nets else []:
             host = Target(text).host
@@ -167,6 +171,8 @@ class Scope:
                 address = getattr(address, "ipv4_mapped", None) or address
                 if any(address.version == n.version and address in n for n in nets):
                     raise ScopeError(f"{host} points to {address}, which is excluded")
+                checked.setdefault(host, {})[str(address)] = True
+        return {host: list(found) for host, found in checked.items()}
 
     @staticmethod
     def _excluded(host, entry):

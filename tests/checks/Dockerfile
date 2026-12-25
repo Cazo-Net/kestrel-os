@@ -8,7 +8,7 @@ RUN [ -z "$APT_PROXY" ] || echo "Acquire::http::Proxy \"$APT_PROXY\";" > /etc/ap
         dbus dbus-user-session desktop-file-utils file firefox-esr firewalld flatpak fonts-inter fonts-jetbrains-mono gcc gir1.2-flatpak-1.0 \
         gir1.2-nm-1.0 git gpg gpg-agent gpgv grub-common ieee-data imagemagick iproute2 iputils-ping kmod libarchive13t64 libc6-dev libloc-database \
         libnotify-bin libsecret-tools libxml2-utils libzxcvbn0 locales man-db mokutil network-manager nftables ntfs-3g openbox \
-        openssh-client openssh-server openssl pciutils pkexec polkitd procps publicsuffix python3-apt python3-cryptography python3-evdev python3-gi \
+        openssh-client openssh-server openssl pciutils pkexec polkitd poppler-utils procps publicsuffix python3-apt python3-cryptography python3-evdev python3-gi \
         python3-libarchive-c python3-location python3-magic python3-nacl python3-olefile python3-pefile python3-psutil python3-pyelftools \
         python3-pyside6.qtdbus python3-pyside6.qtmultimedia python3-pyside6.qtnetwork python3-pyside6.qtsvg python3-pyside6.qttest \
         python3-pyside6.qtwidgets python3-seccomp python3-yaml python3-yara qt6-svg-plugins shellcheck sqlite3 sudo systemd-sysv \

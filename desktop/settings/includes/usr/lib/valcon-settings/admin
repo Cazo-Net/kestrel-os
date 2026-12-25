@@ -7,6 +7,7 @@
   updates check|install|clean
   auto-updates on|off        install Debian's security updates by themselves
   typing LANGUAGE            install what typing in this language needs
+  controllers on|off         let Steam change what controllers do, which lets every program type
 """
 import os
 import pathlib
@@ -21,6 +22,7 @@ os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
+CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 
 
@@ -106,11 +108,34 @@ def typing(kind):
         run(*command)
 
 
+def controllers(state):
+    if state == "on":
+        CONTROLLERS.write_text(pathlib.Path("/usr/share/valcon-settings/steam-controllers.rules").read_text())
+        CONTROLLERS.chmod(0o644)
+        run("udevadm", "control", "--reload")
+        run("modprobe", "uinput")
+    else:
+        marks = list(pathlib.Path("/run/udev/tags/valcon_steam").glob("c*"))
+        devices = [pathlib.Path("/dev/uinput")] + [(pathlib.Path("/dev/char") / mark.name[1:]).resolve() for mark in marks]
+        CONTROLLERS.unlink(missing_ok=True)
+        run("udevadm", "control", "--reload")
+        # udev remembers a device's marks, and would give its rights back later. "remove" makes it forget them.
+        run("udevadm", "trigger", "--settle", "--action=remove", "--tag-match=valcon_steam", "--subsystem-match=hidraw", "--subsystem-match=misc")
+        pathlib.Path("/run/udev/static_node-tags/uaccess/uinput").unlink(missing_ok=True)
+        for device in filter(pathlib.Path.exists, devices):
+            device.chmod(0o600)
+            if "system.posix_acl_access" in os.listxattr(device):
+                os.removexattr(device, "system.posix_acl_access")
+    run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=hidraw")
+    run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=misc", "--sysname-match=uinput")
+
+
 COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
-            ("typing", 1): typing}
+            ("typing", 1): typing, ("controllers", 1): controllers}
 VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
-          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING)}
+          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING),
+          "controllers": ("on", "off")}
 
 if __name__ == "__main__":
     name, args = (sys.argv + [""])[1], sys.argv[2:]

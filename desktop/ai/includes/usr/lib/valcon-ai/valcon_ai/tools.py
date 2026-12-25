@@ -8,6 +8,8 @@ import re
 import shutil
 from dataclasses import dataclass, field
 
+from . import program
+
 WORDLISTS = {
     "small": "/usr/share/seclists/Discovery/Web-Content/common.txt",
     "medium": "/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt",
@@ -40,6 +42,7 @@ class Tool:
     passive: bool = False
     last: bool = False     # the target goes after the options
     path: str = ""         # added to a url target that lacks it
+    web: str = ""          # the option that adds a header, for a tool that sends web requests
 
     def usage(self):
         parts = []
@@ -82,20 +85,20 @@ TOOLS = {
         "Sends a few web requests to each target.",
         ["-l", "{list}", "-rl", "{rate}", "-sc", "-title", "-server", "-td", "-location", "-no-stdin", *PD],
         {"ports": Option("ports to try", "-p", PORTS), "ip": Option("show the address", "-ip"),
-         "cdn": Option("show the CDN or firewall", "-cdn")}),
+         "cdn": Option("show the CDN or firewall", "-cdn")}, web="-H"),
     "testssl": Tool(
         "Check one server's encryption and certificate. Takes a few minutes.",
         "Opens many TLS connections to one server.",
         ["--color", "0", "--warnings", "batch"],
         {"protocols": Option("protocol versions only", "-p"),
          "certificate": Option("certificate and defaults only", "-S"),
-         "vulnerabilities": Option("known TLS weaknesses only", "-U")}, single=True, last=True),
+         "vulnerabilities": Option("known TLS weaknesses only", "-U")}, single=True, last=True, web="--reqheader"),
     "katana": Tool(
         "Crawl a website and list its pages.",
         "Requests many pages. It stays on the same host name.",
         ["-list", "{list}", "-fs", "fqdn", "-dr", "-rl", "{rate}", *PD],
         {"depth": Option("how deep, 1 to 5", "-d", r"[1-5]"),
-         "javascript": Option("also read links in JavaScript", "-jc")}, targets="url"),
+         "javascript": Option("also read links in JavaScript", "-jc")}, targets="url", web="-H"),
     "ffuf": Tool(
         "Guess paths on one website from a wordlist. FUZZ marks the place in the address.",
         "Sends thousands of web requests to one site.",
@@ -103,7 +106,7 @@ TOOLS = {
         {"wordlist": Option("which list", "-w", WORDLISTS, "small"),
          "extensions": Option("such as .php,.bak", "-e", r"\.[a-z0-9]{1,8}(,\.[a-z0-9]{1,8})*"),
          "status": Option("status codes to show", "-mc", r"\d{3}(,\d{3})*")},
-        targets="url", single=True, path="/FUZZ"),
+        targets="url", single=True, path="/FUZZ", web="-H"),
     "nuclei": Tool(
         "Check web servers and services for known weaknesses.",
         "Sends test requests for known weaknesses. This is active testing.",
@@ -111,8 +114,12 @@ TOOLS = {
         {"severity": Option("critical, high, medium, low or info", "-severity",
                             r"(critical|high|medium|low|info)(,(critical|high|medium|low|info))*"),
          "tags": Option("subjects such as cve,tls,exposure", "-tags", NAMES),
-         "id": Option("one check, such as CVE-2021-44228", "-id", r"[A-Za-z0-9][A-Za-z0-9_-]*")}),
+         "id": Option("one check, such as CVE-2021-44228", "-id", r"[A-Za-z0-9][A-Za-z0-9_-]*")}, web="-H"),
 }
+
+# What testssl checks by itself, without BREACH: its request for that can't send a program's header.
+WEAKNESSES = "-H -I -T -BB -SI -R -C -O -Z -W -A -L -WS -F -J -D -4".split()
+EVERYTHING = ["-p", "-s", "-f", "-P", "-S", "-h", "-c", *WEAKNESSES]
 
 # Installed in Valcon, but run by the tester. The assistant only explains them.
 MANUAL = {
@@ -135,8 +142,10 @@ def installed(name):
     return shutil.which(name, path="/usr/local/bin:/usr/bin:/bin") is not None
 
 
-def build(name, targets, options, scope, list_file, rate):
+def build(name, targets, options, scope, list_file, rate, rules=None):
     """Check a request and return (argument list, targets). Writes nothing.
+
+    rules are those of the bug bounty program that the client folder is for: its header goes with every web request.
 
     Raises ToolError or ScopeError if anything about it is not allowed.
     """
@@ -148,6 +157,11 @@ def build(name, targets, options, scope, list_file, rate):
         raise ToolError('no targets were given. Give approved targets, or ["run 1"] for all hosts that run 1 printed')
     if tool.single and len(targets) > 1:
         raise ToolError(f"{name} takes one target at a time")
+    header = rules.header if rules else ""
+    if header and name == "fingerprintx":
+        raise ToolError("fingerprintx can't send the header that this program asks for. Use httpx to find web servers")
+    if rules:
+        rate = min(rate, rules.rate)
     scope.check_open()
     checked = [scope.check(t, passive=tool.passive) for t in dict.fromkeys(targets)]
 
@@ -186,6 +200,16 @@ def build(name, targets, options, scope, list_file, rate):
             argv += [o.flag, value]
         else:
             raise ToolError(f"{value!r} is not a valid value for {key}")
+    if rules and name == "nuclei":
+        at = argv.index("-rl")
+        argv[at:at + 2] = program.pace(rate)
+        argv[argv.index("-etags") + 1] += ",default-login,brute-force,bruteforce"  # programs forbid guessing passwords, and it can lock accounts
+    if header and tool.web:
+        if name == "nuclei":
+            argv += program.no_header()
+        if name == "testssl":
+            argv = [b for a in argv for b in (WEAKNESSES if a == "-U" else [a])] + ([] if chosen else EVERYTHING)
+        argv += [tool.web, header]
     if tool.last:
         argv.append(checked[0].text)
     return argv, [t.text for t in checked]
