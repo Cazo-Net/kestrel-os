@@ -211,11 +211,11 @@ class TestWay(Base):
 
     def test_files_of_a_client(self):
         one = HOME / "engagements/one"
-        for folder in ("home/Downloads", "work", "inbox", "screenshots"):
+        for folder in ("home/Downloads", "work", "inbox", "tool-home", "screenshots"):
             (one / folder).mkdir(parents=True)
         (one / "scope.toml").touch()
         (HOME / "engagements/notes/home").mkdir(parents=True)   # not a client
-        for name in ("home/Downloads/a", "work/a", "inbox/a"):
+        for name in ("home/Downloads/a", "work/a", "inbox/a", "tool-home/a"):
             (one / name).write_bytes(appimage())
             self.assertEqual(way.decide(str(one / name))["side"], "client", name)
         (self.downloads / "in").symlink_to(one / "work/a")

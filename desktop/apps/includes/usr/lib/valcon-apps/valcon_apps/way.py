@@ -22,7 +22,7 @@ def client(path):
     """The folder of the client whose workspace this file belongs to, or None. Programs in the workspace can write there, so nothing may start such a file outside."""
     places = pathlib.Path(os.path.abspath(path)), pathlib.Path(os.path.realpath(path))   # a link may lead in or out
     for scope in (pathlib.Path.home() / "engagements").glob("*/scope.toml"):
-        for part in ("home", "work", "inbox"):
+        for part in ("home", "work", "inbox", "tool-home"):
             inside = scope.parent / part
             if any(place.is_relative_to(base) for place in places for base in (inside, inside.resolve())):
                 return scope.parent

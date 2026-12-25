@@ -322,7 +322,7 @@ part behind the seal, and `package.py` is the only part that runs as root.
 the same to other programs: `side` (`windows`, `linux`, `game`, `client`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
 `valcon_apps/way.py`, which asks each side. Nothing of it runs in the background.
 
-A program in a client's `home`, `work` or `inbox` folder can come from another one that was taken over. So `valcon-open` and the store never run it
+A program in a client's `home`, `work`, `inbox` or `tool-home` folder can come from another one that was taken over. So `valcon-open` and the store never run it
 on the usual desktop: they open that client's workspace ([Client mode](../recon/README.md)), and the program is started there by hand. To use it
 outside, copy it out first. Valcon Files doesn't offer to run scripts and other programs from there either. Usual files, such as pictures and
 text, still open with their own apps on the usual desktop.
