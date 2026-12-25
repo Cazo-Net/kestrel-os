@@ -1749,6 +1749,19 @@ void Window::clipboard()
 	changed();
 }
 
+/** KIO stops before a file that is too large, but does not say what helps. */
+static void tell(KJob *done)
+{
+	if (done->error() == KIO::ERR_FILE_TOO_LARGE_FOR_FAT32) {
+		const QString text = QStringLiteral("“%1” is larger than 4 GB, and this disk can't hold files of that size. The copy stopped there.\n\n"
+			"To use the disk for large files, move everything on it to another place. Then format it as exFAT in the Partition Manager. "
+			"Windows and Macs can read that too.").arg(Look::plain(QUrl(done->errorText()).fileName(), 60));
+		QMessageBox::warning(KJobWidgets::window(done), QStringLiteral("File too large for this disk"), text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+	} else if (done->error() && done->error() != KIO::ERR_NO_CONTENT) {	// that is a "Cancel" at the name, and has no text
+		done->uiDelegate()->showErrorMessage();
+	}
+}
+
 void Window::paste(const QUrl &folder)
 {
 	const QMimeData *data = QApplication::clipboard()->mimeData();
@@ -1768,10 +1781,7 @@ void Window::paste(const QUrl &folder)
 		connect(job, &KIO::PasteJob::copyJobStarted, this, &nameQuietly);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	connect(job, &KJob::result, this, [](KJob *done) {
-		if (done->error() && done->error() != KIO::ERR_NO_CONTENT)	// that is a "Cancel" at the name, and has no text
-			done->uiDelegate()->showErrorMessage();
-	});
+	connect(job, &KJob::result, this, &tell);
 	QPointer<Pane> p = pane();
 	p->expect();
 	connect(job, &KIO::PasteJob::itemCreated, this, [p, folder](const QUrl &url) {
@@ -1788,7 +1798,7 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 		connect(job, &KIO::DropJob::copyJobStarted, this, &nameQuietly);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	connect(job, &KJob::result, this, &tell);
 	QPointer<Pane> p = pane();
 	p->expect();
 	connect(job, &KIO::DropJob::itemCreated, this, [p, folder](const QUrl &url) {
