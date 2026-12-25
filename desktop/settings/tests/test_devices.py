@@ -95,7 +95,7 @@ class Printers(unittest.TestCase):
         def run(*command, check=True):
             did.append(" ".join(command))
             return mock.Mock(returncode=0, stdout=places if command[:2] == ("lpstat", "-v") else "")
-        with mock.patch.multiple(admin, run=run, both=mock.DEFAULT), mock.patch("builtins.print") as said, \
+        with mock.patch.multiple(admin, run=run, both=mock.DEFAULT), mock.patch("builtins.print") as said, mock.patch.object(admin, "scanner") as scanner, \
                 mock.patch.object(admin.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("192.0.2.9", 0))]) as looked:
             admin.discovery("off", "Acme_Office", "Cable", "Gone")
         self.assertEqual(looked.call_args.args[0], "acme-9f.local")
@@ -105,7 +105,27 @@ class Printers(unittest.TestCase):
         self.assertLess(did.index("lpadmin -x Acme_Office"), did.index(made[0]))
         self.assertIn("lpadmin -d Acme_Office", did)
         self.assertLess(did.index(made[0]), did.index("systemctl disable avahi-daemon.socket avahi-daemon.service"))
+        scanner.assert_called_once_with("Acme_Office", "192.0.2.9", "valcon-found.conf")
         self.assertIn("Gone did not answer", said.call_args.args[0])
+
+    def test_its_scanner_stays_too(self):
+        admin = helper("admin")
+        with tempfile.TemporaryDirectory() as place, mock.patch.object(admin, "SCANNERS", pathlib.Path(place, "airscan.d")), \
+                mock.patch.object(admin, "run", return_value=mock.Mock(returncode=0, stdout="")), \
+                mock.patch.object(admin.urllib.request, "urlopen") as asked:
+            def answer(url, **_how):
+                if not url.startswith("https://192.0.2.9/"):
+                    raise OSError
+                return mock.MagicMock(**{"__enter__.return_value.read.return_value": b"<scan:ScannerCapabilities>"})
+            asked.side_effect = answer
+            file = admin.SCANNERS / "valcon-added.conf"
+            for name in "Acme_Office", "Other", "Acme_Office":
+                admin.printer("add", name, "ipp://192.0.2.9/ipp/print")
+            self.assertEqual(file.read_text(), '[devices]\n"Other" = https://192.0.2.9/eSCL, eSCL\n[devices]\n"Acme Office" = https://192.0.2.9/eSCL, eSCL\n')
+            admin.printer("remove", "Other")
+            self.assertEqual(file.read_text(), '[devices]\n"Acme Office" = https://192.0.2.9/eSCL, eSCL\n')
+            admin.printer("add", "Paper_only", "ipp://192.0.2.8/ipp/print")
+            self.assertNotIn("Paper", file.read_text())
 
     def test_nothing_strange_reaches_cups(self):
         admin = helper("admin")
@@ -156,10 +176,13 @@ class Printers(unittest.TestCase):
     def test_the_page_shows_what_waits(self):
         page = printers.Printers(mock.Mock(modules=()))
         each = {"name": "A_B", "words": "A B", "default": False, "stays": True, "used": True, "stopped": True, "trouble": "Out of paper."}
-        state = {"closed": False, "printers": [each], "waiting": [(7, "<b>Letter</b>", "A_B", True)], "look": False, "scan": True, "old": True}
+        state = {"closed": False, "printers": [each], "waiting": [(7, "<b>Letter</b>", "A_B", True)], "look": False, "scan": True, "old": True,
+                 "reads": {"eng", "ara"}, "scanner": False}
         page.show_state(state)
         self.assertEqual([row.title.text() for row in page.list.rows], ["A B"])
         self.assertEqual([row.title.text() for row in page.queue.rows], ["<b>Letter</b>"])
+        self.assertIn("English, Arabic", page.reading.note.text())
+        self.assertNotIn("ara", [page.reading.control.itemData(i) for i in range(page.reading.control.count())])
         page.show_state(state | {"closed": True, "printers": [], "waiting": []})
         self.assertEqual([row.title.text() for row in page.list.rows], ["Printing is off"])
         self.assertFalse(page.queue.rows)

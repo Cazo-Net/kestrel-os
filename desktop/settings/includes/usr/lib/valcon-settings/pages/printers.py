@@ -1,11 +1,15 @@
 """Printers and scanners. CUPS prints; most printers of the last ten years need no driver."""
+import pathlib
 import re
 
 from PySide6.QtWidgets import QInputDialog
 
 from printing import REFUSED, STOPPED, look, trouble
 from system import Failed, NoAnswer, as_admin, has, open_app, run
-from widgets import Page, Row, Switch, button
+from widgets import Choice, Page, Row, Switch, button
+READABLE = {"ara": "Arabic", "chi-sim": "Chinese, simplified", "chi-tra": "Chinese, traditional", "nld": "Dutch", "fra": "French", "deu": "German", "hin": "Hindi",
+            "ind": "Indonesian", "ita": "Italian", "jpn": "Japanese", "kor": "Korean", "msa": "Malay", "pol": "Polish", "por": "Portuguese", "rus": "Russian",
+            "spa": "Spanish", "tur": "Turkish", "ukr": "Ukrainian"}
 
 
 def printers():
@@ -25,6 +29,11 @@ def printers():
 
 def looking():
     return run("systemctl", "is-enabled", "avahi-daemon.service", check=False) == "enabled"
+
+
+def read_already():
+    """The languages whose text can be recognized in scans."""
+    return {path.stem.replace("_", "-") for path in pathlib.Path("/usr/share/tesseract-ocr").glob("*/tessdata/*.traineddata")}
 
 
 def closed():
@@ -72,11 +81,14 @@ class Printers(Page):
         self.old = card.row("Older printers and options", "Printers that need their own driver, paper trays and other options.",
                             button("Open", lambda: self.do(lambda: open_app("system-config-printer"))), words="add new install driver ppd tray duplex queue")
         self.scan = card.row("Scan a page", "", button("Open", lambda: self.do(lambda: open_app("skanpage"))), words="scanner copy")
-        self.shown = self.waiting = None
+        self.reading = card.row("Recognize text in scans", "", Choice(), words="ocr tesseract language arabic german scanner")
+        self.reading.control.chosen.connect(self.add_reading)
+        self.shown = self.waiting = self.reads = None
         self.found = []
 
     def load(self):
-        state = {"closed": closed(), "printers": [], "waiting": [], "look": looking(), "scan": has("skanpage"), "old": has("system-config-printer")}
+        state = {"closed": closed(), "printers": [], "waiting": [], "look": looking(), "scan": has("skanpage"), "old": has("system-config-printer"),
+                 "reads": read_already(), "scanner": any(file.stat().st_size for file in pathlib.Path("/etc/sane.d/airscan.d").glob("valcon-*.conf"))}
         if not state["closed"]:
             state["printers"], state["waiting"] = printers()
         return state
@@ -85,7 +97,15 @@ class Printers(Page):
         self.look.control.show_value(state["look"])
         self.scan.set_available(state["scan"])
         self.old.set_available(state["old"])
+        self.scan.set_note("" if state["look"] or state["scanner"] else "For a scanner on the network, turn on the search for printers above.")
         self.found = state["printers"]
+        self.reading.set_available(state["scan"] and "eng" in state["reads"])
+        self.reading.control.set_options([("", "Add a language"), *((code, name) for code, name in READABLE.items() if code not in state["reads"])])
+        self.reading.control.show_value("")
+        if state["reads"] != self.reads:
+            self.reads = state["reads"]
+            self.reading.set_note("In " + ", ".join(["English", *(name for code, name in READABLE.items() if code in state["reads"])]) +
+                                  ". Choose the language when you save a scan as a PDF.")
         if (state["closed"], state["look"], state["printers"]) != self.shown:
             self.shown = state["closed"], state["look"], state["printers"]
             self.list.replace_rows([self.printer_row(each) for each in state["printers"]] or [
@@ -118,6 +138,10 @@ class Printers(Page):
     def turn_look(self, on):
         found = self.found
         self.do(lambda: as_admin("discovery", "on") if on else stop_looking(found), then=self.say)
+
+    def add_reading(self, code):
+        if code:
+            self.mend(lambda: as_admin("reading", code) and "", self.reading, f"Installing {READABLE[code]}. This needs the internet.")
 
     def ask_address(self):
         address, yes = QInputDialog.getText(self, "Add a printer", "Address of the printer, such as 192.168.1.20:")

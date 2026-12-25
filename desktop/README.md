@@ -572,7 +572,9 @@ Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which V
 Valcon Settings shows what is wrong with a printer, what waits, and adds one by its address. KDE's own page for printers
 can't: it asks for root's password, and root has none. So drivers and options open `system-config-printer`, which asks
 the owner. CUPS forgets a printer that it only found on the network. When the search is turned off, `admin discovery off`
-gives those in use a queue with their address (IPv4), which lasts until the router hands the printer another one.
+gives those in use a queue with their address (IPv4), which lasts until the router hands the printer another one. The
+scanner of such a printer gets a line in `/etc/sane.d/airscan.d/valcon-*.conf`. `settings/tests/net_scanner.py` is a
+pretended one. Text in scans is recognized in English, and in other languages after a choice in Valcon Settings.
 `lib/valcon-settings/print-watch` waits, with 5 MB, for something to be printed. Then `print-tell` looks at the printer until
 nothing waits, and tells the user when it is out of paper, doesn't answer or refuses.
 
