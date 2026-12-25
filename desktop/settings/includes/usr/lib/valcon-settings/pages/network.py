@@ -440,7 +440,7 @@ class Network(Page):
         dialog = netdialogs.Proxy(self, *proxy.now())
         if dialog.exec():
             kind, where = dialog.kind.value(), dialog.where.text()
-            self.do(lambda: proxy.choose(kind, where), lambda said: self.say(said))
+            self.do(lambda: proxy.choose(kind, where), lambda said: self.say(said), wait="Telling every program…")
 
     def set_address(self):
         dialog = netdialogs.Address(self, self.fixed, self.current)
