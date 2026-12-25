@@ -174,6 +174,39 @@ class Switch(unittest.TestCase):
         self.assertEqual(calls, [("down", "old"), ("up", "new")])
 
 
+class Files(unittest.TestCase):
+    """VPN files of companies"""
+    FILE = "client\ndev tun\nremote 192.0.2.1 1194 udp\n{}<ca>\n-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n</ca>\n"
+
+    def load(self, extra):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = pathlib.Path(folder.name, "work.ovpn")
+        path.write_text(self.FILE.format(extra))
+        with mock.patch.dict("os.environ", HOME=folder.name, XDG_DATA_HOME=folder.name):
+            return path, vpn.load(str(path))
+
+    def test_a_missing_user_name_is_asked_for(self):
+        self.assertTrue(vpn.asks_name(self.load("auth-user-pass\n")[1]))
+        self.assertFalse(vpn.asks_name(self.load("")[1]))
+
+    def test_the_user_name_is_kept(self):
+        path, connection = self.load("auth-user-pass\n")
+        switch = mock.Mock(user="anna")
+        switch.client.get_connections.return_value = []
+        with mock.patch.object(vpn, "load", return_value=connection), mock.patch.object(vpn, "wait"):
+            with self.assertRaisesRegex(vpn.Problem, "user name"):
+                vpn.Switch.add(switch, str(path))
+            self.assertEqual(vpn.Switch.add(switch, str(path), "Work", "anna.b"), "Work")
+        self.assertEqual(connection.get_setting_vpn().get_data_item("username"), "anna.b")
+
+    def test_a_refused_password_is_said_in_words(self):
+        tool = program("bin/valcon-privacy")
+        with mock.patch.object(tool.subprocess, "run", return_value=said(3, err="Warning: password for 'vpn.secrets.password' not given in 'passwd-file'\nError: Timeout")):
+            with self.assertRaisesRegex(Exception, "did not let you in"):
+                tool.nmcli("up", "x")
+
+
 class Diverted(unittest.TestCase):
     def found(self, *routes):
         with mock.patch.object(state, "endpoint_addresses", return_value={"198.51.100.10"}), \
@@ -212,7 +245,7 @@ class SignIn(unittest.TestCase):
             return said(back if command[1:2] == ["on"] else 0, err="No answer." if back else "")
         there = mock.Mock(**{"exists.return_value": True})
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
-            for name, value in {"RUNTIME": folder, "TUNNEL": there, "BLOCKED": there, "network": lambda: {"uuid": "wifi", "name": "", "dns": []},
+            for name, value in {"RUNTIME": folder, "TUNNEL": there, "BLOCKED": there, "network": lambda: {"uuid": "wifi", "name": "", "joined": "/1", "dns": []},
                                 "sandbox": lambda *a, **k: ["true"], "check": lambda *_: said_online}.items():
                 stack.enter_context(mock.patch.object(signin, name, value))
             stack.enter_context(mock.patch.object(signin.signal, "signal"))
@@ -232,6 +265,39 @@ class SignIn(unittest.TestCase):
         words, _ = self.open("", back=1)
         self.assertIn("VPN did not come back", words)
         self.assertEqual(self.open("yes")[0], "yes")
+
+    def look(self, answer, proxy="0", before=None):
+        """What is said after joining a network."""
+        here = {"name": "<b>Café</b>", "uuid": "u", "joined": "/3", "dns": ["192.0.2.1"]}
+        ask = mock.Mock(**{"poll.return_value": 0, "stdout.read.return_value": "open"})
+        gone = mock.Mock(**{"exists.return_value": False})
+        with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
+            seen = pathlib.Path(folder, "seen")
+            if before is not None:
+                seen.write_text(json.dumps(here | before))
+            for name, value in {"RUNTIME": folder, "SEEN": seen, "TUNNEL": gone, "BLOCKED": gone, "network": lambda: here,
+                                "check": lambda *_: answer}.items():
+                stack.enter_context(mock.patch.object(signin, name, value))
+            stack.enter_context(mock.patch.object(signin.time, "sleep"))
+            stack.enter_context(mock.patch.object(signin.subprocess, "run", return_value=said(0, proxy)))
+            started = stack.enter_context(mock.patch.object(signin.subprocess, "Popen", return_value=ask))
+            signin.look()
+            return [call.args[0] for call in started.call_args_list]
+
+    def test_what_is_said_after_joining(self):
+        notice, opened = self.look("portal")
+        self.assertIn("This network wants you to sign in", notice)
+        self.assertIn("&lt;b&gt;Café", notice[-1])
+        self.assertEqual(opened[-1], "signin")
+        notice, opened = self.look("")
+        self.assertIn("Connected, but no internet", notice)
+        self.assertEqual(opened[-2:], ["valcon-settings", "network"])
+        self.assertEqual(self.look("yes"), [])
+        self.assertEqual(self.look("", proxy="1"), [], "a company's proxy is the only way out")
+
+    def test_the_same_network_joined_again_is_looked_at_again(self):
+        self.assertEqual(self.look("portal", before={"joined": "/3"}), [])
+        self.assertTrue(self.look("portal", before={"joined": "/2"}))
 
 
 class Browser(unittest.TestCase):
