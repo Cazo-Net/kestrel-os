@@ -44,7 +44,7 @@ _BY_ICON = {
     "id-badge-2": "Name",
     "keyboard": "Add a layout; Num Lock at login; The Caps Lock key is; Press shortcut keys one after another; Move the pointer with the number pad; Valcon's shortcuts",
     "key": "Ask for the password after sleep",
-    "language": "Language; Switch layouts with; Chinese, Japanese, Korean, Vietnamese",
+    "language": "Language; Firefox and spelling in your language; Switch layouts with; Chinese, Japanese, Korean, Vietnamese",
     "layout-sidebar": "Hide the bar at the top; Place of the dock",
     "lock": "Lock the screen now",
     "map-pin": "Addresses; Time zone",

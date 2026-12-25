@@ -7,6 +7,7 @@
   updates check|install|clean
   auto-updates on|off        install Debian's security updates by themselves
   typing LANGUAGE            install what typing in this language needs
+  language LOCALE            make a language ready, such as ar_EG: its dates, and Firefox and the spelling in it
   controllers on|off         let Steam change what controllers do, which lets every program type
 """
 import os
@@ -21,6 +22,7 @@ os.environ.clear()
 os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
+LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
 CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
@@ -100,12 +102,45 @@ def auto_updates(state):
                     f'APT::Periodic::Update-Package-Lists "{value}";\nAPT::Periodic::Unattended-Upgrade "{value}";\n')
 
 
-def typing(kind):
-    command = ("apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "install",
-               "fcitx5", "kde-config-fcitx5", TYPING[kind])
-    if run(*command, check=False).returncode:   # the lists of packages can be missing or old
+def install(choose):
+    """Install the packages that choose() names. It is asked again after an update of the lists, which can be missing or old."""
+    command = "apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "install"
+    names = choose()
+    if not names or run(*command, *names, check=False).returncode:
         run("apt-get", "-q", "-o", "DPkg::Lock::Timeout=300", "update", "-o", "APT::Update::Error-Mode=any")
-        run(*command)
+        if names := choose():
+            run(*command, *names)
+
+
+def typing(kind):
+    install(lambda: ["fcitx5", "kde-config-fcitx5", TYPING[kind]])
+
+
+def locales():
+    """The languages with a country that the system can use: {"ar_EG": "ar_EG.UTF-8 UTF-8"}"""
+    lines = LOCALES.read_text().splitlines() if LOCALES.exists() else []
+    return {found[1]: line for line in lines if (found := re.fullmatch(r"([a-z]{2,3}_[A-Z]{2})(?:\.UTF-8)? UTF-8", line))}
+
+
+def words_for(code, known, office):
+    """Of the known packages, those with this language for Firefox, the spelling and, where it is installed, the office suite."""
+    language, country = code.lower().split("_")
+    found = []
+    for kind in ("firefox-esr-l10n-", "hunspell-") + ("libreoffice-l10n-",) * office:
+        names = (kind + end for end in (f"{language}-{country}", language, f"{language}-{language}"))
+        found += [name for name in names if name in known][:1]
+    return found
+
+
+def language(code):
+    listed, line = pathlib.Path("/etc/locale.gen"), locales()[code]
+    if line not in (text := listed.read_text()).splitlines():
+        listed.write_text(text.rstrip("\n") + f"\n{line}\n")
+        run("locale-gen")
+    if code == "en_US":   # it is in every image
+        return
+    office = not run("dpkg-query", "-W", "libreoffice-core", check=False).returncode
+    install(lambda: words_for(code, set(run("apt-cache", "pkgnames").stdout.split()), office))
 
 
 def controllers(state):
@@ -132,9 +167,9 @@ def controllers(state):
 
 COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
-            ("typing", 1): typing, ("controllers", 1): controllers}
+            ("typing", 1): typing, ("language", 1): language, ("controllers", 1): controllers}
 VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
-          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING),
+          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING), "language": tuple(locales()),
           "controllers": ("on", "off")}
 
 if __name__ == "__main__":
