@@ -131,6 +131,8 @@ def main():
         w.allowed.setChecked(True)
     w.rate.setValue(a.rate)
     w.approve()
+    spin(lambda: w.runner is None or w.stage.key == "ports", 60)
+    fake_company.answer(fake_company.NAMES | dict.fromkeys(["shop.northwind.test", "mail.northwind.test"], "10.77.0.66"))   # to an excluded one
     spin(lambda: w.runner is None or w.stage.key == "checks", 180)
     shot("3-scanning")
     started = time.time()
@@ -150,7 +152,7 @@ def main():
     check("Both planted flaws are reported", ("shop", ".env") in found and ("dev", ".git/config") in found,
           "; ".join(f"{i['severity']}: {i['title']} at {i['at']}" for i in r.issues))
     seen = contacted()
-    check("Excluded and private addresses are never contacted", "10.77.0.66" not in seen and "192.168.50.9" not in seen, json.dumps(seen))
+    check("Excluded and private addresses are never contacted, also when names move there during the scan", "10.77.0.66" not in seen and "192.168.50.9" not in seen, json.dumps(seen))
     if a.bounty:
         check("The host with an excluded page is never contacted", "10.77.0.15" not in seen and "status.northwind.test" not in r.hosts, json.dumps(seen))
         asked = [line.split(" ", 1) for line in pathlib.Path("/tmp/requests.txt").read_text().splitlines()]

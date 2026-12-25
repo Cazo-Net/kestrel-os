@@ -118,6 +118,15 @@ class Scope(Base):
         self.assertEqual(r.hosts["same.example.com"]["addresses"], ["93.184.216.35"])
         self.assertEqual((r.hosts["moved.example.com"]["state"], r.hosts["gone.example.com"]["state"]), ("excluded", "gone"))
 
+    def test_scanners_are_held_to_the_checked_addresses(self):
+        r = self.scan({"www.example.com": ["93.184.216.34", "2606:2800::1"], "unasked.example.com": ["93.184.216.35"]})
+        r.approve({"www.example.com"}, "quick", "100")
+        _, targets = r.command(PORTS)
+        self.space.run(1, ["cat", "/etc/hosts"], targets, 20)
+        self.assertEqual(self.space.output(1).splitlines(), ["127.0.0.1 localhost", "::1 localhost", "93.184.216.34 www.example.com", "2606:2800::1 www.example.com"])
+        r.command(core.AGAIN)       # the next approval asks DNS, not this list
+        self.assertEqual(self.space.pins, {})
+
     def test_results_for_other_hosts_are_ignored(self):
         r = self.scan()
         r.approve(set(r.hosts), "quick", "100")
