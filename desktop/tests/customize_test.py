@@ -495,6 +495,9 @@ def main():
         vm.run("valcon-desktop reset; pkill -f valcon-customize")
         rc, out = vm.run("valcon-desktop wallpaper current; valcon-desktop accent; valcon-desktop dock-hiding; ls ~/.local/share/wallpapers | wc -l")
         check("Reset goes back to the theme and keeps the own picture", out.split() == ["theme", "theme", "none", "1"], out.replace("\n", " "))
+        vm.settle(20 * SLOW)
+        falcon = sum(row.count(bytes.fromhex("FF9A1F")) for row in vm.rows(left=20, right=72, top=1010, bottom=1066))
+        check("The falcon in the bar has the color of the theme again", falcon > 100, f"{falcon} pixels")
 
     def shortcuts():
         """The keys that desktop_test.py does not press."""

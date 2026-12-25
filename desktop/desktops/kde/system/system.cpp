@@ -409,14 +409,29 @@ public:
         qGuiApp->installEventFilter(this);
         QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/com/cazonet/valcon/Edge"), QStringLiteral("com.cazonet.valcon.Edge"),
                                               QStringLiteral("touched"), this, SLOT(touch(QString)));
+        // KDE tells programs about new colors before it saves them, so the mark is read again after that.
+        // A saved file is a new file: the watch has to be set again each time.
+        m_saved.setSingleShot(true);
+        m_saved.setInterval(200);
+        connect(&m_colors, &QFileSystemWatcher::fileChanged, &m_saved, qOverload<>(&QTimer::start));
+        connect(&m_saved, &QTimer::timeout, this, &Shell::readMark);
+        readMark();
     }
 
     bool eventFilter(QObject *object, QEvent *event) override
     {
         if (object == qGuiApp && event->type() == QEvent::ApplicationPaletteChange) {
-            Q_EMIT markChanged();
+            readMark();
         }
         return QObject::eventFilter(object, event);
+    }
+
+    void readMark()
+    {
+        const QString file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals");
+        m_colors.removePath(file);
+        m_colors.addPath(file);
+        Q_EMIT markChanged();
     }
 
     static QColor mark()
@@ -573,6 +588,8 @@ private Q_SLOTS:
 private:
     QString m_opening;
     QAction *m_search = nullptr;
+    QFileSystemWatcher m_colors;   // where the chosen theme stands
+    QTimer m_saved;
     int m_hiddenBar = 0, m_barScreen = -1;
     QPointer<QObject> m_kept;
 };
