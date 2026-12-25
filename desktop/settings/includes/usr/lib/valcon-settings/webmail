@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -I
+"""webmail SITE LINK: write a mail in the browser. The entries valcon-webmail-*.desktop, which Settings lists under Email, run it."""
+import os
+import sys
+import urllib.parse
+
+SITES = {"gmail": ("https://mail.google.com/mail/", "?extsrc=mailto&url="),
+         "outlook": ("https://outlook.live.com/mail/0/", "deeplink/compose?mailtouri="),
+         "outlook-work": ("https://outlook.office.com/mail/", "deeplink/compose?mailtouri=")}
+
+
+def address(site, link=""):
+    """Where the site writes a mail to what this link says. Without one, its inbox."""
+    start, write = SITES[site]
+    return start + write + urllib.parse.quote(link, safe="") if link.lower().startswith("mailto:") else start
+
+
+if __name__ == "__main__":
+    os.execvp("xdg-open", ["xdg-open", address(*sys.argv[1:3])])

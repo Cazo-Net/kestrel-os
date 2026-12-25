@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import subprocess
+import re
 import sys
 import tempfile
 import time
@@ -16,6 +17,7 @@ import types
 import unittest
 from unittest import mock
 from xml.etree import ElementTree
+import urllib.parse
 
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
@@ -239,6 +241,12 @@ class TestWindows(unittest.TestCase):
                 first = defaults["Default Applications"].get(t.lower(), "").lower()
                 self.assertNotIn("valcon-store", first)
                 self.assertTrue(all(app in first for app in e["use"][:1]), t)
+        # The command takes each of these links for a link, not for the name of a file.
+        command = (ENTRY.parents[2] / "bin/valcon-store").read_text()
+        whole = {"re": re, "os": os, "urllib": urllib}
+        exec(command[command.index("def whole"):command.index("if not sys.argv")], whole)
+        for scheme in [t.partition("/")[2] for t in kinds if t.startswith("x-scheme-handler/")]:
+            self.assertEqual(whole["whole"](scheme + ":x?y=1"), scheme + ":x?y=1")
         for e in picks["instead"]:
             self.assertIn("title", e)
             self.assertRegex(e.get("own", "valcon-"), "^valcon-")
