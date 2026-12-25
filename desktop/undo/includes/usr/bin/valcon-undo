@@ -164,6 +164,16 @@ def grub_value(name):
     return found[1] if found else ""
 
 
+def tell_grub(*change):
+    """Change a value that the boot menu reads.
+
+    GRUB doesn't look into the journal of ext4. So after a power cut soon after this, it would read an old
+    copy of the file, and write its own mark there, where nobody finds it. "sync -f" puts everything in its place.
+    """
+    run("grub-editenv", GRUBENV, *change)
+    run("sync", "-f", GRUBENV)
+
+
 def started_by():
     """Whose boot menu started this system: "valcon" or "other". Only Valcon's own sets the mark."""
     try:
@@ -371,7 +381,7 @@ def before_apt():
     # If the computer goes off before after_apt, its next start goes back to this point. So
     # dpkg need not wait for the disk after every file, see /usr/lib/valcon-undo/dpkg. It does
     # for an update of the boot loader, because going back needs that.
-    run("grub-editenv", GRUBENV, "set", f"valcon_updating={number}")
+    tell_grub("set", f"valcon_updating={number}")
     careful = any(name.startswith(("grub", "shim")) for name, *_ in packages)
     UPDATING.write_text("" if careful else "fast\n")
 
@@ -381,7 +391,7 @@ def after_apt():
     if UPDATING.exists():
         run("sync", "-f", *(p for p in ("/", "/boot", "/boot/efi") if mounted(p)))
         UPDATING.unlink()
-        run("grub-editenv", GRUBENV, "unset", "valcon_updating")
+        tell_grub("unset", "valcon_updating")
         if undone := blocked():  # a newer version may have replaced some of them
             with contextlib.suppress(Exception):  # the update itself is safe by now
                 block(pathlib.Path("/"), undone)
@@ -671,7 +681,7 @@ def after_undo():
             report["title"] = next((title(p) for p in points(top) if str(p["id"]) == result["point"]), "")
     STATE.mkdir(exist_ok=True)
     write(STATE / "last.json", json.dumps(report))
-    run("grub-editenv", GRUBENV, "unset", "valcon_updating")
+    tell_grub("unset", "valcon_updating")
     RUN.mkdir(exist_ok=True)
     (RUN / "result").write_text(text)
     forget_note()
@@ -689,7 +699,7 @@ def started():
     forget_note()  # if after_undo failed; from here on the owner works with this system
     # The other mark stays while apt works, and when another menu left an update that was cut off as it is.
     keep = UPDATING.exists() or started_by() == "other"
-    run("grub-editenv", GRUBENV, "unset", "valcon_starting", *([] if keep else ["valcon_updating"]))
+    tell_grub("unset", "valcon_starting", *([] if keep else ["valcon_updating"]))
     if why := problem():
         print(f"Undo is off: {why}.")
         return
@@ -790,7 +800,7 @@ def main():
         return
     available()
     if a.command == "cancel":
-        run("grub-editenv", GRUBENV, "unset", "next_entry")
+        tell_grub("unset", "next_entry")
         print("The next restart is a normal one.")
     elif a.command == "back":
         with disk() as top:
@@ -798,7 +808,7 @@ def main():
         chosen = [q for q in found if a.number in (None, q["id"])]
         if not chosen:
             sys.exit("There is no such point. See \"valcon-undo list\"." if found else "There is nothing to go back to yet.")
-        run("grub-editenv", GRUBENV, "set", f"next_entry=valcon-undo>valcon-undo-{chosen[0]['id']}")
+        tell_grub("set", f"next_entry=valcon-undo>valcon-undo-{chosen[0]['id']}")
         print(f"At the next restart Valcon goes back to: {title(chosen[0])}.\n"
               "Your own files stay. Changed your mind? Run \"valcon-undo cancel\" before restarting.")
     elif a.command == "save":
@@ -812,7 +822,7 @@ def main():
             if a.number not in [q["id"] for q in points(top)]:
                 sys.exit("There is no such point. See \"valcon-undo list\".")
             if planned() == a.number:
-                run("grub-editenv", GRUBENV, "unset", "next_entry")
+                tell_grub("unset", "next_entry")
             delete(top, a.number)
             write_menu(points(top))
 

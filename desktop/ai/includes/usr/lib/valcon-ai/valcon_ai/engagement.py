@@ -8,8 +8,8 @@ import subprocess
 from itertools import islice
 from pathlib import Path
 
-from . import sandbox
-from .scope import Scope, ScopeError, is_net, matches
+from . import program, sandbox
+from .scope import Scope, ScopeError, Target, is_net, matches, parse_host
 from .text import clean, defuse, line
 from .tools import hosts_in
 
@@ -83,6 +83,24 @@ def quote(output, words, host, other=lambda lines: False):
     named = re.compile(rf"(?<![\w.-]){re.escape(host)}(?![\w-]|\.\w)", re.I)
     row = next((r for r in found if named.search(r)), found[0] if found else None)
     return row and rows(row, min(e.search(row.lower()).start() for e in exact), len(row))
+
+
+def shortened(names, most=20):
+    return line(", ".join(names[:most]), 2000) + (f" and {len(names) - most} more" if len(names) > most else "")
+
+
+def given(where, targets):
+    """Whether HOST:PORT is a web server that nuclei was given. It also gives up on ports that only a check asks for, and those are mostly closed."""
+    host, _, port = where.rpartition(":")
+    try:
+        host = parse_host(host.strip("[]"))
+        for t in map(Target, targets):
+            ports = (t.port,) if t.port else (443,) if t.text.startswith("https:") else (80,) if t.is_url else (80, 443)
+            if int(port) in ports and matches(host, str(t.host)):
+                return True
+    except (ScopeError, ValueError):
+        pass
+    return False
 
 
 def now():
@@ -169,11 +187,13 @@ class Workspace:
         return path
 
     def address_list(self, number, targets, pins):
-        """Give naabu one checked address for each name, as it scans only one. It asks DNS also about names in the hosts file."""
-        first = {name: min(found, key=lambda a: (":" in a, a)) for name, found in pins.items() if found}
+        """Give naabu one checked IPv4 and one IPv6 address for each name. It would scan only one of them, but a firewall often forgets IPv6.
+        It asks DNS also about names in the hosts file."""
         names = {}
         for t in targets:
-            names.setdefault(first.get(t, t), []).append(t)
+            found = {":" in a: a for a in sorted(pins.get(t, ()), reverse=True)}      # the first of each kind
+            for a in [found[six] for six in sorted(found)] or [t]:
+                names.setdefault(a, []).append(t)
         self.list_file(number).write_text("\n".join(names) + "\n")
         return names
 
@@ -181,14 +201,32 @@ class Workspace:
     def named(output, names):
         """Put the names back into what naabu printed."""
         out = []
-        for text in output.split("\n"):
+        for text in output.splitlines():
             try:
                 r = json.loads(text) if text.startswith("{") else None
                 found = names.get(r["ip"] if r else text.rpartition(":")[0], [])
             except (ValueError, KeyError, TypeError):
                 found = []
             out += [json.dumps({**r, "host": n}) if r else f"{n}:{text.rpartition(':')[2]}" for n in found] or [text]
-        return "\n".join(out)
+        return "\n".join(dict.fromkeys(out)) + "\n" * output.endswith("\n")     # a port can be open on both addresses of a name
+
+    @staticmethod
+    def refusals(output, targets):
+        """Take what nuclei says about itself out of its output, and one line for each refused request. Returns the rest, and what it told."""
+        refused, gave_up, out = {}, [], []
+        head, end, rest = output.partition("\t\tprojectdiscovery.io\n")
+        # Its name in large letters comes first, and may have a warning before it
+        output = "\n".join(row for row in head.split("\n") if not re.fullmatch(r"[ _/\\(),.v\d]*", row)) + "\n" + rest if end else output
+        for row in output.split("\n"):
+            if m := re.match(rf"\[{program.BLOCKING}\] (?:\[\w+\] )+(http://[^/?#\s]+?(?=:80\b|[/?#\s])|https://[^/?#\s]+?(?=:443\b|[/?#\s]))", row + " "):
+                refused[m[1]] = refused.get(m[1], 0) + 1
+            elif m := program.SKIPPED.match(row):
+                gave_up += [m[1]] if m[1] not in gave_up and given(m[1], targets) else []
+            elif not re.match(r"\[(\x1b\[\d+m)?(INF|WRN|ERR)(\x1b\[0m)?\] ", row):
+                out.append(row)
+        said = [f"these servers slowed or blocked the scan: {shortened([f'{w} ({n} request' + 's' * (n > 1) + ')' for w, n in refused.items()])}"] if refused else []
+        said += [f"these stopped answering, so not every check ran: {shortened(gave_up)}"] if gave_up else []
+        return "\n".join(out), "; ".join(said)
 
     def run(self, number, argv, targets, timeout, pins=None):
         """Run an approved scan without a shell, and keep its output. pins are the addresses of names, to hold the scan to."""
@@ -202,11 +240,19 @@ class Workspace:
         if pins and Path(argv[0]).name == "testssl":  # it asks DNS when a name has two addresses in the hosts file
             address = next((a for found in pins.values() for a in found if ":" not in a), None) or next(iter(pins.values()))[0]
             held = [argv[0], *(["-6"] if ":" in address else []), "--ip", address, *argv[1:]]
-        held = sandbox.with_hosts(held, self.hosts_file(number, pins)) if pins else argv
+        # Nuclei's own checks of the kind that sees refusals would end others early, and no option leaves them out.
+        others = Path(program.TEMPLATES, "http/global-matchers") if "-egm" in argv else None
+        if pins or others and others.is_dir():
+            held = sandbox.with_hosts(held, self.hosts_file(number, pins) if pins else None, others if others and others.is_dir() else None)
         record = self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
         if names:
             path = self.runs_dir / record["output"]
             path.write_text(self.named(path.read_text(errors="replace"), names))
+        if Path(argv[0]).name == "nuclei":
+            path = self.runs_dir / record["output"]
+            output, record["blocked"] = self.refusals(path.read_text(errors="replace"), targets)
+            path.write_text(output)
+            self.keep(path.stem, record)
         return record
 
     def closed(self, path):

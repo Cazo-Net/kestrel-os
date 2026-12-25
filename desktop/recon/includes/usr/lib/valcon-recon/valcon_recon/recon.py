@@ -11,26 +11,30 @@ import ipaddress
 import json
 import re
 from dataclasses import dataclass
+from urllib.parse import urljoin, urlsplit
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, harmless, no_header, pace, tries_a_list
+from valcon_ai.program import EXPOSED, SKIPPED, TEMPLATES, elsewhere, harmless, looks_behind, no_header, pace, tries_a_list
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
 from . import bounty, findings
 from .findings import join
-from .space import BLOCKED, TARGETS, nameservers
+from .space import BLOCKED, TARGETS, nameservers, ways
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
+MADE_UP = ".ipv6.invalid"     # the end of a name that a scan gives to an IPv6 address. No real name ends like this
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NO_ANSWER = "the DNS servers gave no answer"
 REFUSED = "slowed or blocked the scan"
+ANYWHERE = "192.0.2.1"      # an address that nobody has. The way to it is the way to the internet
+CUT = "cut off, because Recon ended during it"
 REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
-# What subfinder says about each source, with its results, requests and errors, and nuclei about a host that it gave up on.
+# What subfinder says about each source, with its results, requests and errors.
 SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
-SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")
+GAVE_UP = re.compile(r"gave up on (\S+)")       # what space.EACH says
 
 # What is usually behind a port. fingerprintx doesn't know several of these, and on others httpx sees only a web server without a title.
 USUAL = {"1099": "Java RMI", "1521": "Oracle Database", "1883": "MQTT", "2049": "NFS", "2181": "ZooKeeper", "2375": "Docker", "2376": "Docker", "2379": "etcd",
@@ -59,13 +63,16 @@ class Stage:
 FIRST = [Stage("names", "Subdomains", "subfinder", "asks public sources for the domain's names"),
          Stage("dns", "DNS", "dnsx", "looks up the address of each name")]
 SECOND = [Stage("ports", "Ports", "naabu", "connects to common ports of each host"),
-          Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers"),
+          Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers, and the page that it leads to"),
           Stage("services", "Services", "fingerprintx", "exchanges a few messages with each port that isn't a web server"),
           Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses, then asks for the front pages again to see if a server blocked the scan")]
 STAGES = FIRST + SECOND
 AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
 LISTS = Stage("lists", "Checks", "nuclei", "runs the checks that try a list")
+BEHIND = Stage("behind", "Web", "httpx", "asks for the pages that front pages lead to")
+PAGES = Stage("pages", "Checks", "nuclei", "runs the checks of a front page on the page that it leads to")
 LOOK = Stage("look", "Blocked", "httpx", "asks for the front pages again, to see if a server blocked the scan")
+AFTER = [AGAIN, *SECOND[:2], BEHIND, BEHIND, BEHIND, SECOND[2], LISTS, PAGES, SECOND[3], LOOK]     # a front page can lead on through three pages
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
 # Minutes that the valcon command waits for the server. Its own 90 are too few for a large domain. The window ends a tool after 8 hours
 # (HOURS there), and this ends a little earlier, so that valcon itself says what became of the scan.
@@ -148,10 +155,13 @@ class Recon:
             kinds = [tuple(findings.kind(i)) for i in self.issues]
             self.several = {k for k, n in collections.Counter(kinds).items() if n > 1}
             self.done, self.left_out = saved["done"], saved["left_out"]
+            self.outside, self.looked_in = set(self.left_out), saved.get("looked_in")
             self.asked = asked_for(saved)
 
     def clear(self):
         self.started = None
+        self.looked_in = None     # the approved targets when the scan began
+        self.unsaved = False      # whether the file lacks something that is here
         self.asked = None     # the ports and checks of the approved half
         self.hosts = {}       # name -> state, addresses, ports
         self.issues = []      # what the checks reported; not confirmed by anyone
@@ -161,11 +171,16 @@ class Recon:
         self.percent = None
         self.answered = set()  # names that were looked up again after the approval
         self.sources = []     # (requests, errors) of each public source
+        self.outside = set()  # the same names as in left_out, which can be very many
+        self.ways = {}        # address of a target -> this computer's own address on the way to it
+        self.trouble = ""     # what went wrong with this computer during the stage
         self.lost = 0         # results of this stage that could not be read
+        self.slow = []        # ports whose service did not end its answer
         self.skipped = []     # web servers that stopped answering during the checks
         self.blocked = {}     # web server -> how many of the checks' requests it slowed or blocked
         self.ended = "done"   # how the checks ended
         self.first = "done"   # and the part of them that ran before
+        self.doors = {}       # page that is asked for -> the ports whose front page leads to it
         self.asks = []        # the web servers whose front page is asked for again
         self.unseen = ""      # why that didn't work
         self.at = None        # address -> the hosts that have it, once a port is reported
@@ -173,12 +188,19 @@ class Recon:
         self.parents = None, {}     # the scope, and what each host belongs under in it
         self.before = None, None    # the files of earlier scans, and the one that news() compares with
 
-    def save(self):
+    def save(self, during=None):
+        """during is a stage that still runs. If nothing is saved after this, Recon has crashed, and the file says that the stage was cut off."""
+        self.unsaved, done = True, self.done
+        if during:
+            done = done | {during.key: CUT}
+            if during.key in ("lists", "look"):     # they are parts of the checks
+                done["checks"] = CUT if done.get("checks", "done") == "done" else f"{done['checks']}; {CUT}"
         tmp = self.path.with_suffix(".new")
         tmp.write_text(json.dumps({"started": self.started, "hosts": self.hosts, "issues": self.issues,
-                                   "done": self.done, "left_out": self.left_out, "asked": self.asked and self.asked[:2],
+                                   "done": done, "left_out": self.left_out, "looked_in": self.looked_in, "asked": self.asked and self.asked[:2],
                                    "exposed": bool(self.asked) and "exposed" in self.asked}, indent=1, ensure_ascii=False))
         tmp.replace(self.path)
+        self.unsaved = False
 
     # Starting
 
@@ -186,9 +208,12 @@ class Recon:
         """Start again from the scope. The previous result is kept under its own date."""
         self.space.reload_scope()
         self.space.scope.check_open()
+        if self.unsaved:        # the disk was full when the last scan ended
+            self.save()
         before = dict(vars(self))
         self.clear()
         self.started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        self.looked_in = self.space.scope.targets
         for entry in self.space.scope.targets:
             if entry.startswith("*."):
                 continue
@@ -197,11 +222,14 @@ class Recon:
                 self.add_network(host)
             else:
                 self.add_host(entry)
+        kept = None
         try:
             if before["started"] and self.path.exists():
-                self.path.rename(self.space.folder / f"recon-{before['started'].replace(':', '')}.json")
+                kept = self.path.rename(self.space.folder / f"recon-{before['started'].replace(':', '')}.json")
             self.save()
         except OSError:
+            if kept:
+                kept.rename(self.path)
             vars(self).update(before)
             raise
 
@@ -234,12 +262,13 @@ class Recon:
         """
         scope, rate = self.space.scope, str(self.rate)
         scope.check_open()
-        self.space.pins, self.lost = {}, 0
+        self.space.pins, self.lost, self.trouble = {}, 0, ""
         header = ["-H", self.program["header"]] if self.program and self.program["header"] else []
         quiet = ["-silent", "-nc", "-duc"]
         dns = nameservers()
         ask = ["-r", ",".join(dns)] if dns else []
         if stage.key == "names":
+            self.ways = {a: own for a, own in ways([ANYWHERE]).items() if own}
             # It ends with 0 also when no source could be reached. Only its statistics tell, and -silent would hide them.
             return (["subfinder", "-dL", TARGETS, "-json", "-cs", "-rl", rate, "-stats", "-nc", "-duc"],
                     [scope.check(d, passive=True).text for d in self.domains()])
@@ -252,6 +281,8 @@ class Recon:
         for name, h in self.hosts.items():      # the scope may exclude an address since the name was looked up
             if self.testable(name) and not is_net(parse_host(name)):
                 h["state"] = self.judge([ipaddress.ip_address(a) for a in h["addresses"]])
+        if stage.key == "ports":
+            self.look_for_ways()
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
         self.space.pins = {h: self.hosts[h]["addresses"] for h in chosen if not is_net(parse_host(h))}
         if stage.key == "ports":
@@ -268,9 +299,20 @@ class Recon:
         if stage.key == "web":      # -pr http2 also finds servers that speak nothing else. All others still answer as before
             return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-pr", "http2", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(join(h, p)).text for h, p in open_ports])
+        if stage.key == "behind":
+            self.doors = {}
+            for h, p in open_ports:
+                if (leads := self.hosts[h]["ports"][p].pop("leads", None)) and (page := self.onward(*leads)):
+                    self.doors.setdefault(page, []).append((h, p))
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-pr", "http2", "-nfs", "-rl", rate, "-no-stdin", *header, *quiet],
+                    [scope.check(page).text for page in self.doors])
         web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
         if stage.key == "services":
+            # It passes over an IPv6 address without a word, so each gets a name here that exists only in the scan's hosts file.
+            for h in {h for h, _ in open_ports if ":" in h}:
+                name = ipaddress.ip_address(h).exploded.replace(":", "-") + MADE_UP
+                self.space.pins[name], rest = [h], [t.replace(f"[{h}]:", f"{name}:") for t in rest]
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
@@ -281,11 +323,33 @@ class Recon:
         lists = ",".join(tries_a_list())
         if stage.key == "lists":
             which, web, rest = ["-id", lists], web if lists else [], []
+        elif stage.key == "pages":
+            pages = dict.fromkeys(scope.check(x["page"]).text for x in (self.hosts[h]["ports"][p] for h, p in open_ports) if x.get("page"))
+            behind = ",".join(looks_behind()) if pages else ""
+            which, web, rest = ["-id", behind], list(pages) if behind else [], []
         else:
             which = [*(["-eid", lists] if lists else []), "-t", BLOCKED, "-egm"]
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
                  *harmless(), *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
                  "-t", TEMPLATES, *which, "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
+
+    def look_for_ways(self):
+        """Leave out hosts that this computer can't reach at all, such as those with only an IPv6 address where the tester has none.
+
+        A scan of them finds nothing, and would look as if it had tested them. If there is no way to any host, the scan says so itself.
+        """
+        first = {}
+        for name, h in self.hosts.items():
+            h.pop("far", None)
+            if self.testable(name):
+                host = parse_host(name)
+                first[name] = str(host.network_address) if is_net(host) else min(h["addresses"], key=lambda a: (":" in a, a))
+        there = ways(set(first.values()))
+        open_ways = {a: own for a, own in there.items() if own}
+        for name, a in first.items():
+            if open_ways and not there[a] and not self.hosts[name].get("network"):
+                self.hosts[name].update(far=True, chosen=False)
+        self.ways = dict(list((open_ways or there).items())[:200])
 
     # CAZO EASM
 
@@ -353,7 +417,8 @@ class Recon:
             severity = str(f.get("severity")).lower()
             self.add_issue({"check": "CAZO EASM", "title": line(f["name"], 200), "severity": severity, "host": name, "port": "",
                             "at": line(f["host"], 500), "about": "", "fix": "", "shown": [], "links": [], "run": number})
-        self.done["cazo"] = "done"
+        # It says so if CAZO tested only a part, or found more than it sent.
+        self.done["cazo"] = "; ".join(line(n, 200) for n in found.get("notes") or [] if not str(n).startswith("The score")) or "done"
         self.save()
         return len(self.issues) - before
 
@@ -419,13 +484,15 @@ class Recon:
             self.lost += text.startswith("{")
             if stage.key == "names" and (said := SOURCE.fullmatch(text)):
                 self.sources.append((int(said[2]), int(said[3])))
+            elif stage.key == "services" and (said := GAVE_UP.fullmatch(text)):
+                self.slow.append(said[1])
             elif stage.tool == "nuclei" and (said := SKIPPED.match(text)):
                 self.skip(said[1])
             return []
         if not isinstance(r, dict):
             return []
         try:
-            return self.on_checks(r, stage.key) if stage is LISTS else getattr(self, "on_" + stage.key)(r)
+            return self.on_checks(r, stage.key) if stage in (LISTS, PAGES) else getattr(self, "on_" + stage.key)(r)
         except (KeyError, TypeError, ValueError, OverflowError, AttributeError, ScopeError):
             return []  # a line that is not a result, or a host that is not approved
 
@@ -452,7 +519,8 @@ class Recon:
         try:
             self.space.scope.check(name)
         except ScopeError:
-            if name not in self.left_out:
+            if name not in self.outside:
+                self.outside.add(name)
                 self.left_out.append(name)
             return []
         sources = [line(s, 30) for s in r.get("sources") or []]
@@ -522,7 +590,8 @@ class Recon:
         return same
 
     def on_services(self, r):
-        name = self.own(r.get("host") or r["ip"])
+        host = r.get("host") or r["ip"]
+        name = self.own(r["ip"] if host.endswith(MADE_UP) else host)
         p = self.hosts[name]["ports"][str(int(r["port"]))]
         p["service"], p["tls"] = line(r["protocol"], 30), bool(r.get("tls"))
         meta = r.get("metadata") or {}
@@ -544,7 +613,35 @@ class Recon:
         p["status"], p["title"] = int(r["status_code"]), line(r.get("title") or "", 160)
         p["product"] = line(r.get("webserver") or p.get("product") or "", 120)
         p["tech"] = [line(x, 60) for x in r.get("tech") or []][:20]
+        if r.get("location"):
+            p["leads"] = [p["url"] + "/", str(r["location"])[:2000]]
         return [name]
+
+    def onward(self, page, location):
+        """The page that another one leads to, if it is on a web server that this scan found and may test, else None.
+
+        No tool follows a redirect by itself, because it can lead to a machine that nobody approved.
+        """
+        try:
+            t = self.space.scope.check(urljoin(page, location).split("#")[0])
+        except (ValueError, ScopeError):
+            return None
+        name = t.host if isinstance(t.host, str) else Target(str(t.host)).text
+        url = urlsplit(t.text)
+        front = self.hosts[name]["ports"].get(str(t.port or (443 if url.scheme == "https" else 80)), {}).get("url", "") if name in self.hosts and self.testable(name) else ""
+        path = (url.path or "/") + (f"?{url.query}" if url.query else "")
+        return front + path if front.startswith(url.scheme + ":") and path != "/" else None
+
+    def on_behind(self, r):
+        page = r["input"]
+        fronts = self.doors.pop(page, [])
+        for h, port in fronts:
+            p = self.hosts[h]["ports"][port]
+            if r.get("location"):
+                p["leads"] = [page, str(r["location"])[:2000]]
+            else:
+                p["page"], p["inside"] = page, line(r.get("title") or "", 160)
+        return [h for h, _ in fronts]
 
     def on_look(self, r):
         t = Target(r["input"].split("://")[-1])
@@ -575,7 +672,7 @@ class Recon:
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
-            "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
+            "shown": [line(str(x)[:2000], 200) for x in (r.get("extracted-results") or [])[:5]],      # a hostile page can give 20,000, or a very long one
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get(key),
             "matched": [line(r["matcher-name"], 100)] if r.get("matcher-name") else [], "numbers": numbers,
             "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
@@ -605,8 +702,17 @@ class Recon:
             result = "none of the public sources could be reached"
         if result == "done" and self.lost:
             result = f"{self.lost} result{'' if self.lost == 1 else 's'} could not be read"
-        if stage.key == "lists":
-            self.first = result
+        if result == "done" and stage.key == "services" and self.slow:
+            result = f"these did not end their answer, so it is not known what they are: {line(', '.join(self.slow), 300)}"
+        if stage.key == "cazo" and result == "stopped":
+            result = "Recon no longer waits for it, but CAZO's servers may go on with the scan"
+        if result == "done" and self.trouble and stage.key not in ("dns", "again"):     # these two count the names without an answer
+            result = f"results can be missing, because {self.trouble}"
+        if stage.key == "behind" and result not in ("done", "nothing to do") and self.done.get("web") == "done":
+            self.done["web"] = result
+        if stage.key in ("lists", "pages"):
+            if stage is LISTS or result not in ("done", "nothing to do"):
+                self.first = result
             if result not in ("done", "nothing to do"):
                 self.done["checks"] = result
         if stage.key == "checks":
@@ -642,6 +748,10 @@ class Recon:
         silent = sum(h["state"] == "unknown" for h in self.hosts.values())
         if silent and self.done.get("dns") == "done":
             found.insert(0, ("DNS", f"no answer for {silent} name{'' if silent == 1 else 's'}"))
+        if far := [n for n, h in self.hosts.items() if h.get("far")]:
+            found.append(("Ports", f"this computer has no way to these, so they were not tested: {line(', '.join(far), 300)}"))
+        if many := sum(bool(h.get("many")) for h in self.hosts.values()):
+            found.append(("Ports", f"only {SHOWN_PORTS} open ports of {many} host{'' if many == 1 else 's'} were looked at, because nearly every port answers"))
         return [(title, why) for title, why in found if why not in ("done", "nothing to do")]
 
     # Looking at the result
@@ -660,12 +770,15 @@ class Recon:
             return {}, ""
         hosts, done, asked = old["hosts"], old["done"], asked_for(old)
         found = {}
-        names = done.get("names") == self.done.get("names")
+        names = done.get("names") == self.done.get("names") in ("done", "nothing to do")
+        looked_in = tuple("." + t.removeprefix("*.") for t in old.get("looked_in") or self.space.scope.targets)
+        known = set(old["left_out"])
         same = {k: done.get(k) == "done" == self.done.get(k) and asked is not None and asked == self.asked for k in ("ports", "web", "checks")}
         issues = {(i["check"], i["title"], i["at"]) for i in old["issues"]}
         for name, h in self.hosts.items():
             before, new = hosts.get(name), []
-            if h["state"] == "live" and names and not is_net(parse_host(name)) and (before is None or before["state"] == "gone"):
+            if h["state"] == "live" and names and not is_net(parse_host(name)) \
+                    and (before["state"] == "gone" if before else name not in known and f".{name}".endswith(looked_in)):
                 new.append("New host" if before is None else "Has an address again")
             elif before and before["state"] == h["state"] == "live" and before["chosen"] and h["chosen"]:
                 if same["ports"] and not h.get("many") and not before.get("many"):

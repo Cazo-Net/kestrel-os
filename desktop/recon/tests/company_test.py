@@ -84,7 +84,7 @@ def bounty_space(rate):
     folder = bounty.begin(window.HOME, program, plan, plan.targets, HEADER, rate)
     # The company's public addresses are private ones here, so the test adds them the way a hunter would.
     path = folder / "scope.toml"
-    path.write_text(path.read_text().replace('"*.northwind.test"]', '"*.northwind.test", "10.77.0.10/31", "10.77.0.12/31", "10.77.0.14"]').replace('exclude = [', 'exclude = ["10.77.0.66", '))
+    path.write_text(path.read_text().replace('"*.northwind.test"]', '"*.northwind.test", "10.77.0.8/30", "10.77.0.12/31", "10.77.0.14"]').replace('exclude = [', 'exclude = ["10.77.0.66", '))
     return folder
 
 
@@ -170,6 +170,8 @@ def main():
     found = {(i["host"].split(".")[0], i["at"].split("/", 3)[-1]) for i in r.issues}
     check("Both planted flaws are reported", ("shop", ".env") in found and ("dev", ".git/config") in found,
           "; ".join(f"{i['severity']}: {i['title']} at {i['at']}" for i in r.issues))
+    check("A panel behind two redirects is reported", ("gateway", "ui/login") in found and r.hosts["gateway.northwind.test"]["ports"]["80"].get("inside") == "Kong Manager OSS",
+          str(sorted(found)))
     seen = contacted()
     check("Excluded and private addresses are never contacted, also when names move there during the scan", "10.77.0.66" not in seen and "192.168.50.9" not in seen, json.dumps(seen))
     if a.bounty:
@@ -177,7 +179,7 @@ def main():
         asked = [line.split(" ", 1) for line in pathlib.Path("/tmp/requests.txt").read_text().splitlines()]
         with_header = [path for header, path in asked if header == HEADER.split(": ")[1]]
         without = [path for header, path in asked if header == "-"]
-        check("Every web request has the program's header", "/.env" in with_header and "/" in with_header and not without,
+        check("Every web request has the program's header", {"/.env", "/", "/ui/login"} <= set(with_header) and not without,
               f"{len(with_header)} requests with it, {len(without)} without, for {sorted(set(without))}")
     w.pick("")
     shot("4-map")
