@@ -301,6 +301,41 @@ class Scope(Base):
         self.assertEqual(r.hosts["2001:db8::1"]["ports"]["22"]["service"], "ssh")
         self.assertEqual(r.command(CHECKS)[1], ["[2001:db8::1]:22"])
 
+    def two_kinds(self):
+        """A name with an IPv4 and an IPv6 address: port 22 is open at both, 5432 only at the first and 6379 only at the second."""
+        r = self.scan({})
+        r.feed(NAMES, json.dumps({"host": "www.example.com", "sources": ["crtsh"]}))
+        r.feed(DNS, json.dumps({"host": "www.example.com", "a": ["93.184.216.34"], "aaaa": ["2606:2800:220:1::34"]}))
+        r.approve({"www.example.com"}, "quick", "100")
+        for address, port in (("93.184.216.34", 22), ("2606:2800:220:1::34", 22), ("93.184.216.34", 5432), ("2606:2800:220:1::34", 6379)):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": address, "port": port}))
+        return r, "93-184-216-34.ipv4.invalid", "2606-2800-0220-0001-0000-0000-0000-0034.ipv6.invalid"
+
+    def test_a_service_is_asked_at_the_address_where_its_port_is_open(self):
+        """fingerprintx tries one address of a name, and says nothing if the port is closed there. Which one depends on the tester's network."""
+        r, four, six = self.two_kinds()
+        _, targets = r.command(SERVICES)
+        self.assertEqual(targets, ["www.example.com:22", f"{four}:5432", f"{six}:6379"])
+        self.assertEqual((self.space.pins[four], self.space.pins[six]), (["93.184.216.34"], ["2606:2800:220:1::34"]))
+        r.feed(SERVICES, json.dumps({"host": six, "ip": "2606:2800:220:1::34", "port": 6379, "protocol": "redis"}))
+        r.feed(SERVICES, json.dumps({"host": four, "ip": "93.184.216.34", "port": 5432, "protocol": "postgres"}))
+        r.feed(SERVICES, f"gave up on {six}:6379")
+        ports = r.hosts["www.example.com"]["ports"]
+        self.assertEqual((ports["6379"]["service"], ports["5432"]["service"], r.slow), ("redis", "postgres", ["www.example.com:6379"]))
+        self.assertEqual(r.command(CHECKS)[1], ["www.example.com:22", "www.example.com:5432", "www.example.com:6379"])
+
+    def test_a_service_is_not_asked_at_an_address_that_the_name_lost_or_that_is_excluded(self):
+        r, four, six = self.two_kinds()
+        r.feed(DNS, json.dumps({"host": "www.example.com", "a": ["93.184.216.34"]}))
+        r.approve({"www.example.com"}, "quick", "100")
+        self.assertEqual(r.command(SERVICES)[1], ["www.example.com:22", "www.example.com:5432", "www.example.com:6379"])
+        self.assertEqual(list(self.space.pins), ["www.example.com"])
+        r, four, six = self.two_kinds()
+        path = self.space.folder / "scope.toml"
+        path.write_text(path.read_text().replace("exclude = [", 'exclude = ["2606:2800:220:1::34", '))
+        self.space.reload_scope()
+        self.assertEqual((r.command(SERVICES)[1], self.space.pins), ([], {}))
+
     def test_a_web_server_that_httpx_missed_is_still_checked(self):
         r = self.scan()
         r.approve({"www.example.com"}, "quick", "100")
@@ -1082,6 +1117,9 @@ class Trouble(Base):
         self.assertIn(("Ports", "this computer has no way to these, so they were not tested: six.example.com"), r.unfinished())
         self.assertFalse(report.was_tested(r, "six.example.com"))
         self.assertIn(("Ports", "this computer has no way to the IPv6 addresses of these, so only their other addresses were tested: a.example.com"), r.unfinished())
+        with mock.patch.object(core, "ways", lambda found: {a: "2001:db8::2" if ":" in a else None for a in found}):      # a tester with IPv6 only
+            self.assertEqual(r.command(PORTS)[1], ["a.example.com"])
+        self.assertIn(("Ports", "this computer has no way to the IPv4 addresses of these, so only their other addresses were tested: a.example.com"), r.unfinished())
         with mock.patch.object(core, "ways", lambda found: dict.fromkeys(found, "10.0.0.2")):      # with a way to both kinds nothing is left
             r.command(PORTS)
         self.assertEqual([why for _, why in r.unfinished() if "no way" in why], [])

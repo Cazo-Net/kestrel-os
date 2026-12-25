@@ -24,6 +24,8 @@ NAME = re.compile(r"linux-image-6\.12\.\d+\+deb13(\.\d+)?-amd64")
 OF_ONE_VERSION = re.compile(r"linux-(base|binary|headers|image|kbuild|modules)-\d.*")
 JOURNAL = "/var/lib/dpkg/updates"      # what dpkg had done when it was cut off
 MODULES = "/usr/lib/modules"
+MARKS = "/var/lib/valcon/older-linux"      # one file for each initrd that has to be made again
+BOOT = "/boot"
 
 
 def choose(kernels, running):
@@ -83,6 +85,40 @@ def lists_lost(folder=MODULES):
         return []
 
 
+def make_lists_again(folder=MODULES, boot=BOOT, marks=MARKS):
+    """Make the lost lists of modules again, and each initrd that may have been made with them.
+
+    A mark stays for each such initrd until it is made, so that a full /boot or another power cut doesn't leave
+    an initrd without drivers: after depmod, nothing else shows that it is wrong.
+    """
+    os.makedirs(marks, exist_ok=True)
+    for version in lists_lost(folder):
+        with open(os.path.join(marks, version), "w") as file:
+            os.fsync(file.fileno())
+        subprocess.run(["depmod", version], stdin=subprocess.DEVNULL)
+    for version in sorted(os.listdir(marks)):
+        if os.path.exists(os.path.join(boot, f"initrd.img-{version}")) and os.path.exists(os.path.join(folder, version, "modules.order")):
+            if subprocess.run(["update-initramfs", "-u", "-k", version], stdin=subprocess.DEVNULL).returncode:
+                continue
+        os.unlink(os.path.join(marks, version))
+
+
+def not_in_menu(boot=BOOT):
+    """Kernels that have their initrd, while the start menu doesn't name them.
+
+    update-grub doesn't wait for the disk, and dpkg does. After a power cut soon after it, the disk has the old menu,
+    and dpkg says that the new Linux is installed. Nothing would write the menu again, and the old Linux would go on.
+    """
+    try:
+        with open(os.path.join(boot, "grub", "grub.cfg"), errors="replace") as file:
+            menu = file.read()
+        files = os.listdir(boot)
+    except OSError:      # no menu of GRUB here
+        return []
+    versions = [name[len("vmlinuz-"):] for name in sorted(files) if name.startswith("vmlinuz-")]
+    return [version for version in versions if f"initrd.img-{version}" in files and f"/vmlinuz-{version} " not in menu]
+
+
 def tell():
     """Tell administrators who are logged in. The next updates try again, and tell again."""
     boot = os.statvfs("/boot")
@@ -103,15 +139,11 @@ def main():
     os.environ.clear()
     os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
     apt_pkg.init_config()
-    if sys.argv[1:] == ["daily"] and apt_pkg.config.find_i("APT::Periodic::Unattended-Upgrade", 0) == 0:
-        return 0
     if os.path.isdir("/run/live/medium"):
         return 0
-
-    for version in lists_lost():
-        subprocess.run(["depmod", version], stdin=subprocess.DEVNULL)
-        if os.path.exists(f"/boot/initrd.img-{version}"):     # it may have been made with the empty lists
-            subprocess.run(["update-initramfs", "-u", "-k", version], stdin=subprocess.DEVNULL)
+    make_lists_again()      # also where automatic updates are off: the owner's own update can be cut off too
+    if sys.argv[1:] == ["daily"] and apt_pkg.config.find_i("APT::Periodic::Unattended-Upgrade", 0) == 0:
+        return 0
 
     keep = "--force-confdef", "--force-confold"     # the owner's own changes to settings
     if any(name.isdigit() for name in os.listdir(JOURNAL)):
@@ -136,6 +168,8 @@ def main():
         old += unneeded(cache)
         if new or old:
             failed = change([new] if new else [], old)
+    if not_in_menu() and not unfinished(apt.Cache()):
+        subprocess.run(["update-grub"], stdin=subprocess.DEVNULL)
     if failed and unfinished(apt.Cache()):
         tell()
     return failed

@@ -24,7 +24,7 @@ from .space import BLOCKED, TARGETS, nameservers, ways
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
-MADE_UP = ".ipv6.invalid"     # the end of a name that a scan gives to an IPv6 address. No real name ends like this
+MADE_UP = (".ipv4.invalid", ".ipv6.invalid")    # the end of a name that a scan gives to an address. No real name ends like this
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NO_ANSWER = "the DNS servers gave no answer"
@@ -176,6 +176,7 @@ class Recon:
         self.trouble = ""     # what went wrong with this computer during the stage
         self.lost = 0         # results of this stage that could not be read
         self.slow = []        # ports whose service did not end its answer
+        self.stood = {}       # (a made-up name, port) -> the hosts that it stood for when fingerprintx was asked
         self.skipped = []     # web servers that stopped answering during the checks
         self.blocked = {}     # web server -> how many of the checks' requests it slowed or blocked
         self.ended = "done"   # how the checks ended
@@ -311,9 +312,15 @@ class Recon:
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
         if stage.key == "services":
             # It passes over an IPv6 address without a word, so each gets a name here that exists only in the scan's hosts file.
-            for h in {h for h, _ in open_ports if ":" in h}:
-                name = ipaddress.ip_address(h).exploded.replace(":", "-") + MADE_UP
-                self.space.pins[name], rest = [h], [t.replace(f"[{h}]:", f"{name}:") for t in rest]
+            # And it tries only one address of a name, the one that this computer would take first. A port that is open at the
+            # name's IPv4 address alone, or at its IPv6 address alone, is asked there, by such a name too.
+            self.stood = {}
+            for h, p in open_ports:
+                if not self.hosts[h]["ports"][p].get("url") and (a := h if ":" in h else self.only_at(h, p)):
+                    name = re.sub("[.:]", "-", ipaddress.ip_address(a).exploded) + MADE_UP[":" in a]
+                    self.space.pins[name], rest = [a], [f"{name}:{p}" if t == join(h, p) else t for t in rest]
+                    self.stood.setdefault((name, p), []).append(h)
+            rest = list(dict.fromkeys(rest))        # two names can share the address
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
@@ -334,27 +341,33 @@ class Recon:
                  *harmless(), *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
                  "-t", TEMPLATES, *which, "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
+    def only_at(self, name, port):
+        """The address at which a port of a name is open, if it is not open at both the name's IPv4 and its IPv6 address. Else None."""
+        h = self.hosts[name]
+        found = [a for a in h["ports"][port].get("where", []) if a in h["addresses"]]
+        return found[0] if {":" in a for a in found} != {":" in a for a in h["addresses"]} and found else None
+
     def look_for_ways(self):
         """Leave out hosts that this computer can't reach at all, such as those with only an IPv6 address where the tester has none.
 
         A scan of them finds nothing, and would look as if it had tested them. If there is no way to any host, the scan says so itself.
         """
-        first, other = {}, {}
+        first = {}      # name -> one address of each kind that it has
         for name, h in self.hosts.items():
             h.pop("far", None)
             h.pop("half", None)
             if self.testable(name):
                 host = parse_host(name)
-                first[name] = str(host.network_address) if is_net(host) else min(h["addresses"], key=lambda a: (":" in a, a))
-                if not is_net(host) and ":" not in first[name] and (six := sorted(a for a in h["addresses"] if ":" in a)):
-                    other[name] = six[0]        # the name also has an address of the other kind
-        there = ways({*first.values(), *other.values()})
+                kinds = [sorted(a for a in h["addresses"] if (":" in a) == six) for six in (False, True)]
+                first[name] = [str(host.network_address)] if is_net(host) else [found[0] for found in kinds if found]
+        there = ways({a for found in first.values() for a in found})
         open_ways = {a: own for a, own in there.items() if own}
-        for name, a in first.items():
-            if open_ways and not there[a]:      # a network too: its first address shows the way to all of it
+        for name, found in first.items():
+            lost = [a for a in found if not there[a]]
+            if open_ways and lost == found:      # a network too: its first address shows the way to all of it
                 self.hosts[name].update(far=True, chosen=False)
-            elif open_ways and name in other and not there[other[name]]:
-                self.hosts[name]["half"] = True     # what is open only at that address stays unseen
+            elif open_ways and lost:
+                self.hosts[name]["half"] = "IPv6" if ":" in lost[0] else "IPv4"     # what is open only at such an address stays unseen
         self.ways = dict(list((open_ways or there).items())[:200])
 
     # CAZO EASM
@@ -491,7 +504,8 @@ class Recon:
             if stage.key == "names" and (said := SOURCE.fullmatch(text)):
                 self.sources.append((int(said[2]), int(said[3])))
             elif stage.key == "services" and (said := GAVE_UP.fullmatch(text)):
-                self.slow.append(said[1])
+                host, _, port = said[1].rpartition(":")
+                self.slow += [join(n, port) for n in self.stood.get((host, port), [])] or [said[1]]
             elif stage.tool == "nuclei" and (said := SKIPPED.match(text)):
                 self.skip(said[1])
             return []
@@ -590,22 +604,25 @@ class Recon:
             if len(h["ports"]) >= SHOWN_PORTS:
                 h["many"] = True
                 continue
-            h["ports"].setdefault(port, {})
+            p = h["ports"].setdefault(port, {})
+            if address in h["addresses"] and n != address:      # where fingerprintx has to ask
+                p["where"] = sorted({*p.get("where", []), address})
             if r.get("cdn"):
                 h["cdn"] = line(r.get("cdn-name") or "yes", 40)
         return same
 
     def on_services(self, r):
-        host = r.get("host") or r["ip"]
-        name = self.own(r["ip"] if host.endswith(MADE_UP) else host)
-        p = self.hosts[name]["ports"][str(int(r["port"]))]
-        p["service"], p["tls"] = line(r["protocol"], 30), bool(r.get("tls"))
-        meta = r.get("metadata") or {}
-        p["product"] = line(r.get("version") or meta.get("banner") or "", 120)
-        if p["service"] in ("http", "https"):
-            secure = p["service"] == "https" or p["tls"]
-            p["url"] = Target(f"{'https' if secure else 'http'}://{join(name, r['port'])}").text
-        return [name]
+        host, port = r.get("host") or r["ip"], str(int(r["port"]))
+        names = [self.own(n) for n in self.stood.get((host, port), [])] or [self.own(r["ip"] if host.endswith(MADE_UP) else host)]
+        for name in names:
+            p = self.hosts[name]["ports"][port]
+            p["service"], p["tls"] = line(r["protocol"], 30), bool(r.get("tls"))
+            meta = r.get("metadata") or {}
+            p["product"] = line(r.get("version") or meta.get("banner") or "", 120)
+            if p["service"] in ("http", "https"):
+                secure = p["service"] == "https" or p["tls"]
+                p["url"] = Target(f"{'https' if secure else 'http'}://{join(name, r['port'])}").text
+        return names
 
     def on_web(self, r):
         t = Target(r["input"].split("://")[-1])
@@ -756,8 +773,9 @@ class Recon:
             found.insert(0, ("DNS", f"no answer for {silent} name{'' if silent == 1 else 's'}"))
         if far := [n for n, h in self.hosts.items() if h.get("far")]:
             found.append(("Ports", f"this computer has no way to these, so they were not tested: {line(', '.join(far), 300)}"))
-        if half := [n for n, h in self.hosts.items() if h.get("half")]:
-            found.append(("Ports", f"this computer has no way to the IPv6 addresses of these, so only their other addresses were tested: {line(', '.join(half), 300)}"))
+        for kind in ("IPv4", "IPv6"):
+            if half := [n for n, h in self.hosts.items() if h.get("half") in (kind, kind == "IPv6")]:      # True is what an older scan saved
+                found.append(("Ports", f"this computer has no way to the {kind} addresses of these, so only their other addresses were tested: {line(', '.join(half), 300)}"))
         if many := sum(bool(h.get("many")) for h in self.hosts.values()):
             found.append(("Ports", f"only {SHOWN_PORTS} open ports of {many} host{'' if many == 1 else 's'} were looked at, because nearly every port answers"))
         return [(title, why) for title, why in found if why not in ("done", "nothing to do")]
