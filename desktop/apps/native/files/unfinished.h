@@ -15,9 +15,10 @@ void watch(KIO::CopyJob *job);
 /** The files in this folder that were never completed, by name. Files that are gone or whole are forgotten. */
 QStringList in(const QUrl &folder);
 
-/** For tests: what watch() does for one file. */
-void began(const QUrl &from, const QUrl &to);
-void ended(const QUrl &to);
+/** What watch() does for one file. began() says which file gets the bytes. */
+QString began(const QUrl &from, const QUrl &to);
+enum class End { Well, Failed, Next };	// Next: another file has begun, and nobody said how this one went
+void ended(const QString &path, End how);
 /** For tests: as after a new start. */
 void forTests();
 }
