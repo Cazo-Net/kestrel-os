@@ -193,8 +193,9 @@ class Recon:
         self.unsaved, done = True, self.done
         if during:
             done = done | {during.key: CUT}
-            if during.key in ("lists", "look"):     # they are parts of the checks
-                done["checks"] = CUT if done.get("checks", "done") == "done" else f"{done['checks']}; {CUT}"
+            part_of = {"lists": "checks", "pages": "checks", "look": "checks", "behind": "web"}.get(during.key)
+            if part_of:     # these are parts of another step, and only that one is shown
+                done[part_of] = CUT if done.get(part_of, "done") == "done" else f"{done[part_of]}; {CUT}"
         tmp = self.path.with_suffix(".new")
         tmp.write_text(json.dumps({"started": self.started, "hosts": self.hosts, "issues": self.issues,
                                    "done": done, "left_out": self.left_out, "looked_in": self.looked_in, "asked": self.asked and self.asked[:2],
@@ -347,7 +348,7 @@ class Recon:
         there = ways(set(first.values()))
         open_ways = {a: own for a, own in there.items() if own}
         for name, a in first.items():
-            if open_ways and not there[a] and not self.hosts[name].get("network"):
+            if open_ways and not there[a]:      # a network too: its first address shows the way to all of it
                 self.hosts[name].update(far=True, chosen=False)
         self.ways = dict(list((open_ways or there).items())[:200])
 

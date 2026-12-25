@@ -3,6 +3,7 @@
 import importlib.machinery
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 
 TOOL = pathlib.Path(__file__).parents[1] / "includes/usr/lib/valcon/older-linux"
@@ -52,6 +53,26 @@ class Choice(unittest.TestCase):
         self.assertTrue(older.NAME.fullmatch(name(122)))
         for other in ("linux-image-7.3.8+deb13-amd64", "linux-image-6.12.122+deb13-rt-amd64", "linux-image-6.12.122+deb13-amd64-dbg", "linux-image-amd64"):
             self.assertFalse(older.NAME.fullmatch(other), other)
+
+
+class ModuleLists(unittest.TestCase):
+    """A power cut soon after depmod leaves its lists empty. Seen in a virtual machine: the initrd that the repair
+    then made for Linux 7.3.8 had no drivers, and that Linux was the first entry of the start menu."""
+
+    def test_empty_or_missing_lists_are_found(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for version, order, lists in (("6.12.122+deb13-amd64", "kernel/a.ko.xz\n", "kernel/a.ko.xz:\n"),
+                                          ("7.3.8+deb13-amd64", "kernel/a.ko.xz\n", ""),
+                                          ("7.4.1+deb13-amd64", "kernel/a.ko.xz\n", None),
+                                          ("7.2.9+deb13-amd64", None, "")):      # what a removed kernel left
+                (pathlib.Path(folder) / version).mkdir()
+                for file, text in (("modules.order", order), ("modules.dep", lists)):
+                    if text is not None:
+                        (pathlib.Path(folder) / version / file).write_text(text)
+            self.assertEqual(older.lists_lost(folder), ["7.3.8+deb13-amd64", "7.4.1+deb13-amd64"])
+
+    def test_no_kernels_at_all(self):
+        self.assertEqual(older.lists_lost("/nonexistent"), [])
 
 
 if __name__ == "__main__":
