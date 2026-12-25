@@ -124,7 +124,7 @@ path, such as your own wallpaper, does not find it then. With the old user name,
 
 What was outside the home folder can need a place that only an administrator may write to. Restore
 it to a new folder. If a disk with a Linux file system says that the backup belongs to another user,
-Valcon Backup shows the command that makes it yours.
+Nuskon shows the command that makes it yours.
 
 ### Your own server
 

@@ -167,7 +167,7 @@ def understood(text):
 def waiting(listed):
     """[(what the package is called, is a security update)] from what "apt list --upgradable" said."""
     found = [(found[1], "security" in found[2]) for found in re.finditer(r"^([^/\s]+)/(\S+) ", listed, re.M)]
-    try:     # the same names as in Valcon Settings: a tool by others has its own, not the name of our package
+    try:     # the same names as in Settings: a tool by others has its own, not the name of our package
         sys.path.insert(0, PARTS)
         sys.dont_write_bytecode = True     # as root, it would leave a file in /usr that belongs to no package
         from package_titles import titled

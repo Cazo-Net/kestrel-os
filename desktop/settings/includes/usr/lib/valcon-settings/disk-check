@@ -11,7 +11,7 @@ until the last good backup is gone too. The check (a "scrub") finds that early. 
 it can repair the file system's own tables, which are there twice, but not a file.
 
 Home folders and virtual machines have no checksums (finish-install marks them with "chattr +C"). There the check
-finds a place that can't be read, but not one that reads wrong. Valcon Settings says so beside "No damage".
+finds a place that can't be read, but not one that reads wrong. Settings says so beside "No damage".
 """
 import contextlib
 import grp

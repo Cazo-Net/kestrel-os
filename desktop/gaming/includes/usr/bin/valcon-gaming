@@ -61,7 +61,7 @@ FILES = {
     "40-valcon-gaming.rules": "/etc/polkit-1/rules.d/40-valcon-gaming.rules",
     "logind.conf": "/etc/systemd/logind.conf.d/valcon-gaming.conf",
     # /usr/local comes before /usr, so this replaces the menu entry of Debian's package. It is hidden: the menu shows Steam once,
-    # and Valcon Gaming has the button that goes to the gaming account.
+    # and Gaming has the button that goes to the gaming account.
     "steam.desktop": "/usr/local/share/applications/steam.desktop",
 }
 # Valcon now loads ntsync for everyone. Until December 2026 this add-on did it, with this file.

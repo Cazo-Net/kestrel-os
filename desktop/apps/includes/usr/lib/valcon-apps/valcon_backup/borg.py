@@ -200,7 +200,7 @@ class Repo:
         except OSError:
             return error
         folder = shlex.quote(os.path.realpath(self.address))
-        return BorgError("The backup on this disk belongs to another user, perhaps of your old computer. To take it over, open the disk in Valcon Files, "
+        return BorgError("The backup on this disk belongs to another user, perhaps of your old computer. To take it over, open the disk in Darjon, "
                          f"run this in a terminal, and try again: sudo chown -R \"$USER\" {folder}", error.kind)
 
     def _ask_ssh(self, error):
