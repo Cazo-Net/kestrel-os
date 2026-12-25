@@ -1281,14 +1281,14 @@ class SettingsTest(unittest.TestCase):
 
     def test_own_names_are_plain_words_for_the_search(self):
         """A question about "the store" finds the part that calls it Matjon."""
-        apps = {"store": {"name": "Matjon", "word": "Store", "old": ["Valcon Store"]},
-                "monitor": {"name": "Task Monitor", "word": "", "old": ["Valcon Monitor"]}}
+        apps = {"store": {"name": "Matjon", "word": "Store", "old": ["Valcon Shop"]},
+                "monitor": {"name": "Task Watcher", "word": "", "old": ["Valcon Watcher"]}}
         knowledge.own_names.cache_clear()
         try:
             with mock.patch.object(config, "app_names", return_value=apps):
-                self.assertEqual(knowledge.split("Is Matjon's list safe?"), knowledge.split("Is store's list safe?"))
-                self.assertIn("task", knowledge.split("Open Task Monitor"))  # a name that has its plain word stays
-                self.assertNotIn("store", knowledge.split("matjoning"))
+                self.assertEqual(knowledge.split("Is Matjon's list safe?"), knowledge.split("Is shop's list safe?"))
+                self.assertIn("task", knowledge.split("Open Task Watcher"))  # a name that has its plain word stays
+                self.assertNotIn("shop", knowledge.split("matjoning"))
         finally:
             knowledge.own_names.cache_clear()
 
