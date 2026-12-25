@@ -327,6 +327,9 @@ tools and applications must start when they are opened.
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
 
+`9910-valcon-qml` compiles the QML files of the bars, which a live system would otherwise do at
+every start. Qt takes a `.qmlc` file only while its source has the time that is written in it.
+
 The login screen draws without OpenGL, and its user starts no sound system or other helpers
 (`0670-valcon-start`). After the password, the bars start first. Everything else waits until
 the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so

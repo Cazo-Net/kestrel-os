@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Compile the bars' QML files now. Otherwise the first login does it, and a live system at every start.
+
+Qt takes FILE.qmlc only for the same Qt and a FILE.qml of the same time, so after an update of
+either it goes back to the source. Runs after 9900, because nothing may change the files later.
+"""
+import os
+import pathlib
+import shutil
+import struct
+import subprocess
+
+tool = pathlib.Path("/usr/lib/valcon-build")    # from prepare.sh, only for this
+share = pathlib.Path("/usr/share")
+# The image gives what changed during the build another time. An older time stays as it is.
+start = int((share / "plasma/plasmoids/com.cazonet.valcon.launcher/contents/ui/main.qml").stat().st_mtime)
+done = 0
+for folder in (share / "plasma", share / "kwin", share / "sddm/themes/valcon", *pathlib.Path("/usr/lib").glob("*/qt6/qml/com/cazonet")):
+    for source in folder.rglob("*.qml"):
+        if source.is_symlink():
+            continue
+        made = pathlib.Path(f"{source}c")
+        if subprocess.run([tool / "qmlcachegen", "--only-bytecode", "-o", made, source],
+                          env={"LD_LIBRARY_PATH": str(tool), "LANG": "C.UTF-8"}, stderr=subprocess.DEVNULL).returncode:
+            made.unlink(missing_ok=True)    # Qt reads the source, as before
+        else:
+            time = min(int(source.stat().st_mtime), start)
+            os.utime(source, (time, time))
+            with made.open("r+b") as file:
+                assert file.read(8) == b"qv4cdata"
+                file.seek(16)   # the time of the source, in milliseconds
+                file.write(struct.pack("<q", time * 1000))
+            done += 1
+        pathlib.Path(f"{made}.aotstats").unlink(missing_ok=True)
+assert done > 300, f"only {done} files compiled"
+shutil.rmtree(tool)

@@ -16,6 +16,8 @@ base=2732c4b20387f1b7fefd95c3c47703d6249d931f
 git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
 	{ echo "update-files.sh needs the history back to $base: git fetch --unshallow" >&2; exit 1; }
 kde=desktop/desktops/kde
+kept=$(mktemp)
+trap 'rm -f "$kept"' EXIT
 stop() { echo "update-files.sh: $1: $2" >&2; exit 1; }
 
 # Is a file, which no update can carry, again as it was in the image, or gone again? Then nothing is missing.
@@ -54,6 +56,11 @@ list() {
 					cmp -s - "$top/$file" && continue
 				stop "$file" "an update only carries the start of thermald" ;;
 			desktop/apps/hooks/0545-apps-start.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/desktops/kde/hooks/9910-valcon-qml.hook.chroot) continue ;;    # an installed system compiles at the first login
+			desktop/desktops/kde/prepare.sh | desktop/common/hooks/0900-valcon-fast-boot.hook.chroot)    # for that hook, and for live systems
+				grep -v 'valcon-build\|9910-valcon-qml\|valcon-own-certificate\|\*-ssl-cert$' "$top/$file" > "$kept"
+				git -C "$top" show "$base:$file" | cmp -s - "$kept" && continue
+				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
 			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
