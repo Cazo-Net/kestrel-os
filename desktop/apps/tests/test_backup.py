@@ -1038,6 +1038,17 @@ class TestWindow(Case):
             w.change_when()
         self.assertEqual(self.said[-2:], ["That could not be saved"] * 2)
         self.assertEqual((w.config, settings.config(), w.when.value()), (before, before, "day"))
+        with full:    # the plan needs the passphrase for as long as it stays
+            w.when.show_value("hand")
+            w.change_when()
+        self.assertEqual((settings.config(), settings.passphrase()), (before, GOOD))
+        w.when.show_value("hand")
+        w.change_when()
+        self.assertEqual((settings.config()["when"], settings.passphrase()), ("hand", None))
+        with mock.patch.object(settings, "save_config", side_effect=OSError(28, "No space left on device")):
+            w.when.show_value("day")
+            w.change_when()
+        self.assertEqual((settings.config()["when"], settings.passphrase()), ("hand", None))
 
     def test_why_a_backup_does_not_open_stays_on_the_screen(self):
         self.set_up()

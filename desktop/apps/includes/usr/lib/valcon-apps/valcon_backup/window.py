@@ -574,13 +574,19 @@ class Window(ui.ThemeWatch, QMainWindow):
         when = self.when.value()
 
         def change():
+            # The plan never says "every day" without the passphrase that it needs, whichever step a full disk stops
+            before = settings.passphrase()
             try:
-                settings.keep_passphrase(None if when == "hand" else self.secret)
+                if when != "hand":
+                    settings.keep_passphrase(self.secret)
+                if self.change(when=when):
+                    if when == "hand":
+                        settings.keep_passphrase(None)
+                    self.schedule()
+                elif when != "hand" and before != self.secret:
+                    settings.keep_passphrase(before)
             except OSError as e:
                 ui.tell(self, "That could not be saved", f"{say(e)}.")
-                return
-            if self.change(when=when):
-                self.schedule()
         if when == "hand":
             self.secret = self.secret or settings.passphrase()
             change()
