@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A404B"/><stop offset="1" stop-color="#262B34"/></linearGradient></defs><rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>
-<path d="M32 32 L18 19 M32 32 L47 22 M32 32 L45 46 M32 32 L18 43" fill="none" stroke="#F2F4F7" stroke-width="2.5" stroke-linecap="round"/>
-<circle cx="18" cy="19" r="4" fill="#F2F4F7"/><circle cx="47" cy="22" r="4" fill="#F2F4F7"/><circle cx="45" cy="46" r="4" fill="#F2F4F7"/><circle cx="18" cy="43" r="4" fill="#F2F4F7"/>
-<circle cx="32" cy="32" r="7.5" fill="#F7931E"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#403B36"/><stop offset="1" stop-color="#292522"/></linearGradient></defs><rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>
+<path d="M32 32 L18 19 M32 32 L47 22 M32 32 L45 46 M32 32 L18 43" fill="none" stroke="#EFE8DE" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="18" cy="19" r="4" fill="#EFE8DE"/><circle cx="47" cy="22" r="4" fill="#EFE8DE"/><circle cx="45" cy="46" r="4" fill="#EFE8DE"/><circle cx="18" cy="43" r="4" fill="#EFE8DE"/>
+<circle cx="32" cy="32" r="7.5" fill="#D6A56A"/>
 </svg>

@@ -1,6 +1,6 @@
 # sha256, file name, address. Checked by build.sh.
 # Krohnkite 0.9.9.2: window tiling for KWin, MIT licence
 42f7f66531d366c74b5fc860381da3517ccb4cdccd1f80c122fcab6e9a8fcf7e krohnkite.kwinscript https://github.com/anametologin/krohnkite/releases/download/0.9.9.2/krohnkite.kwinscript
-# Saira: the font of the desktop and the startup, SIL Open Font License
-9d050fc5a01c85f74c4257c207d50b55d1e40c37308c642f974a2c5003231dde Saira.ttf https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/saira/Saira%5Bwdth,wght%5D.ttf
-f2665d4718b452b3818a877191355ac884a6b9b419d35408fe7ee487e9e8f30f Saira-OFL.txt https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/saira/OFL.txt
+# Hanken Grotesk: the font of the desktop and its startup, SIL Open Font License
+813b3f8fa0965405669a89b38e51bbefd95eef6b8e20d1cb2d8c10cce062662f HankenGrotesk.ttf https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/hankengrotesk/HankenGrotesk%5Bwght%5D.ttf
+e02ccb89a86839b22feff7872ff5cc355cc0f58318d29eee20e2cf83a612f16d HankenGrotesk-OFL.txt https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/hankengrotesk/OFL.txt

@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-<g fill="none" stroke="#F7931E" stroke-width="3.6" stroke-linejoin="round">
-<path d="M48.5 28.0 L55.7 27.9 L55.7 36.1 L48.5 36.0 L46.5 40.8 L51.6 45.9 L45.9 51.6 L40.8 46.5 L36.0 48.5 L36.1 55.7 L27.9 55.7 L28.0 48.5 L23.2 46.5 L18.1 51.6 L12.4 45.9 L17.5 40.8 L15.5 36.0 L8.3 36.1 L8.3 27.9 L15.5 28.0 L17.5 23.2 L12.4 18.1 L18.1 12.4 L23.2 17.5 L28.0 15.5 L27.9 8.3 L36.1 8.3 L36.0 15.5 L40.8 17.5 L45.9 12.4 L51.6 18.1 L46.5 23.2 Z"/>
-<circle cx="32" cy="32" r="8"/></g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#403B36"/><stop offset="1" stop-color="#292522"/></linearGradient></defs><rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/><path d="M16 25 H48" fill="none" stroke="#EFE8DE" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 39 H48" fill="none" stroke="#EFE8DE" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="40" cy="25" r="5" fill="#EFE8DE"/><circle cx="25" cy="39" r="5" fill="#EFE8DE"/></svg>

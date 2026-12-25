@@ -131,7 +131,7 @@ No limit is set until you choose one. To remove it, choose **None** at **Frame l
 ## My monitor flickers in games
 Keywords: screen flicker, flickering, brightness flicker, blinking, freesync, gsync, vrr, adaptive sync, variable refresh rate off, black flashes, since i started a game, tearing
 Turn off variable refresh. Valcon switches it on with the first game for monitors that can do it, and some flicker with it.
-- Open Valcon Settings, **Desktop and screen**, **Screen**, and turn on **Show advanced settings**.
+- Open Valcon Settings, **Desktop and screen**, **Screen**, and turn on **Advanced settings**.
 - Set **Variable refresh rate** to **Off**, and press **Keep** within 15 seconds.
 It stays off, also with the next game. If a laptop's own screen flickers outside of games, turn off **Let the screen rest while nothing moves** on the same page, if it is there, and restart.
 
@@ -164,7 +164,7 @@ If you want to change buttons in Steam, or use motion and touchpads, turn on **S
 ## Change DPI or turn off mouse acceleration
 Keywords: dpi, mouse sensitivity, polling rate, 1000hz, hz, mouse acceleration, enhance pointer precision, raw input, aim, gaming mouse, logitech, razer, g hub, synapse, mouse too fast, mouse lag, laggy mouse, mouse feels slow, input lag, mouse delay, sluggish mouse
 Open Valcon Settings, **Devices**, **Mouse and touchpad**.
-- Acceleration off: turn on **Show advanced settings**, then **Same speed however fast you move**.
+- Acceleration off: turn on **Advanced settings**, then **Same speed however fast you move**.
 - **Sensitivity** (DPI) and **Reports per second** appear under **Kept in the mouse**, if Valcon knows your mouse. The mouse remembers them. More reports use more battery.
 You don't need G HUB or Synapse for that. If the rows are missing, move the mouse to wake it, or it isn't supported. No real gaming mouse was tried yet.
 
@@ -206,6 +206,36 @@ Blender needs the right part for your card. Open **Graphics** from the applicati
 - AMD RX 5000 and newer: get **AMD's runtime** there (230 MB), and restart.
 - Intel, and older AMD or NVIDIA cards: final renders use the processor. Valcon has no part that changes it.
 Get Blender in **Graphics** too. Debian's own version can't render on the card. Valcon's chooses the card at its first start. Not tried with a real card yet.
+
+## How do I get Unity, Unreal Engine or Godot?
+Keywords: unity, unity hub, unity editor, unreal, unreal engine, ue5, epic, godot, game engine, make games, game development, install unity, install unreal, gamedev, uproject
+Open **Game Engines** from the applications menu, or search the name in Valcon Store.
+- Unity: **Get Unity Hub**, from Unity's own package source. In the Hub you sign in, accept Unity's terms and add an editor.
+- Unreal Engine: Epic Games gives it as a zip file after you sign in on unrealengine.com/linux. Download it into Downloads, then press **Add Unreal Engine**. You need about three times the zip file's size free.
+- Godot: in Valcon Store. Volunteers package it on Flathub, not Godot's makers. It is for GDScript.
+- Blender: in **Graphics**.
+None of them was tried with a real graphics card yet.
+
+## Unreal Engine is slow, crashes or ignores clicks
+Keywords: unreal slow, unreal crash, shader compile, unreal wayland, unreal clicks, lumen, nanite, vram, unreal memory, unreal open files
+- Start it from the applications menu. Valcon then raises the limit of open files, uses the faster graphics card of a laptop, and runs it through Xwayland, because Epic says that its editor is unusable on Wayland itself.
+- It needs a real graphics card with its maker's driver: open **Graphics** first. In VMware and VirtualBox it doesn't run usefully.
+- Epic recommends 32 GB of memory and 8 GB on the card. With 6 GB on the card, such as an RTX 2060, large scenes can run out: lower the quality in the viewport, or turn Lumen and Nanite off in the project.
+- The first start compiles shaders for many minutes.
+
+## Unity is slow, crashes or looks wrong
+Keywords: unity slow, unity crash, pipe error, too many open files, unity scaling, blurry unity, vulkan unity, unity code editor, unity vscode
+- Start Unity Hub from the applications menu. Valcon then raises the limit of open files, which large projects need, and uses the faster graphics card of a laptop.
+- It needs a real graphics card with its maker's driver: open **Graphics** first.
+- Unity supports its editor on Ubuntu only. At screen scales other than 100 % or 200 % it can look wrong. If drawing is slow, try Vulkan in the project's player settings.
+- Unity can't find its code editor: install Visual Studio Code from Microsoft's own package, with Microsoft's Unity extension.
+
+## Godot: export, Blender files and my own code editor
+Keywords: godot export, export templates, godot blender, blend import, godot vscode, godot external editor, godot android, godot c#, godot mono, godot wayland
+- Export: **Editor**, **Manage Export Templates**, go online, install. They are not in the app.
+- Blender files: get Blender in **Graphics**, then in Godot **Editor Settings**, **FileSystem**, **Import**, **Blender** set `~/.local/share/valcon-graphics/blender` with your home folder written out.
+- Your own editor: Exec Path `flatpak-spawn`, Exec Flags `--host code --reuse-window {project} --goto {file}:{line}:{col}`.
+- On a laptop with two cards, the Compatibility renderer may use the slow one. Right-click Godot in the menu, edit the entry, and tick the dedicated graphics card.
 
 ## How do I install Steam?
 Keywords: install steam, get steam, add steam, set up steam, download steam, first time steam, steam setup, where is steam, play games, steam missing

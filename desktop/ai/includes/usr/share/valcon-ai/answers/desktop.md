@@ -9,27 +9,28 @@ Meta+/ lists all keys. Change desktop shortcuts, on the same page, changes them.
 ## Where is the Control Panel or the taskbar from Windows?
 Keywords: control panel, windows settings, taskbar, start button, start menu, system tray, notification area, where is, coming from windows, switch from windows, find settings
 The Control Panel is Valcon Settings: press Meta+Shift+X (Meta is the Windows key), then type what you look for.
-- Start menu: the Meta key, or the falcon at the top left.
-- Taskbar: the dock at the bottom has your apps. It moves away when a window needs its place.
-- Clock, sound, network and power: in the bar at the top. Meta+X opens a quick panel with volume, brightness and Wi-Fi.
+- Start menu: the Meta key, or the falcon at the left end of the bar.
+- Taskbar: the bar at the bottom has your apps on the left and the clock in the middle.
+- Sound, network and power: at the right end of the bar. Meta+X opens a quick panel with volume, brightness and Wi-Fi.
 - Task Manager: Meta+Esc.
 
-## Can I move the top bar to the bottom?
-Keywords: move bar, move panel, top bar bottom, taskbar at the bottom, taskbar position, hide top bar, remove top bar, panel position, autohide taskbar, taskbar on top
-Valcon's settings can't move the bar at the top, only hide it. The dock with your apps can be at the bottom, left or right.
-- Hide the bar: Valcon Customize (Meta+C), Bars, Bar at the top, "Only at the edge". It shows when the pointer touches the top edge.
-- Move the dock: the same page, Dock.
-- Change what is in a bar: right-click it and choose Show Panel Configuration.
+## Can I move the bar to another side?
+Keywords: move bar, move panel, move dock, taskbar left, taskbar on the side, taskbar position, hide bar, remove bar, panel position, autohide taskbar, taskbar on top, top bar
+Yes, to the left or the right side, and back to the bottom. Valcon's settings can't put it at the top.
+- Move it: Valcon Customize (Meta+C), Bar. In a terminal: `valcon-desktop dock left`, `right` or `bottom`.
+- Hide it: the same page, "Only at the edge". It shows when the pointer touches that edge.
+- Change what is in it: right-click it and choose Show Panel Configuration.
 
-## The dock disappears. How do I keep it visible?
-Keywords: dock hides, dock gone, dock vanishes, keep dock, always show dock, taskbar disappears, taskbar hidden, pin the dock, dock always on top, autohide off
-That is on purpose: the dock makes room when a window needs its place. Move the pointer to that edge of the screen and it comes back.
-To keep it, open Valcon Customize (Meta+C), Bars, and choose Always under "When the dock shows". Windows then leave room for it. In a terminal: `valcon-desktop dock-hiding none`.
+## The bar disappears. How do I keep it visible?
+Keywords: bar hides, dock hides, bar gone, dock gone, bar vanishes, keep bar, always show bar, taskbar disappears, taskbar hidden, pin the bar, always on top, autohide off
+Move the pointer to that edge of the screen and it comes back.
+To keep it, open Valcon Customize (Meta+C), Bar, and choose Always under "When it shows". Windows then leave room for it. In a terminal: `valcon-desktop dock-hiding none`.
+If it doesn't come back at all, `valcon-desktop reset` brings the whole bar again, with the rest of the look that Valcon came with.
 
-## Add or remove an app in the dock
-Keywords: pin to taskbar, unpin, add icon to dock, remove icon from dock, favourite apps, favorites, quick launch, keep in dock, shortcut in taskbar, add app to taskbar
-Right-click an app in the Start menu, or its icon in the dock while it is open, and choose "Keep in the dock". To take it away, right-click it in the dock and choose "Remove from the dock". The app stays installed.
-To put it at the top of the Start menu instead, right-click it there and choose "Pin to the Start menu".
+## Add or remove an app in the bar
+Keywords: pin to taskbar, unpin, add icon to bar, add icon to dock, remove icon from bar, favourite apps, favorites, quick launch, keep in bar, shortcut in taskbar, add app to taskbar
+Right-click an app in the Start menu, or its icon in the bar while it is open, and choose "Keep in the bar". To take it away, right-click it in the bar and choose "Remove from the bar". The app stays installed.
+To put it on the first page of the Start menu instead, right-click it there and choose "Pin to the Start menu".
 
 ## Can I have icons on the desktop?
 Keywords: desktop icons, shortcut on desktop, desktop shortcut, put app on desktop, icon on desktop, create shortcut, remove icon, delete desktop icon, link, add icon to home screen
@@ -43,7 +44,7 @@ For a slide show or a plain color: Valcon Customize (Meta+C), More, Wallpaper. I
 
 ## What does Reset in Valcon Customize delete?
 Keywords: reset desktop, restore default look, back to default, undo changes, factory reset, messed up desktop, default settings, start over, is reset safe, does reset delete my files
-No files. It brings back the first theme, wallpaper, colors, terminal, windows, four workspaces, dock and bar, and turns Performance mode off. Your files, pictures and desktop shortcuts stay. What you set for the terminal, its shortcuts too, is lost.
+No files. It brings back the first theme, wallpaper, colors, terminal, windows, four workspaces and the bar, and turns Performance mode off. Your files, pictures and desktop shortcuts stay. What you set for the terminal, its shortcuts too, is lost.
 Open Valcon Customize (Meta+C), More, "Back to Valcon's own look", Reset. Or run `valcon-desktop reset`. This is not a factory reset of the computer.
 
 ## How do I stop windows from filling the screen by themselves?
@@ -57,7 +58,7 @@ Press Meta+T (Meta is the Windows key). Then windows float: each one has its own
 Keywords: lost window, window disappeared, workspaces, virtual desktops, multiple desktops, second desktop, move window to other desktop, switch desktop, workspace number, more desktops
 Probably. Each workspace holds windows of its own, and Meta+1 to Meta+4 change between them. Your apps still run there.
 - See all open windows: Meta+W. Go through them: Alt+Tab.
-- Send a window to workspace 2: Meta+Ctrl+2. Or right-click it in the dock, "Move to desk".
+- Send a window to workspace 2: Meta+Ctrl+2. Or right-click it in the bar, "Move to desk".
 - Have 1 to 10 workspaces: Valcon Customize (Meta+C), Windows, Workspaces. With 1, no window can hide on another.
 
 ## The screen went wrong after I changed the resolution
@@ -89,7 +90,7 @@ If everything is gray or has odd colors, look at System, Accessibility, Color fi
 
 ## How do I add another keyboard language?
 Keywords: keyboard layout, change keyboard, german keyboard, qwertz, azerty, arabic, russian, switch language keys, alt shift, second keyboard, wrong keyboard, add language, y and z swapped
-Valcon Settings (Meta+Shift+X), Devices, Keyboard, "Add a layout". Alt+Shift then changes between the two, or click the short name in the bar at the top. "Switch layouts with" offers other keys.
+Valcon Settings (Meta+Shift+X), Devices, Keyboard, "Add a layout". Alt+Shift then changes between the two, or click the short name in the bar. "Switch layouts with" offers other keys.
 - "Use first" makes a layout the one that is used after login. "Remove" takes one away.
 - Four layouts are the most.
 - With Arabic or Russian, keep a US layout too: user names, passwords and commands need its letters.
@@ -142,7 +143,7 @@ Valcon Settings (Meta+Shift+X), Sound, Sound: choose the right one beside Speake
 
 ## Turn notifications off for a while
 Keywords: do not disturb, stop popups, mute notifications, silence messages, notification sound off, focus mode, presentation, missed notification, old notifications, bell, one app notifications
-Press Meta+X and click "Do not disturb". It stays on until you turn it off. Nothing is lost: messages wait behind the bell in the bar at the top.
+Press Meta+X and click "Do not disturb". It stays on until you turn it off. Nothing is lost: messages wait behind the bell in the bar.
 - For 1 hour, 4 hours or until tomorrow: Valcon Settings, Sound, Notifications.
 - Only the sounds: Sound, "Notification sounds".
 - One program only: with "Advanced settings" on, "Notifications of each program".

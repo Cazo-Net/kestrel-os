@@ -80,7 +80,7 @@ class Stage(Hero):
         for place, picture in zip(places, self.ready):
             frame = QPainterPath()
             frame.addRoundedRect(place.adjusted(-5, -5, 5, 5), 11, 11)
-            paint.fillPath(frame, tones.window if tones.dark else QColor("#23262B"))
+            paint.fillPath(frame, tones.window)
             paint.strokePath(frame, QPen(surface.mix(tones.edge, tones.accent, .55), 1))
             glass = QPainterPath()
             glass.addRoundedRect(place, 6, 6)
@@ -90,7 +90,7 @@ class Stage(Hero):
             paint.restore()
 
 
-DOCKS = {"bottom": "Dock at the bottom", "left": "Dock at the left", "right": "Dock at the right"}
+DOCKS = {"bottom": "Bar at the bottom", "left": "Bar at the left", "right": "Bar at the right"}
 
 
 def told(state):
@@ -98,7 +98,7 @@ def told(state):
     many = state["workspaces"]
     return "   ·   ".join(filter(None, (
         DOCKS.get(state["dock"]), state["tiling"] and ("Windows snap" if state["tiling"] == "on" else "Windows float"),
-        many and ("1 workspace" if many == 1 else f"{many} workspaces"))))
+        many and ("1\u00a0workspace" if many == 1 else f"{many}\u00a0workspaces"))))
 
 
 class Themes(Page):
@@ -118,7 +118,7 @@ class Themes(Page):
         self.column.addWidget(self.choice)
         self.accents = Choices(42, gap=4)
         self.accents.chosen.connect(self.pick)
-        row = Row("Accent color", "For buttons, for what is selected, and for the light on the active window.", icon="color-filter")
+        row = Row("Accent color", "For buttons, for what is selected, and for the icon of the active window.", icon="color-filter")
         row.lines.addSpacing(8)
         line = QHBoxLayout()
         line.addWidget(self.accents, 1)
@@ -208,6 +208,9 @@ class Wallpapers(Page):
         self.adder = Button("Add your own picture", self.add, icon="plus", main=True)
         buttons.addWidget(self.adder)
         buttons.addWidget(self.remove)
+        # A display with a picture of its own keeps it, so there has to be a way to have the same one everywhere.
+        self.everywhere = Button("Use on all displays", lambda: self.main.run(DESKTOP, "wallpaper-everywhere", self.main.state["wallpaper"] or "theme"))
+        buttons.addWidget(self.everywhere)
         buttons.addStretch(1)
         inside = QVBoxLayout(self.card)
         inside.setContentsMargins(36, 32, 36, 30)
@@ -240,6 +243,12 @@ class Wallpapers(Page):
         if now not in own and self.remove.hasFocus():
             self.adder.setFocus()
         self.remove.setVisible(now in own)
+        if not state.get("own-displays") and self.everywhere.hasFocus():
+            self.adder.setFocus()
+        self.everywhere.setVisible(bool(state.get("own-displays")))
+
+    def questions(self):
+        return {"own-displays": self.desktop.own_displays}
 
     def small(self, value, size, scale):
         picture = miniature.cover(self.main.wallpaper(value), size * scale)
@@ -308,21 +317,17 @@ class Windows(Live):
 
 
 class Bars(Live):
-    name, title, icon = "bar", "Bars", "layout-sidebar"
+    name, title, icon = "bar", "Bar", "layout-sidebar"
 
     def build(self):
-        self.part("Dock")
-        self.pictures("dock", 180, 3, [(side, side.capitalize(), None, dict(dock=side, dock_hides=False, bar_hides=False, wide=1280)) for side in DOCKS])
-        self.part("When the dock shows")
+        self.part("Where it is")
+        self.pictures("dock", 180, 3, [(side, side.capitalize(), None, dict(dock=side, dock_hides=False, wide=1280)) for side in DOCKS])
+        self.part("When it shows")
         self.pictures("dock-hiding", 180, 3, (
+            ("none", "Always", "Windows leave room for it", dict(dock_hides=False, wide=1280)),
             ("dodgewindows", "Makes room", "For windows, then at the edge", dict(windows=1, dock_hides=False, wide=1280)),
-            ("autohide", "Only at the edge", "When the pointer touches it", dict(dock_hides=True, pointer="dock", wide=1280)),
-            ("none", "Always", "Windows leave room for it", dict(dock_hides=False, wide=1280))))
-        self.part("Bar at the top")
-        self.pictures("bar-hiding", 230, 2, (
-            ("none", "Always", "Windows leave room for it", dict(bar_hides=False, wide=1280)),
-            ("autohide", "Only at the edge", "When the pointer touches it", dict(bar_hides=True, pointer="bar", wide=1280))))
-        self.rows(Row("What is in them", "Right-click a bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
+            ("autohide", "Only at the edge", "When the pointer touches it", dict(dock_hides=True, pointer=True, wide=1280))))
+        self.rows(Row("What is in it", "Right-click a bar and choose Show Panel Configuration to add, remove or move its parts.", icon="apps"))
 
 
 class Shortcuts(Page):
@@ -404,7 +409,7 @@ class Startup(Page):
     def build(self):
         self.part("While the desktop opens")
         self.splash = Choices(230, 2)
-        self.splash.fill([Picture("on", "The falcon", self.falcon, "It draws itself in light"),
+        self.splash.fill([Picture("on", "The falcon", self.falcon, "It draws itself in thin lines"),
                           Picture("off", "Only the desktop", self.empty, "It appears part by part")])
         self.splash.chosen.connect(lambda value: self.main.set("splash", value))
         self.column.addWidget(self.splash)
@@ -417,7 +422,7 @@ class Startup(Page):
         self.drawn = None
 
     def falcon(self, size, scale):
-        theme = self.desktop.themes().get(self.main.state["theme"], self.desktop.themes()["dark"])
+        theme = self.desktop.themes().get(self.main.state["theme"], self.desktop.themes()[self.desktop.DEFAULT])
         picture = miniature.cover(theme["preview"].replace("preview.png", "splash.png"), size * scale)
         picture.setDevicePixelRatio(scale)
         return picture

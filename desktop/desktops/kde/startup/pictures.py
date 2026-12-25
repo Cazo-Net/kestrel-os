@@ -1,4 +1,4 @@
-"""What the startup's pictures have in common: brightness, its colors, and text in Saira."""
+"""What the startup's pictures have in common: brightness, its colors, and text in the font of the desktop."""
 import io
 import pathlib
 import struct
@@ -12,8 +12,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "themes"))
 from drawing import rgb   # noqa: E402
 
-SAIRA = HERE.parent / "downloads/Saira.ttf"
-INK, FAINT = "#F2EFEA", "#8A7A66"
+LETTERS = HERE.parent / "downloads/HankenGrotesk.ttf"
+INK, FAINT = "#EFE8DE", "#A79E93"
 
 
 def levels(light):
@@ -51,10 +51,10 @@ def png(picture):
     return file[:8] + chunk(b"IHDR", file[16:25] + b"\3" + file[26:29]), file[33:]  # 3: with a palette
 
 
-def font(size, weight, width=100):
-    """Saira, drawn four times as large as needed."""
-    f = ImageFont.truetype(SAIRA, 4 * size)
-    f.set_variation_by_axes([weight, width])
+def font(size, weight):
+    """Hanken Grotesk, drawn four times as large as needed."""
+    f = ImageFont.truetype(LETTERS, 4 * size)
+    f.set_variation_by_axes([weight])
     return f
 
 

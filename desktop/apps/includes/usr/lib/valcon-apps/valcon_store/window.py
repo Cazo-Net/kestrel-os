@@ -92,7 +92,7 @@ class Window(QMainWindow):
     def __init__(self, path=None):
         super().__init__()
         self.setWindowTitle("Valcon Store")
-        QApplication.instance().setProperty("KDE_COLOR_SCHEME_PATH", "/usr/share/color-schemes/ValconDark.colors")  # for the window's frame
+        QApplication.instance().setProperty("KDE_COLOR_SCHEME_PATH", "/usr/share/color-schemes/ValconPlume.colors")  # for the window's frame
         self.setPalette(look.palette())
         self.resize(look.px(1130), look.px(800))
         self.setMinimumSize(look.px(620), look.px(480))
@@ -849,7 +849,7 @@ class Window(QMainWindow):
         # What the user added comes before what the image brought along.
         added = {a["key"] for s, r in self.installed if s == "flathub" and (a := self.catalog.by_ref(s, r))} | {a["key"] for a in self.windows}
         mine |= {a["key"]: a for a in self.windows}
-        page.add(26, self.title("My apps"), 2, self.note("Debian's apps are updated together with the system." if mine else "Apps that you install are found here."), 8)
+        page.add(26, self.title("My apps"), 2, self.note("Debian's apps and the system have their updates in Valcon Settings, under Updates." if mine else "Apps that you install are found here."), 8)
         page.mine = self.grid(page, sorted((a for a in mine.values() if a["key"] not in apps), key=lambda a: (a["key"] not in added, a["name"].lower())))
 
     def redraw_updates(self):
@@ -1325,6 +1325,8 @@ class Window(QMainWindow):
         elif page.startswith("find="):
             self.find.setText(page[5:][:100])
             self.search()
+        elif page == "updates":
+            self.show_mine()
         ui.to_front(self, token)
 
     def closeEvent(self, event):

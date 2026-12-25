@@ -43,7 +43,7 @@ static int load_pieces(struct picture *picture, const char *name, const char *th
 	snprintf(path[1], sizeof *path, PIECES "/%s.palette", theme);
 	snprintf(path[2], sizeof *path, PIECES "/%s.2", name);
 	if (access(path[1], R_OK))
-		snprintf(path[1], sizeof *path, PIECES "/dark.palette");
+		snprintf(path[1], sizeof *path, PIECES "/plume.palette");
 	for (int i = 0; i < 3; i++) {
 		FILE *file = fopen(path[i], "r");
 		if (!file)

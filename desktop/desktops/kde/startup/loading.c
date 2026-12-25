@@ -397,7 +397,7 @@ static int count_bars(void)
 		 config && *config ? config : home ? home : "", config && *config ? "" : "/.config");
 	FILE *file = fopen(path, "r");
 	if (!file)
-		return 2; /* The first login: Valcon's own top bar and dock. */
+		return 3; /* The first login: the three pieces of Valcon's own bar. */
 	while (fgets(line, sizeof line, file)) {
 		if (*line == '[') {
 			all += panel && screen >= 0 && screen < screens;

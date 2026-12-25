@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [{ "Name": "CAZO NET" }],
         "Category": "Windows",
-        "Description": "A minimized window flows into its icon in the dock",
+        "Description": "A minimized window flows into its icon in the bar",
         "EnabledByDefault": true,
         "Id": "valcon-minimize",
         "License": "GPL-3.0-only",

@@ -222,8 +222,8 @@ def main():
         vm.settle(30 * slow)
         vm.screenshot("2-desktop")
         check("The desktop shows", vm.differ(vm.rows(), vm.black()))
-        # The wallpaper and the dock. The clock in the bar at the top changes.
-        desktop = [(part, vm.rows(**part)) for part in (dict(top=40, bottom=940), dict(left=500, top=980, right=1400, bottom=1060))]
+        # The wallpaper, and the piece of the bar with the applications. The clock and the status icons change.
+        desktop = [(part, vm.rows(**part)) for part in (dict(bottom=990), dict(right=520, top=1000))]
 
         rc, out = vm.run("loginctl show-session $(loginctl | awk '/seat0/{print $1; exit}') -p Type -p State -p Name")
         check("Session is Wayland, user valcon", "Type=wayland" in out and "Name=valcon" in out, out.replace("\n", "; "))
@@ -300,7 +300,7 @@ def main():
               " ".join(sorted(extra)) or blocks)
 
         vm.run("export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=6; systemctl --user import-environment WAYLAND_DISPLAY")
-        # Applications: start each in the session, then look at it. The dock shows at once that
+        # Applications: start each in the session, then look at it. The bar shows at once that
         # an application is starting, so only the middle of the display tells when its window is there.
         middle = dict(left=400, top=200, right=1500, bottom=850)
         # Without 3D, KWin's magnifier would stop the picture here, and nothing below could be seen.
@@ -314,13 +314,13 @@ def main():
         check("Terminal opens", vm.wait_for_change(before, 30 * slow, **middle) and rc == 0)
         vm.settle(20 * slow)
         vm.screenshot("3-terminal")
-        beside = dict(right=300, bottom=600)   # left of the terminal, which redraws when it loses the focus
+        beside = dict(right=300, top=360, bottom=980)   # where the menu is, below the terminal's first lines
         before = vm.rows(**beside)
         vm.key("meta_l")
         opened = vm.wait_for_change(before, 30 * slow, **beside)
         vm.settle(20 * slow)
         vm.screenshot("4-menu")
-        launcher = dict(right=800, bottom=600)
+        launcher = dict(right=730, top=350, bottom=900)
         before = vm.rows(**launcher)
         for k in "kate":   # what KDE's editor is called finds Valcon's as well
             vm.key(k)
@@ -328,10 +328,10 @@ def main():
         found = vm.wait_for_change(before, 30 * slow, **launcher)
         vm.settle(20 * slow)
         vm.screenshot("4-search")
-        # In a column of pixels beside the names, amber marks the edge of the search field, then the selected result.
-        amber = [p[0] > p[2] + 10 for p in vm.rows(left=600, top=60, right=601, bottom=400)]
-        edge = amber.index(True) if any(amber) else 0
-        check("Launcher selects the best result", any(amber[edge + 50:edge + 110]))
+        # In a column of pixels beside the names, the first result is lighter than the card below it.
+        column = [sum(p) for p in vm.rows(left=460, top=345, right=461, bottom=900)]
+        lit = [y for y, light in enumerate(column) if light > column[-1] + 40]
+        check("Launcher selects the best result", 40 < len(lit) < 70 and lit[-1] < 100, f"{len(lit)} lit rows")
         vm.key("ret")
         rc, _ = vm.wait("pgrep -x valcon-editor", 30 * slow)
         check("Launcher finds and starts an application", opened and found and rc == 0)
@@ -386,11 +386,11 @@ def main():
         check("An AppImage can open a web page in the browser", rc == 0, out or vm.run("cat /tmp/open.log")[1][:300])
         vm.settle(30 * slow)
         vm.screenshot("5-browser")
-        head = tuple(vm.rows(left=1400, top=60, right=1401, bottom=61)[0])
+        head = tuple(vm.rows(left=1400, top=24, right=1401, bottom=25)[0])
         check("The browser has the colors of the theme from the start", max(head) < 30, str(head))
-        row = vm.rows(left=100, top=58, right=1200, bottom=59)[0]   # through the tabs, above their names
-        warm = sum(row[i] > row[i + 2] + 15 for i in range(0, len(row) - 2, 3))
-        check("The browser wears Valcon's look", warm > 100, f"the open tab is lit over {warm} pixels")
+        row = vm.rows(left=100, top=24, right=1200, bottom=25)[0]   # through the tabs, above their names
+        lit = sum(row[i] > head[0] + 25 for i in range(0, len(row), 3))
+        check("The browser wears Valcon's look", 100 < lit < 400, f"the open tab is lit over {lit} pixels")
 
         # Customization: themes, snapped windows, workspaces and the shortcuts for them.
         vm.run("pkill firefox; pkill konsole; sleep 2")
@@ -414,8 +414,8 @@ def main():
         check("Windows snap side by side", tiled, out)
         vm.settle(20 * slow)
         vm.screenshot("6-snapped")
-        # The row with amber light in the middle of the display. KWin has a plain switcher of its own, which it
-        # shows when Valcon's has a fault.
+        # The lit row in the middle of the display, from one edge of the list to the other. KWin has a plain
+        # switcher of its own, which it shows when Valcon's has a fault.
         # First Alt and then Tab, as fingers do: KWin drops the list when both come in the same moment.
         def press(key, down):
             vm.qmp("input-send-event", events=[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": key}}}])
@@ -425,7 +425,8 @@ def main():
         press("tab", False)
         end, switcher = time.time() + 5 * slow, False
         while time.time() < end and not switcher:
-            switcher = 25 < sum(p[0] > p[2] + 20 for p in vm.rows(left=1240, top=440, right=1241, bottom=640)) < 100
+            two = vm.rows(left=640, top=485, right=1281, bottom=595)   # the rows of the two terminals
+            switcher = all(25 < sum(sum(row[3 * x:3 * x + 3]) > 150 for row in two) < 85 for x in (15, 360, 620))
             time.sleep(0.5)
         vm.screenshot("6-switcher")
         press("alt", False)
@@ -463,7 +464,7 @@ def main():
             rc2, scheme = vm.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme; valcon-desktop theme | grep '^\\*'")
             check(f"Theme switches to {name}", rc == 0 and name in scheme, out)
             vm.screenshot(f"theme-{name}")
-            seen = list(vm.rows(500, 12, 501, 13)[0])   # between the falcon and the clock
+            seen = list(vm.rows(957, 1012, 958, 1013)[0])   # above the time in the bar
             own = vm.run("kreadconfig6 --file kdeglobals --group Colors:Window --key BackgroundNormal")[1]
             bar[name] = f"{seen} of {own}", max(abs(a - int(b)) for a, b in zip(seen, own.split(","))) < 3
         check("The bar takes the color of each theme", all(right for _, right in bar.values()), bar)
@@ -471,7 +472,7 @@ def main():
         rc, out = vm.wait("valcon-desktop theme | grep '^\\*' | grep -v crimson", 30 * slow)
         check("Meta+Shift+C switches to the next theme", rc == 0, out)
         rc, out = vm.run("valcon-desktop reset; valcon-desktop theme | grep '^\\*'; valcon-desktop tiling toggle; valcon-desktop tiling toggle")
-        check("Reset returns to the defaults", "dark" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
+        check("Reset returns to the defaults", "plume" in out and out.endswith("Tiling on"), out.replace("\n", "; "))
 
         state = ("; valcon-desktop performance status; qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur;"
                  " kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor;"

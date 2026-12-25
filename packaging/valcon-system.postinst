@@ -42,6 +42,9 @@ fi
 # Systems from before this update: root's terminal has Debian's plain prompt.
 [ -n "$2" ] || /usr/lib/valcon/root-terminal
 
+# Systems from before the new wallpapers: the old ones go, and their names lead to new ones.
+[ ! -d /usr/share/wallpapers/ValconFeathers ] || /usr/lib/valcon/old-wallpapers
+
 # Two programs less that run as root for any user. It leaves the owner's own choices alone, so it can run each time.
 /usr/lib/valcon/fewer-setuid
 

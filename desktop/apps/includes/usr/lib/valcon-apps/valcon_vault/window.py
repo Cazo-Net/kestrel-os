@@ -6,7 +6,7 @@ import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import SLOT, QLocale, QMimeData, QStandardPaths, QStorageInfo, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import SLOT, QFile, QLocale, QMimeData, QStandardPaths, QStorageInfo, Qt, QThread, QTimer, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection
 from PySide6.QtGui import QAction, QCursor, QDesktopServices, QIcon, QImage, QKeySequence, QPalette, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFormLayout, QFrame, QLineEdit, QListWidgetItem,
@@ -65,6 +65,18 @@ def secret(text):
     data.setText(text)
     data.setData("x-kde-passwordManagerHint", b"secret")
     return data
+
+
+def to_trash(folder):
+    """Move a whole vault to the trash, unless a window has it open."""
+    lock = Vault._take(folder)
+    try:
+        Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)).mkdir(parents=True, exist_ok=True)   # Qt doesn't make it
+        QFile.moveToTrash(str(folder))
+        if folder.exists():
+            raise VaultError("There is no trash for this disk. You can delete the vault's folder in Valcon Files.")
+    finally:
+        lock.close()
 
 
 class Title(QLineEdit):
@@ -267,7 +279,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.password.returnPressed.connect(self.unlock)
         self.unlock_button = surface.Button("Unlock", self.unlock, main=True)
         self.password.setMaximumWidth(360)
-        page = ui.Opening("vault", "", "", actions=[self.unlock_button, surface.Button("Back", self.show_start)], least=300, most=400)
+        page = ui.Opening("vault", "", "", actions=[self.unlock_button, surface.Button("Back", self.show_start), surface.Button("Delete", self.delete_vault)], least=300, most=400)
         self.unlock_name, self.unlock_note = page.title, page.note
         page.speech.layout().insertWidget(3, self.password)
         page.setTabOrder(self.password, self.unlock_button)
@@ -281,6 +293,20 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.password.clear()
         self.pages.setCurrentIndex(1)
         self.password.setFocus()
+
+    def delete_vault(self):
+        """The whole vault goes to the trash. It needs no password, because whoever forgot it cannot open the vault any more."""
+        folder = self.folder
+        if self.job or not ui.ask(self, f"Delete the vault “{ui.plain(folder.name, 60)}”?", "All of its notes, screenshots and files go to the trash, still "
+                                  "locked with its password. Once the trash is emptied, they are gone for good.", "Move to the trash", danger=True):
+            return
+        try:
+            self.guard(folder)
+            to_trash(folder)
+        except (VaultError, OSError) as error:
+            ui.tell(self, "The vault could not be deleted", say(error))
+            return
+        self.show_start()
 
     def unlock(self):
         password = self.password.text()

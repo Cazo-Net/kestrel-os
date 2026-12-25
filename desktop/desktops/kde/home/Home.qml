@@ -104,21 +104,18 @@ Item {
     }
 
     // The clock has to be readable on every picture, so its corner takes the color of the theme.
-    // The theme's own picture leaves room for it.
     Image {
-        readonly property var own: home.light ? /\/ValconLight\b/ : /\/Valcon(Dark|Arctic|Crimson|Forest|Violet)\b/
-        readonly property bool needed: Plasmoid.configuration.homeClock && root.wallpaper !== null
-                                       && !own.test(root.wallpaper.configuration.Image ?? "")
+        readonly property bool needed: Plasmoid.configuration.homeClock
         width: home.small ? 720 : 960
         height: width * 0.7
         sourceSize: Qt.size(width, height)
         visible: needed && !home.covered
         source: !needed ? "" : "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 672">
             <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(210 150) scale(750 522)">
-            <stop offset="0" stop-color="${home.back}" stop-opacity="0.68"/>
-            <stop offset="0.3" stop-color="${home.back}" stop-opacity="0.56"/>
-            <stop offset="0.55" stop-color="${home.back}" stop-opacity="0.3"/>
-            <stop offset="0.8" stop-color="${home.back}" stop-opacity="0.08"/>
+            <stop offset="0" stop-color="${home.back}" stop-opacity="0.8"/>
+            <stop offset="0.3" stop-color="${home.back}" stop-opacity="0.74"/>
+            <stop offset="0.55" stop-color="${home.back}" stop-opacity="0.42"/>
+            <stop offset="0.8" stop-color="${home.back}" stop-opacity="0.11"/>
             <stop offset="1" stop-color="${home.back}" stop-opacity="0"/></radialGradient><path d="M0 0 H960 V672 H0 Z" fill="url(#g)"/></svg>`)
     }
 
@@ -127,11 +124,12 @@ Item {
         readonly property int edge: System.Shell.barScreen === Plasmoid.containment.screen ? System.Shell.hiddenBar : 0
         readonly property bool upright: edge === PlasmaCore.Types.LeftEdge || edge === PlasmaCore.Types.RightEdge
         visible: edge !== 0
-        x: edge === PlasmaCore.Types.RightEdge ? parent.width - width : upright ? 0 : (parent.width - width) / 2
-        y: edge === PlasmaCore.Types.BottomEdge ? parent.height - height : upright ? (parent.height - height) / 2 : 0
-        width: upright ? 5 : 200
-        height: upright ? 200 : 5
-        color: Kirigami.Theme.highlightColor
+        x: edge === PlasmaCore.Types.RightEdge ? parent.width - width - 4 : upright ? 4 : (parent.width - width) / 2
+        y: edge === PlasmaCore.Types.BottomEdge ? parent.height - height - 4 : upright ? (parent.height - height) / 2 : 4
+        width: upright ? 4 : 120
+        height: upright ? 120 : 4
+        radius: 2
+        color: Qt.alpha(home.ink, 0.45)
     }
 
     P5Support.DataSource {
@@ -157,7 +155,7 @@ Item {
                 text: Qt.formatTime(clock.now, /[aA]/.test(Qt.locale().timeFormat(Locale.ShortFormat)) ? "h:mm ap" : "HH:mm").split(" ")[0]
                 color: home.light ? home.ink : Kirigami.ColorUtils.linearInterpolation(home.ink, "white", 0.6)
                 renderType: Text.NativeRendering
-                font { family: "Saira Valcon Clock"; pixelSize: home.small ? 110 : 150; letterSpacing: -2 }
+                font { family: "Hanken Valcon Clock"; pixelSize: home.small ? 110 : 150; letterSpacing: -2 }
             }
         }
         Words {
@@ -174,7 +172,7 @@ Item {
         height: home.small ? 164 : 196
         visible: Plasmoid.configuration.homeStrip && !home.covered
 
-        Valcon.Card { anchors.fill: parent; radius: 18; cut: 32 }
+        Valcon.Card { anchors.fill: parent; radius: 18 }
         RowLayout {
             anchors.fill: parent
             spacing: 0

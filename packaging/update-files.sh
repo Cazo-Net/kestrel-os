@@ -105,6 +105,7 @@ list() {
 			$kde/hooks/0630-valcon-app-names.hook.chroot) path=/usr/share/valcon-system/app-names ;;    # valcon-system.postinst runs it
 			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
+			desktop/desktops/kde/wallpapers/*) echo "+wallpapers"; continue ;;
 			$kde/startup/boot-end.c) echo "+boot-end"; continue ;;
 			desktop/apps/native/shared/look.*) kde_programs "$file"; echo "+desktop/apps/native"; continue ;;
 			desktop/apps/native/*) echo "+desktop/apps/native"; continue ;;
@@ -161,6 +162,10 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 		cp -r "$top/desktop/apps/traffic" "$1.traffic"
 		make -s -C "$1.traffic" clean install DESTDIR="$1"
 		rm -r "$1.traffic"
+		continue
+	fi
+	if [ "$path" = +wallpapers ]; then    # they are drawn: python3-numpy, python3-pil and librsvg2-bin
+		python3 "$top/desktop/desktops/kde/wallpapers/generate.py" "$1"
 		continue
 	fi
 	if [ "$path" = +boot-end ]; then     # as in prepare.sh, but without drawing the pictures

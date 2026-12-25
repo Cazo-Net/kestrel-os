@@ -11,6 +11,9 @@ for part in DigitalClock CalendarView; do
 	test -f $clock/contents/ui/$part.qml
 	mv /usr/share/valcon/clock/$part.qml $clock/contents/ui/
 done
+# The second line of the tooltip can be read in the light theme too.
+grep -q "opacity: 0.6$" $clock/contents/ui/Tooltip.qml
+sed -i "s/opacity: 0.6$/opacity: 0.75/" $clock/contents/ui/Tooltip.qml
 # The settings for Plasma's calendar would change nothing here.
 python3 - $clock/contents/config/config.qml <<'END'
 import re, sys

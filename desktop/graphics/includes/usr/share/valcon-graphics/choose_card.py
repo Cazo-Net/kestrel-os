@@ -25,4 +25,5 @@ elif cycles.compute_device_type == "NONE":
     # that new ones start from.
     for scene in bpy.data.scenes:
         scene.cycles.device = "GPU"
+        scene.cycles.denoising_use_gpu = True
     bpy.ops.wm.save_homefile()

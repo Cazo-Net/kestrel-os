@@ -8,7 +8,7 @@ import unicodedata
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
-from PySide6.QtWidgets import (QApplication, QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 sys.path.append("/usr/lib/valcon")      # what all of Valcon's windows are made of
@@ -170,25 +170,19 @@ def page(*parts, **how):
     return w
 
 
-class Scroll(QScrollArea):
+class Scroll(surface.Scroll):
     """A page that scrolls when its window is too low for it, instead of pressing its fields and text together.
 
     A layout asks for less height than wrapped text needs, and snapped windows can get very low.
     """
 
     def __init__(self, inside):
-        super().__init__()
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # Tab goes to the controls, and the page follows
         # Qt gives the page the height that it would like to have, so a list on it would never get lower
         inside.heightForWidth = inside.layout().totalMinimumHeightForWidth
-        self.setWidget(inside)
-        for w in (self.viewport(), inside):
-            w.setAutoFillBackground(False)
+        super().__init__(inside)
 
     def minimumSizeHint(self):
-        return QSize(self.widget().minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width(), 120)
+        return QSize(self.widget().minimumSizeHint().width(), 120)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -220,6 +214,7 @@ class Sides(QWidget):
         self.line.setSpacing(gap)
         for part in (first, second):
             self.line.addWidget(part)
+        self.line.addStretch(0)
 
     def minimumSizeHint(self):
         return QSize(max(self.line.itemAt(i).minimumSize().width() for i in (0, 1)), 0)
@@ -229,6 +224,7 @@ class Sides(QWidget):
         self.line.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
         for i, share in enumerate(self.shares):
             self.line.setStretch(i, share if wide else 0)
+        self.line.setStretch(2, 0 if wide else 1)       # room that is left over stands below both, not between them
         super().resizeEvent(event)
 
 
@@ -333,6 +329,7 @@ def rows(large=False):
     w.setMouseTracking(True)
     w.setFrameShape(QFrame.Shape.NoFrame)
     w.viewport().setAutoFillBackground(False)
+    w.viewport().setBackgroundRole(Role.Window)     # for the strip behind the scroll bar
     w.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     return w
 

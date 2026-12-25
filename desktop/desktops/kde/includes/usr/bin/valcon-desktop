@@ -5,21 +5,21 @@
   valcon-desktop theme NAME|next     switch the whole desktop to a theme
   valcon-desktop wallpaper           list the pictures, with a * at the current one
   valcon-desktop wallpaper NAME|FILE|theme
+  valcon-desktop wallpaper-everywhere NAME|FILE|theme   also on displays with a picture of their own
   valcon-desktop wallpaper-remove FILE
   valcon-desktop accent COLOR|theme  color of buttons and selections, like #4F8CFF
   valcon-desktop tiling on|off|toggle
   valcon-desktop gaps PIXELS         space between tiled windows
   valcon-desktop workspaces COUNT
-  valcon-desktop dock bottom|left|right
-  valcon-desktop dock-hiding none|autohide|dodgewindows
-  valcon-desktop bar-hiding none|autohide
+  valcon-desktop dock bottom|left|right   where the bar stands
+  valcon-desktop dock-hiding none|autohide|dodgewindows   when the bar hides
   valcon-desktop sound on|off        the sound when the desktop opens
   valcon-desktop splash on|off       the picture while the desktop opens
   valcon-desktop performance on|off|status
                                      fewer effects, no file indexing, smaller AI model
   valcon-desktop shortcuts           list the main keyboard shortcuts
   valcon-desktop reset               go back to the Valcon defaults
-  valcon-desktop renew               give a home folder from before the Start menu today's look
+  valcon-desktop renew               give a home folder with an older bar today's look
 
 Without a value, a setting prints the current one. "wallpaper current" does that for the
 wallpaper. A picture of your own is copied to ~/.local/share/wallpapers.
@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 
 PACKAGES = pathlib.Path("/usr/share/plasma/look-and-feel")
@@ -42,6 +43,7 @@ WALLPAPERS = pathlib.Path("/usr/share/wallpapers")
 OWN_PICTURES = pathlib.Path.home() / ".local/share/wallpapers"   # Plasma's own settings list these too
 PICTURE_TYPES = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "avif": ".avif", "heif": ".heif", "heic": ".heic",
                  "jxl": ".jxl", "tiff": ".tiff", "bmp": ".bmp", "gif": ".gif"}
+DEFAULT = "plume"
 TILING = ("--file", "kwinrc", "--group", "Script-krohnkite")
 SOUND = ("--file", "plasma_workspace.notifyrc", "--group", "Event/startkde", "--key", "Action")
 SPLASH = ("--file", "ksplashrc", "--group", "KSplash", "--key", "Engine")
@@ -125,7 +127,7 @@ def plasma(script, check=True):
 def theme_wallpaper(package):
     """The folder in /usr/share/wallpapers that a theme names in its [Wallpaper] group."""
     lines = (package / "contents/defaults").read_text().splitlines()
-    return lines[lines.index("[Wallpaper]") + 1].removeprefix("Image=")
+    return (WALLPAPERS / lines[lines.index("[Wallpaper]") + 1].removeprefix("Image=")).resolve().name
 
 
 def themes():
@@ -138,7 +140,7 @@ def themes():
                        "scheme": plugin["Name"].replace(" ", ""),
                        "wallpaper": theme_wallpaper(path),
                        "preview": str(path / "contents/previews/preview.png")}
-    return dict(sorted(found.items(), key=lambda item: item[0] != "dark"))
+    return dict(sorted(found.items(), key=lambda item: item[0] != DEFAULT))
 
 
 def current_theme():
@@ -171,8 +173,9 @@ def set_theme(name):
 
 def wallpapers():
     """Valcon's own pictures as {name: folder}, those of the themes first."""
-    of_themes = [theme[picture] for picture in ("wallpaper", "scheme") for theme in themes().values()]
-    folders = sorted(WALLPAPERS.glob("Valcon*"), key=lambda p: (of_themes.index(p.name) if p.name in of_themes else 99, p.name))
+    of_themes = [theme["wallpaper"] for theme in themes().values()]
+    # The links are the names of older pictures, see /usr/lib/valcon/old-wallpapers.
+    folders = sorted((p for p in WALLPAPERS.glob("Valcon*") if not p.is_symlink()), key=lambda p: (of_themes.index(p.name) if p.name in of_themes else 99, p.name))
     return {folder.name.removeprefix("Valcon").lower(): folder for folder in folders}
 
 
@@ -183,12 +186,12 @@ def own_pictures():
 
 def wallpaper():
     """The picture on the desktop: "theme" for the theme's own, or a name or path that set_wallpaper accepts."""
-    where = plasma("""const d = desktops()[0];
+    where = plasma("""const d = desktops().find(d => d.screen === 0) ?? desktops()[0];
         d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
         print(d.wallpaperPlugin == "org.kde.image" ? d.readConfig("Image") : "other");""", check=False)
     path = pathlib.Path(urllib.parse.unquote(where.removeprefix("file://")))
     if WALLPAPERS in path.parents:
-        folder = WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]
+        folder = (WALLPAPERS / path.relative_to(WALLPAPERS).parts[0]).resolve()
         if folder.name == themes().get(current_theme(), {}).get("wallpaper"):
             return "theme"
         return {f: n for n, f in wallpapers().items()}.get(folder, str(folder))
@@ -198,8 +201,9 @@ def wallpaper():
 def picture(value):
     """Where a wallpaper is: Valcon's and KDE's are folders, the user's own are files."""
     if value == "theme":
-        return WALLPAPERS / themes().get(current_theme(), themes()["dark"])["wallpaper"]
-    return wallpapers().get(value.lower()) or pathlib.Path(value).expanduser().absolute()
+        return WALLPAPERS / themes().get(current_theme(), themes()[DEFAULT])["wallpaper"]
+    known = {p.name.removeprefix("Valcon").lower(): p.resolve() for p in WALLPAPERS.glob("Valcon*")}   # older names too
+    return known.get(value.lower()) or pathlib.Path(value).expanduser().absolute()
 
 
 def small_picture(value):
@@ -208,20 +212,41 @@ def small_picture(value):
     return next(path.glob("contents/screenshot.*"), path) if path.is_dir() else path
 
 
-def show_picture(path):
-    """Put a picture on the desktop and on the lock screen."""
-    run("plasma-apply-wallpaperimage", str(path))
+# What a display shows, to compare it. Nothing yet: it was just connected.
+SHOWS = r"""const shows = d => {
+        d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];
+        return d.wallpaperPlugin + " " + String(d.readConfig("Image")).replace(/^file:\/\//, "").replace(/\/$/, "");
+    };
+    const all = desktops(), first = all.find(d => d.screen === 0) ?? all[0];
+    const own = d => shows(d) !== "org.kde.image " && shows(d) !== shows(first);"""
+
+
+def own_displays():
+    """Whether a display shows another picture than the first one."""
+    return plasma(SHOWS + "print(all.some(d => d.screen >= 0 && own(d)));", check=False) == "true"
+
+
+def show_picture(path, everywhere=False):
+    """Put a picture on the desktop and on the lock screen. A display to which the user gave its own picture keeps that."""
+    if not everywhere and own_displays():
+        plasma(SHOWS + """all.filter(d => !own(d)).forEach(d => {
+            d.wallpaperPlugin = "org.kde.image";
+            d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+            d.writeConfig("Image", %s);
+        });""" % json.dumps(f"file://{path}"))
+    else:
+        run("plasma-apply-wallpaperimage", str(path))
     run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
         "--group", "org.kde.image", "--group", "General", "--key", "Image", path.as_uri() + "/" * path.is_dir())
 
 
-def set_wallpaper(value):
+def set_wallpaper(value, everywhere=False):
     path = picture(value)
     if path.is_file():
         path = keep_picture(path)
     elif not (path / "metadata.json").exists():
         sys.exit(f"No wallpaper or picture called {value}. Run valcon-desktop wallpaper to see them all.")
-    show_picture(path)
+    show_picture(path, everywhere)
 
 
 def spread_wallpaper():
@@ -356,45 +381,37 @@ def set_workspaces(count):
             dbus("org.kde.KWin", "/VirtualDesktopManager", f"{manager}.removeDesktop", desktop)
 
 
-PANELS = """for (const p of panels()) {
-    if (p.widgets("%s").length) { %s }
-}"""
+# The bar is made of three panels: the falcon with the applications, the clock, and the status icons.
+PIECES = ("launcher", "clock", "power")
 
 
-def dock(script):
-    """Run a line of Plasma's language for the dock, the panel with the applications."""
-    return plasma(PANELS % ("com.cazonet.valcon.tasks", script))
-
-
-def bar(script):
-    """The same for the bar at the top, the panel with the falcon."""
-    return plasma(PANELS % ("com.cazonet.valcon.launcher", script))
+def dock(script, pieces=PIECES[:1]):
+    """Run a line of Plasma's language for the bar: for the piece with the applications, or for more of them."""
+    return plasma("""for (const p of panels()) {
+        if (%s.some(name => p.widgets("com.cazonet.valcon." + name).length)) { %s }
+    }""" % (json.dumps(pieces), script))
 
 
 def set_dock(side):
     if side not in ("bottom", "left", "right"):
         sys.exit("Choose bottom, left or right")
     # While it is hidden it would keep its old place, and no edge of the screen would bring it back.
-    dock(f'const hiding = p.hiding; p.hiding = "none"; p.location = "{side}"; p.hiding = hiding;')
-
-
-def set_hiding(panel, mode):
-    # Without 3D, KWin only learns that a bar takes or leaves space when the bar draws itself again.
-    # A change of its size makes it do that.
-    panel(f'p.hiding = "{mode}"; p.height += 1;')
-    panel("p.height -= 1;")
+    # KWin has to see that it shows, that it moves and that it hides, so these can't be one script.
+    hiding = dock("print(p.hiding);")
+    set_dock_hiding("none")
+    dock(f'p.location = "{side}";', PIECES)
+    if hiding != "none":
+        time.sleep(.5)   # until the pieces have arrived there
+    set_dock_hiding(hiding)
 
 
 def set_dock_hiding(mode):
     if mode not in ("none", "autohide", "dodgewindows"):
         sys.exit("Choose none, autohide or dodgewindows")
-    set_hiding(dock, mode)
-
-
-def set_bar_hiding(mode):
-    if mode not in ("none", "autohide"):
-        sys.exit("Choose none or autohide")
-    set_hiding(bar, mode)
+    # Without 3D, KWin only learns that a bar takes or leaves space when the bar draws itself again.
+    # A change of its size makes it do that.
+    dock(f'p.hiding = "{mode}"; p.height += 1;', PIECES)
+    dock("p.height -= 1;", PIECES)
 
 
 def sound():
@@ -513,9 +530,9 @@ def set_performance(state):
 def reset():
     """All of it, also when a part can't be reset, such as a bar that does not answer."""
     problems = []
-    for step in (lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
-                 lambda: set_dock("bottom"), lambda: set_dock_hiding("dodgewindows"), lambda: set_bar_hiding("none"),
-                 lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme("dark"), lambda: set_wallpaper("theme")):
+    for step in (bring_bar, lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
+                 lambda: set_dock("bottom"), lambda: set_dock_hiding("none"),
+                 lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme(DEFAULT), lambda: set_wallpaper("theme", everywhere=True)):
         try:
             step()
         except SystemExit as problem:
@@ -524,6 +541,13 @@ def reset():
             problems.append(said(error))
     if problems:
         sys.exit("\n".join(dict.fromkeys(problems)))
+
+
+def bring_bar():
+    """The whole bar again, where the user has deleted a piece of it."""
+    whole = ["com.cazonet.valcon." + name for name in (*PIECES, "tasks", "controls")] + ["org.kde.plasma.systemtray"]
+    if plasma("""print(%s.every(name => panels().some(p => p.widgets(name).length)));""" % json.dumps(whole)) == "false":
+        new_bar()
 
 
 def reset_tiling():
@@ -539,19 +563,83 @@ def reset_tiling():
 
 def renew():
     """Someone can bring an older home folder along, for example on a USB stick with a newer Valcon.
-    It has the bar and the dock of that time, and the older settings of its theme."""
-    layout = home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc"
-    if not layout.is_file() or "org.kde.plasma.icontasks" not in layout.read_text(errors="replace"):
-        return   # the user has taken the applications away
+    It has the bars of that time, and the older settings of its theme. So has a system after the update to
+    the bar in three pieces. What the user put into the bars and the Start menu comes along."""
+    if not (home("XDG_CONFIG_HOME", ".config") / "plasma-org.kde.plasma.desktop-appletsrc").is_file():
+        return
+    older = plasma("""const has = (p, name) => p.widgets(name).length > 0;
+        const all = panels(), falcon = all.find(p => has(p, "com.cazonet.valcon.launcher"));
+        print(all.some(p => has(p, "org.kde.plasma.icontasks"))
+              || Boolean(falcon) && !has(falcon, "com.cazonet.valcon.tasks") && all.some(p => has(p, "com.cazonet.valcon.tasks")));""")
+    if older != "true":
+        return   # the user has taken the applications away, or moved the new bar
     name = current_theme()
-    set_theme(name if name in themes() else "dark")
+    # Dark was the theme that Valcon started with. Whoever chose it has it in the own settings.
+    own = ini(home("XDG_CONFIG_HOME", ".config") / "kdeglobals").get("KDE", "LookAndFeelPackage", fallback="")
+    set_theme(name if name in themes() and (name != "dark" or own == PREFIX + "dark") else DEFAULT)
     state = home("XDG_STATE_HOME", ".local/state")   # which of its bars the terminal shows
     state.mkdir(parents=True, exist_ok=True)
     shutil.copy("/etc/skel/.local/state/konsolestaterc", state)
-    plasma("""for (const p of panels()) {
-        if (p.widgets("com.cazonet.valcon.launcher").length || p.widgets("org.kde.plasma.icontasks").length) p.remove();
+    new_bar()
+
+
+def new_bar():
+    """The bar that Valcon comes with, in place of the bars with its parts. What the user put into those comes along."""
+    old = json.loads(plasma("""const own = ["panelspacer", "systemtray", "icontasks", "digitalclock", "marginsseparator"].map(name => "org.kde.plasma." + name);
+    const old = {launchers: null, favorites: null, widgets: [], gone: [], key: "Meta+X"};
+    // null: never changed, so the new bar's own come. An empty list stays empty.
+    const list = (w, key) => (w.currentConfigGroup = ["General"], w.readConfig(key, "?") === "?" ? null
+                              : [].concat(w.readConfig(key, [])).join(",").split(",").filter(Boolean));
+    const settings = (w, group = []) => {   // [group, key, value] of everything that was set in a widget
+        w.currentConfigGroup = group;
+        const [keys, groups] = [[...w.configKeys], [...w.configGroups]];
+        return keys.map(key => [group, key, w.readConfig(key, "")]).concat(...groups.map(name => settings(w, [...group, name])));
+    };
+    for (const p of panels()) {
+        const apps = [...p.widgets("com.cazonet.valcon.tasks"), ...p.widgets("org.kde.plasma.icontasks")];
+        const falcon = p.widgets("com.cazonet.valcon.launcher");
+        for (const w of apps) {
+            Object.assign(old, {side: p.location, hiding: p.hiding, launchers: list(w, "launchers")});
+        }
+        for (const w of falcon) {
+            old.favorites = list(w, "favorites");
+        }
+        if (apps.length || falcon.length || ["clock", "power", "controls"].some(name => p.widgets("com.cazonet.valcon." + name).length)) {
+            old.widgets.push(...p.widgets().filter(w => !own.includes(w.type) && !w.type.startsWith("com.cazonet.valcon.")).map(w => [w.type, settings(w)]));
+            old.key = p.widgets("com.cazonet.valcon.controls").map(w => w.globalShortcut)[0] || old.key;
+            old.gone.push(...p.widgetIds);
+            p.remove();
+        }
     }
-    loadTemplate("com.cazonet.valcon.bar");""")
+    loadTemplate("com.cazonet.valcon.bar");
+    print(JSON.stringify(old));"""))
+    # The key of the quick panel stays with a widget that is gone, so the new one got none. Take it from all that hold it.
+    keys = home("XDG_CONFIG_HOME", ".config") / "kglobalshortcutsrc"
+    holders = re.findall(r"^activate widget (\d+)=%s," % re.escape(old["key"]), keys.read_text(errors="replace") if keys.is_file() else "", re.M)
+    for widget in {*holders, *map(str, old["gone"])}:
+        dbus("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel.unregister", "plasmashell", f"activate widget {widget}", check=False)
+    dock("""p.widgets("com.cazonet.valcon.controls").forEach(w => { w.globalShortcut = %s; });""" % json.dumps(old["key"]), ("controls",))
+    for widget, key in (("tasks", "launchers"), ("launcher", "favorites")):
+        if old[key] is not None:
+            dock("""const w = p.widgets("com.cazonet.valcon.%s")[0];
+                w.currentConfigGroup = ["General"];
+                w.writeConfig("%s", %s);""" % (widget, key, json.dumps(old[key])))
+    if old["widgets"]:
+        dock("""for (const [type, settings] of %s) {
+                const w = p.addWidget(type);
+                for (const [group, key, value] of settings) {
+                    w.currentConfigGroup = group;
+                    w.writeConfig(key, value);
+                }
+                w.reloadConfig();
+            }""" % json.dumps(old["widgets"]))
+    if old.get("side") in ("left", "right"):
+        set_dock(old["side"])
+    if old.get("hiding") == "autohide":     # the old dock always made room for windows, so that says nothing
+        set_dock_hiding("autohide")
+
+
+BROWSER, FIREFOX = "services][valcon-browser.desktop", "services][firefox-esr.desktop"
 
 
 def shortcuts():
@@ -571,6 +659,8 @@ def grouped_shortcuts():
         elif line and not line.startswith("#"):
             section, actions, text = line.split("\t")
             keys = [config.get(section, action, fallback=None) for action in actions.split("|")]
+            if section == BROWSER and not any(keys):  # an account from before Meta+B opened the default browser
+                keys = [config.get(FIREFOX, action, fallback=None) for action in actions.split("|")]
             if section.startswith("services]["):
                 entry = next(pathlib.Path("/usr/share").glob("*/" + section.removeprefix("services][")), None)
                 if not entry:
@@ -585,12 +675,12 @@ def grouped_shortcuts():
 
 
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
-            "dock-hiding": set_dock_hiding, "bar-hiding": set_bar_hiding, "performance": set_performance, "sound": set_sound,
+            "dock-hiding": set_dock_hiding, "performance": set_performance, "sound": set_sound,
             "splash": set_splash, "theme": set_theme,
-            "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
+            "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture,
+            "wallpaper-everywhere": lambda value: set_wallpaper(value, everywhere=True), "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
            "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
-           "bar-hiding": lambda: bar("print(p.hiding);"),
            "performance": lambda: "on" if performance() else "off", "sound": lambda: "on" if sound() else "off",
            "splash": lambda: "on" if splash() else "off"}
 

@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw
 
 import scene
 from pictures import FAINT, INK, PALETTE_SIZE, font, levels, palette, png, ramp, text
+from drawing import falcon_color   # pictures knows where it is
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
@@ -57,14 +58,21 @@ def field():
     """The frame for a disk's passphrase, round like Valcon's windows."""
     w, h = 340, 44
     big = Image.new("L", (4 * w, 4 * h))
-    ImageDraw.Draw(big).rounded_rectangle((2, 2, 4 * w - 3, 4 * h - 3), 40, round(255 * .04), round(255 * scene.FULL), 5)
+    ImageDraw.Draw(big).rounded_rectangle((2, 2, 4 * w - 3, 4 * h - 3), 4 * 9, round(255 * .04), round(255 * scene.FULL), 5)
     return np.asarray(big.resize((w, h), Image.LANCZOS), np.float32) / 255
 
 
-def filled(file):
+def on_black(themes, t):
+    """A theme's colors for the login screen and the question before leaving. They stand on black, so
+    a light theme takes those of Plume."""
+    ui = (t if t["dark"] else themes["plume"])["ui"]
+    return {"INK": ui["text"], "MUTED": ui["muted"], "SHEET": ui["window"]}
+
+
+def filled(file, colors={}):
     """One of the files beside this one, with its @values@ filled in."""
     values = {"WIDTH": scene.WIDTH, "HEIGHT": scene.HEIGHT, "NAME_Y": scene.NAME_Y, "PER_SECOND": scene.PER_SECOND,
-              "ROUND": scene.ROUND, "AWAKE": scene.AWAKE, "MARK_X": PLACE[0], "MARK_Y": PLACE[1]}
+              "ROUND": scene.ROUND, "AWAKE": scene.AWAKE, "MARK_X": PLACE[0], "MARK_Y": PLACE[1], **colors}
     content = (HERE / file).read_text()
     for key, value in values.items():
         content = content.replace(f"@{key}@", str(value))
@@ -82,12 +90,12 @@ def boot_screen(themes):
         cut(pieces, number, light[FALCON])
     (pieces / "end").write_bytes(entry("TRAILER!!!", 0))
     for slug, t in themes.items():
-        (pieces / f"{slug}.palette").write_bytes(palette(t["ui"]["accent"]))
+        (pieces / f"{slug}.palette").write_bytes(palette(falcon_color(t)))
 
     text("Enter the passphrase for this disk", font(17, 400), INK, 28).save(theme / "hint.png")
     text("Enter the passphrase of your Valcon storage", font(17, 400), INK, 28).save(theme / "storage.png")
     text("Or press Enter to start without it. Nothing will be kept.", font(14, 400), FAINT, 24).save(theme / "skip.png")
-    text("That passphrase didn't work. Try again.", font(17, 500), "#FF8A7A", 28).save(theme / "retry.png")
+    text("That passphrase didn't work. Try again.", font(17, 500), "#F08A78", 28).save(theme / "retry.png")
     text("Shutting down", font(15, 400), FAINT, 24, 1).save(theme / "shutdown.png")
     text("Restarting", font(15, 400), FAINT, 24, 1).save(theme / "reboot.png")
     text("Caps Lock is on", font(14, 400), FAINT, 24).save(theme / "caps.png")
@@ -111,7 +119,7 @@ def header():
     return "\n".join(lines) + "\n"
 
 
-def loading_screen(slug, accent):
+def loading_screen(slug, accent, colors):
     """The splash after login and the question before leaving, inside the global theme that
     themes/generate.py wrote. Both show the still picture."""
     out = OUT / f"plasma/look-and-feel/com.cazonet.valcon.{slug}/contents"
@@ -121,7 +129,7 @@ def loading_screen(slug, accent):
     (out / "splash/images/still.png").write_bytes(start + palette(accent) + rest)
     (out / "splash/Splash.qml").write_text(filled("Splash.qml"))
     (out / "logout").mkdir(exist_ok=True)
-    (out / "logout/Logout.qml").write_text(filled("../shell/Logout.qml"))
+    (out / "logout/Logout.qml").write_text(filled("../shell/Logout.qml", colors))
     shutil.copy(HERE.parent / "shell/countdown.js", out / "logout")
 
     # A small picture of it for KDE's settings and Valcon Customize.
@@ -130,7 +138,7 @@ def loading_screen(slug, accent):
     picture.quantize(255).save(out / "previews/splash.png", optimize=True)
 
 
-def login_screen(slug, t):
+def login_screen(slug, t, colors):
     """The colors of the login screen, which shows the loading screen's picture at the same place."""
     out = OUT / "sddm/themes/valcon"
     (out / "palettes").mkdir(parents=True, exist_ok=True)
@@ -142,6 +150,9 @@ pictureX={PLACE[0]}
 pictureY={PLACE[1]}
 accent={t["ui"]["accent"]}
 onAccent={t["ui"]["on_accent"]}
+text={colors["INK"]}
+muted={colors["MUTED"]}
+sheet={colors["SHEET"]}
 """)
 
 
@@ -150,10 +161,11 @@ def main():
     boot_screen(themes)
     pathlib.Path(sys.argv[3]).write_text(header())
     for slug, t in themes.items():
-        loading_screen(slug, t["ui"]["accent"])
-        login_screen(slug, t)
+        colors = on_black(themes, t)
+        loading_screen(slug, falcon_color(t), colors)
+        login_screen(slug, t, colors)
     # Without a chosen theme, as in the live system
-    (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/dark.conf")
+    (OUT / "sddm/themes/valcon/theme.conf.user").symlink_to("palettes/plume.conf")
 
 
 if __name__ == "__main__":

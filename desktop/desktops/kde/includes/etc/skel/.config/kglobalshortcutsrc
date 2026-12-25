@@ -1,7 +1,7 @@
 [services][org.kde.konsole.desktop]
 _launch=Meta+Return\tCtrl+Alt+T
 
-[services][firefox-esr.desktop]
+[services][valcon-browser.desktop]
 _launch=Meta+B
 
 [services][valcon-files.desktop]

@@ -17,8 +17,8 @@ from PySide6.QtWidgets import (
 
 LIGHT = "/usr/share/valcon/light/"
 LINES = "/usr/share/valcon/lines/"
-CARD, CARD_CUT = 14, 22             # how round a card's corners are, and how much its last one is cut
-SMALL, SMALL_CUT = 9, 11            # the same for buttons and other small parts
+CARD, CARD_CUT = 14, 0              # how round a card's corners are. Nothing is cut off since Plume, see outline()
+SMALL, SMALL_CUT = 9, 0             # the same for buttons and other small parts
 Role = QPalette.ColorRole
 
 
@@ -78,56 +78,50 @@ class Tones:
             colors.color(QPalette.ColorGroup.Active, role) for role in (Role.Window, Role.WindowText, Role.Highlight, Role.HighlightedText, Role.Base))
         self.dark = self.window.lightness() < 128
         self.loud = mix(self.text, QColor("white" if self.dark else "black"), .55)     # for large words
-        self.soft = mix(self.window, self.text, .68)
-        self.quiet = mix(self.window, self.text, .52)
+        self.soft = mix(self.window, self.text, .68 if self.dark else .74)
+        # This one can just be read well, also on a card: a contrast of 4.5 to 1
+        self.quiet = mix(self.window, self.text, .56 if self.dark else .65)
         self.top = self.over(.062) if self.dark else paper
         self.bottom = self.over(.026) if self.dark else mix(paper, self.window, .3)
         self.edge = self.over(.115 if self.dark else .14)
-        self.shine = self.over(.26) if self.dark else paper      # where light falls on an upper edge
+        # How much white is in the upper edge of a part in the accent color. A dark one would shine with as much as a pale one.
+        self.light = .2 if self.accent.lightnessF() > .4 else .06
 
     def over(self, part):
         """The text's color at this strength over the window's."""
         return mix(self.window, self.text, part)
 
 
-def outline(box, radius=CARD, cut=CARD_CUT):
-    """A rectangle with round corners and one cut corner, Valcon's sign, at the lower right."""
+def paper(widget):
+    """What stands behind text that can be changed: white, or almost, in a light theme."""
+    return widget.palette().color(QPalette.ColorGroup.Active, Role.Base)
+
+
+def outline(box, radius=CARD, _cut=0):
+    """A rectangle with round corners. The lower right one was cut off before Plume, and callers may still say how much."""
     left, top, right, bottom = box.left(), box.top(), box.right(), box.bottom()
+    radius = min(radius, box.width() / 2, box.height() / 2)
+    turn = 2 * radius      # parts of a circle, so that a switch and its knob are round at their ends
     path = QPainterPath(QPointF(left + radius, top))
-    path.lineTo(right - radius, top)
-    path.quadTo(right, top, right, top + radius)
-    if cut:
-        soft = cut * .24        # the two bends of the cut are not sharp either
-        path.lineTo(right, bottom - cut - soft)
-        path.quadTo(right, bottom - cut, right - soft * .72, bottom - cut + soft * .72)
-        path.lineTo(right - cut + soft * .72, bottom - soft * .72)
-        path.quadTo(right - cut, bottom, right - cut - soft, bottom)
-    else:
-        path.lineTo(right, bottom - radius)
-        path.quadTo(right, bottom, right - radius, bottom)
-    path.lineTo(left + radius, bottom)
-    path.quadTo(left, bottom, left, bottom - radius)
-    path.lineTo(left, top + radius)
-    path.quadTo(left, top, left + radius, top)
+    path.arcTo(right - turn, top, turn, turn, 90, -90)
+    path.arcTo(right - turn, bottom - turn, turn, turn, 0, -90)
+    path.arcTo(left, bottom - turn, turn, turn, 270, -90)
+    path.arcTo(left, top, turn, turn, 180, -90)
+    path.closeSubpath()
     return path
 
 
-def sheet(paint, box, tones, radius=CARD, cut=CARD_CUT, lift=0., warm=0., focus=False):
-    """A lit card. lift makes it brighter, as under the pointer. warm lets the accent color shine from its top."""
+def sheet(paint, box, tones, radius=CARD, _cut=0, lift=0., warm=0., focus=False):
+    """A card with a thin line around it. lift makes it brighter, as under the pointer. warm gives it some of the accent color."""
     box = QRectF(box).adjusted(.5, .5, -.5, -.5)
-    path = outline(box, radius, cut)
+    path = outline(box, radius)
     paint.setRenderHint(QPainter.RenderHint.Antialiasing)
     fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-    fill.setColorAt(0, mix(mix(tones.top, tones.text, lift), tones.accent, warm))
-    fill.setColorAt(1, mix(mix(tones.bottom, tones.text, lift), tones.accent, warm * .35))
+    fill.setColorAt(0, mix(mix(tones.top, tones.text, lift), tones.accent, warm * .7))
+    fill.setColorAt(1, mix(mix(tones.bottom, tones.text, lift), tones.accent, warm * .6))
     paint.fillPath(path, fill)
-    line = QLinearGradient(box.topLeft(), box.bottomLeft())
-    reach = min(1., 26 / max(box.height(), 1))
-    line.setColorAt(0, mix(tones.shine, tones.accent, min(1, warm * 4)))
-    line.setColorAt(reach, mix(tones.edge, tones.accent, min(1, warm * 2.4)))
-    line.setColorAt(1, mix(tones.edge, tones.accent, min(1, warm * 1.6)))
     paint.setBrush(Qt.BrushStyle.NoBrush)
-    paint.setPen(QPen(tones.accent if focus else line, 1))
+    paint.setPen(QPen(tones.accent if focus else mix(tones.edge, tones.accent, warm), 1))
     paint.drawPath(path)
 
 
@@ -149,12 +143,28 @@ def light(name, tones, height, scale=1.):
         table = []
         for i in range(256):
             part = i / 255
-            table.append(faint(mix(tones.accent, hot, max(0., (part - .60) / .40) ** 1.3), min(1., part * 1.06)).rgba())
+            table.append(faint(mix(tones.accent, hot, max(0., (part - .60) / .40) ** 1.3), min(1., part * 1.06) if i > 3 else 0).rgba())
         shades.setColorTable(table)
         ready = shades.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         ready.setDevicePixelRatio(scale)
         _light[key] = QPixmap.fromImage(ready)
     return _light[key]
+
+
+def dimmed(picture, start, end, left):
+    """The picture, with only a part of its light left of `start`, and all of it from `end`. Words stand there.
+
+    A shade painted over the card instead would show stripes: a screen has too few dark colors for it.
+    """
+    ready = QPixmap(picture)
+    fade = QLinearGradient(start, 0, end, 0)
+    fade.setColorAt(0, QColor(0, 0, 0, round(255 * left)))
+    fade.setColorAt(1, QColor(0, 0, 0))
+    paint = QPainter(ready)
+    paint.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+    paint.fillRect(QRectF(QPointF(0, 0), picture.deviceIndependentSize()), fade)
+    paint.end()
+    return ready
 
 
 _lines = {}
@@ -216,6 +226,7 @@ class Words(QLabel):
     def __init__(self, tone):
         super().__init__()
         self.tone = tone
+        self.setForegroundRole(Role.WindowText)     # in a button it would take the button's color of text
         self.recolor()
 
     def recolor(self):
@@ -309,12 +320,16 @@ class Button(Reached, QAbstractButton):
         if self.main:
             path = outline(box, SMALL, SMALL_CUT)
             fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-            fill.setColorAt(0, mix(tones.accent, QColor("white"), .20 + max(lift, 0)))
+            fill.setColorAt(0, mix(tones.accent, QColor("white"), tones.light + max(lift, 0)))
             fill.setColorAt(1, mix(tones.accent, QColor("black" if lift < 0 else "white"), abs(lift)))
             paint.fillPath(path, fill)
             ink = tones.ink
         else:
-            sheet(paint, box, tones, SMALL, SMALL_CUT, .045 + max(lift, -.03) * .6)
+            # As the style draws the buttons of all other programs
+            path = outline(box.adjusted(.5, .5, -.5, -.5), SMALL)
+            paint.fillPath(path, faint(tones.text, .09 + lift * .6) if tones.dark else faint(tones.text, .06 + abs(lift) * .4) if lift else paper(self))
+            paint.setPen(QPen(faint(tones.text, .3 if lift > 0 else .2), 1))
+            paint.drawPath(path)
             ink = tones.loud
         if self.reached():
             paint.setPen(QPen(tones.loud if self.main else tones.accent, 1.5))
@@ -392,30 +407,23 @@ class Hero(QWidget):
             paint.scale(-1, 1)
             paint.translate(-box.width(), 0)
         room = min(1., max(0., (box.width() - 520) / 260))      # in a narrow window the words stand on the picture
-        paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
         wide = picture.width() / picture.devicePixelRatio()
-        paint.drawPixmap(QPointF(box.right() - wide, 0), picture)
-        paint.setOpacity(1)
+        left = box.right() - wide
         if room and wide > box.width() * .6:      # it reaches the words, so its light ends where they begin
-            shade, ground = QLinearGradient(box.width() * .36, 0, box.width() * .66, 0), tones.over(.045)
-            shade.setColorAt(0, faint(ground, .9))
-            shade.setColorAt(1, faint(ground, 0))
-            paint.fillRect(QRectF(0, 0, box.width() * .66, box.height()), shade)
+            picture = dimmed(picture, box.width() * .36 - left, box.width() * .66 - left, .1)
+        paint.setOpacity((.34 + .66 * room) * (1 if tones.dark else .8))
+        paint.drawPixmap(QPointF(left, 0), picture)
+        paint.setOpacity(1)
 
     def paintEvent(self, _event):
         paint = QPainter(self)
         tones = Tones(self)
         box = QRectF(self.rect())
-        sheet(paint, box, tones, CARD + 4, CARD_CUT + 10)
+        sheet(paint, box, tones, CARD + 4)
         paint.save()
-        paint.setClipPath(outline(box.adjusted(1, 1, -1, -1), CARD + 3, CARD_CUT + 10))
+        paint.setClipPath(outline(box.adjusted(1, 1, -1, -1), CARD + 3))
         self.draw_picture(paint, box, tones)
         paint.restore()
-        for button in self.findChildren(Button):
-            if button.main and button.isEnabled() and button.isVisible() and tones.dark:   # the light it throws on the card
-                place = QRectF(button.rect()).translated(button.mapTo(self, QPoint()))
-                for k in range(9, 0, -1):
-                    paint.fillPath(outline(place.adjusted(-k, -k + 2, k, k + 2), SMALL + k, SMALL_CUT), faint(tones.accent, .020))
 
 
 class Tile(Reached, QAbstractButton):
@@ -471,7 +479,7 @@ def badge(paint, box, icon, tones, on=False, size=19):
     path = outline(box, 9, 9)
     if on:
         fill = QLinearGradient(box.topLeft(), box.bottomLeft())
-        fill.setColorAt(0, mix(tones.accent, QColor("white"), .18))
+        fill.setColorAt(0, mix(tones.accent, QColor("white"), tones.light))
         fill.setColorAt(1, tones.accent)
         paint.fillPath(path, fill)
     else:
@@ -655,13 +663,13 @@ class Switch(Reached, QAbstractButton):
         tones, on = Tones(self), self._place
         track = QRectF((self.width() - 44) / 2 + .5, (self.height() - 24) / 2 + .5, 43, 23)
         fill = QLinearGradient(track.topLeft(), track.bottomLeft())
-        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), .16), on))
+        fill.setColorAt(0, mix(tones.over(.10), mix(tones.accent, QColor("white"), tones.light), on))
         fill.setColorAt(1, mix(tones.over(.15), tones.accent, on))
-        path = outline(track, 8, 8)
+        path = outline(track, 11.5)
         paint.fillPath(path, fill)
         paint.setPen(QPen(tones.loud if self.reached() else mix(tones.over(.24), tones.accent, on), 1))
         paint.drawPath(path)
-        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
+        paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 8.5), mix(tones.soft, tones.ink, on))
 
 
 class _Part(QAbstractButton):
@@ -914,12 +922,12 @@ class Scroll(QScrollArea):
         self.setWidget(page)
         self.viewport().setAutoFillBackground(False)
         page.setAutoFillBackground(False)
-        self.bar = QScrollBar(Qt.Orientation.Vertical, self)
-        self.bar.hide()
+        self.over = QScrollBar(Qt.Orientation.Vertical, self)
+        self.over.hide()
         inner = self.verticalScrollBar()
         inner.rangeChanged.connect(self.place_bar)
-        inner.valueChanged.connect(self.bar.setValue)
-        self.bar.valueChanged.connect(inner.setValue)
+        inner.valueChanged.connect(self.over.setValue)
+        self.over.valueChanged.connect(inner.setValue)
         QApplication.instance().focusChanged.connect(self.keep_in_sight)
 
     def keep_in_sight(self, before, now):
@@ -929,14 +937,14 @@ class Scroll(QScrollArea):
             self.ensureWidgetVisible(now, 0, 30)
 
     def place_bar(self):
-        inner, wide = self.verticalScrollBar(), self.bar.sizeHint().width()
-        self.bar.setRange(inner.minimum(), inner.maximum())
-        self.bar.setPageStep(inner.pageStep())
-        self.bar.setSingleStep(inner.singleStep())
-        self.bar.setValue(inner.value())
-        self.bar.setVisible(inner.maximum() > 0)
-        self.bar.setGeometry(self.width() - wide, 0, wide, self.height())
-        self.bar.raise_()
+        inner, wide = self.verticalScrollBar(), self.over.sizeHint().width()
+        self.over.setRange(inner.minimum(), inner.maximum())
+        self.over.setPageStep(inner.pageStep())
+        self.over.setSingleStep(inner.singleStep())
+        self.over.setValue(inner.value())
+        self.over.setVisible(inner.maximum() > 0)
+        self.over.setGeometry(self.width() - wide, 0, wide, self.height())
+        self.over.raise_()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
