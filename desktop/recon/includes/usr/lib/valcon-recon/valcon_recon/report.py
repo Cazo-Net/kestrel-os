@@ -208,9 +208,9 @@ def body(space, recon, summary, brand, shots=None, pages=None):
         out += ["<p>Programs did these steps, in this order:</p>",
                 table(["Step", "Program", "What it does"], [[x.title, x.tool, x.does[:1].upper() + x.does[1:] + "."] for x in did], [18, 20, 62])]
     if recon.asked:
-        ports, depth = recon.asked
+        ports, depth, *more = recon.asked
         done = [x.key for x in did]
-        words = [f"On each host, the {int(ports):,} most common TCP ports were tried."] if "ports" in done else []
+        words = [f"On each host, the {int(ports):,} most common TCP ports were tried{", and those of common databases and control panels" if more else ""}."] if "ports" in done else []
         words += [DEPTHS[depth]] if "checks" in done and depth in DEPTHS else []
         out.append(f"<p>{' '.join(words)}</p>" if words else "")
     if found:
