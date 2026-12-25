@@ -332,7 +332,8 @@ class ChatTest(unittest.TestCase):
         e = Engagement.create(self.dir / "full", "Ex", "PO-2", ["example.com"], [])
         (e.runs_dir / "001-nmap.txt").write_text("")
         (e.runs_dir / "001-nmap.json").write_text('{"run": 1, "comm')    # cut short
-        self.assertEqual((e.runs(), e.next_run()), ([], 2))
+        self.assertEqual([(r["run"], r["result"]) for r in e.runs()], [(1, "its record can't be read")])      # it did run
+        self.assertEqual(e.next_run(), 2)
 
     def test_runs_after_a_yes(self):
         self.answers = [True]
