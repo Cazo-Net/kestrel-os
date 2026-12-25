@@ -23,7 +23,7 @@ Item {
 
     Layout.fillWidth: true
     Layout.preferredWidth: 1
-    implicitHeight: Kirigami.Units.gridUnit * 3
+    implicitHeight: Math.max(Kirigami.Units.gridUnit * 3, said.implicitHeight + 12)     // with large letters
     activeFocusOnTab: true
     Accessible.role: Accessible.CheckBox
     Accessible.name: title
@@ -57,6 +57,7 @@ Item {
             Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
         }
         ColumnLayout {
+            id: said
             spacing: 0
             PC3.Label {
                 Layout.fillWidth: true

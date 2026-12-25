@@ -28,6 +28,8 @@ gwenview
 kde-spectacle
 kcalc
 haruna
+# Records a voice note, as M4A with includes/etc/xdg/kde.org/krecorder.conf
+krecorder
 kinfocenter
 kmenuedit
 python3-pyside6.qtwidgets

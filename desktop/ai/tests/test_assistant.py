@@ -1177,6 +1177,7 @@ class SettingsTest(unittest.TestCase):
                                  ("my reverse shell never connects back", "firewall"),
                                  ("apt says Could not get lock", "another update is running"),
                                  ("can I run photoshop setup.exe", "Adobe"),
+                                 ("my windows app crashes, can I use proton instead of wine?", "Open with Proton from now on"),
                                  ("teh printr is not fuond", "Fix it|Printers"),
                                  ("How can I make the text bigger?", "Text size|too small"),
                                  ("How do I connect my AirPods?", "Bluetooth"),

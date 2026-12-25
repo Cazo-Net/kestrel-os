@@ -31,6 +31,7 @@ kio-extras
 libavcodec61
 libavformat61
 konsole-kpart
+libkf6archive6
 libkf6dbusaddons6
 libkf6kiofilewidgets6
 libkf6parts6

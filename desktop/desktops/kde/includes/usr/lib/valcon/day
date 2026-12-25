@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -I
+"""day Calendar | Clock | notes: what the buttons below the calendar in the bar open.
+
+An app that the user installed for it, or else the store, which shows the ones there are. Notes are a plain text file."""
+import os
+import sys
+from pathlib import Path
+
+FIND = {"Calendar": "calendar", "Clock": "alarm clock"}      # these are the menu's own names for the two kinds of apps
+
+
+def app_for(kind, apps, chosen=None):
+    """The app that the user chose for dates, or the first one of this kind. The store only stands in for one."""
+    return next((app for app in ([chosen] if chosen else []) + apps
+                 if not app.get_id().startswith("valcon-") and (app == chosen or app.should_show() and kind in (app.get_categories() or "").split(";"))), None)
+
+
+def notes():
+    """The file for quick notes, in the user's own folder for documents."""
+    from gi.repository import GLib
+    folder = Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) or Path.home())
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / "Notes.txt"
+    file.touch()
+    return file
+
+
+def main(kind):
+    if kind == "notes":
+        os.execvp("valcon-editor", ["valcon-editor", str(notes())])
+    from gi.repository import Gio
+    app = app_for(kind, Gio.AppInfo.get_all(), Gio.AppInfo.get_default_for_type("text/calendar", False) if kind == "Calendar" else None)
+    if app:
+        os.execvp("kstart", ["kstart", "--application", app.get_id().removesuffix(".desktop")])
+    os.execvp("valcon-store", ["valcon-store", f"--find={FIND[kind]}"])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

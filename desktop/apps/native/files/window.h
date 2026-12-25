@@ -11,6 +11,7 @@
 class Details;
 class KFileItemActions;
 class KFilePlacesModel;
+class PlacesModel;
 class KNewFileMenu;
 class KUrlNavigator;
 class Places;
@@ -85,6 +86,8 @@ private:
 	void buildMenu();
 	QAction *add(const QString &name, const QString &text, const QString &icon, const QList<QKeySequence> &keys, std::function<void()> then, bool files = false);
 	void connectPane(Pane *pane);
+	void offerChanges(QPointer<Pane> pane);
+	void connectFolder();
 	void apply(Pane *pane);
 	void eachPane(const std::function<void(Pane *)> &then);
 
@@ -118,7 +121,7 @@ private:
 	QList<QUrl> chosenUrls() const;
 	QString summary() const;
 
-	KFilePlacesModel *m_model;
+	PlacesModel *m_model;
 	KFileItemActions *m_with;
 	KNewFileMenu *m_new;
 	KUrlNavigator *m_address;
@@ -141,6 +144,8 @@ private:
 	QList<QUrl> m_closed;
 	QTimer m_soon;
 	QUrl m_measured;
+	QString m_ejected;
+	QUrl m_keep;	// goes into the list of places once it has opened
 	bool m_wantsPlaces, m_wantsDetails, m_atStart = false;
 	int m_room = 0;	// that the buttons need with their words
 	int m_erasing = 0;	// jobs

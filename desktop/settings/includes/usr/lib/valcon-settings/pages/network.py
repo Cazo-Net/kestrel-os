@@ -1,4 +1,5 @@
 """Wi-Fi, cable, VPN, hotspot and what a connection may give away. NetworkManager does the work."""
+import grp
 import json
 import os
 import pathlib
@@ -69,9 +70,17 @@ def saved():
     return [dict(zip(("name", "uuid", "kind", "active", "device"), row)) for row in nm("-f", "NAME,UUID,TYPE,ACTIVE,DEVICE", "connection", "show")]
 
 
+def may_share():
+    """A network for everyone on this computer takes an administrator. A standard account adds one for itself, without a password."""
+    mine = {group.gr_name for group in grp.getgrall() if group.gr_gid in os.getgroups()}
+    return bool(mine & {"sudo", "netdev"})
+
+
 def join(name, password=None, hidden=False):
     """Connect to a new network. The password goes through a pipe, where other programs can't read it."""
     options = ("hidden", "yes") if hidden else ()
+    if not may_share():
+        options += "private", "yes"
     before = {row["uuid"] for row in saved()}
     try:
         if password:

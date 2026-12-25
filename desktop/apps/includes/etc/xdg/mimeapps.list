@@ -23,6 +23,7 @@ application/vnd.ms-excel=org.libreoffice.LibreOffice.calc.desktop;libreoffice-ca
 application/vnd.ms-excel.sheet.binary.macroenabled.12=org.libreoffice.LibreOffice.calc.desktop;libreoffice-calc.desktop;org.onlyoffice.desktopeditors.desktop;com.wps.Office.et.desktop;com.collaboraoffice.Office.desktop;
 application/vnd.ms-excel.sheet.macroenabled.12=org.libreoffice.LibreOffice.calc.desktop;libreoffice-calc.desktop;org.onlyoffice.desktopeditors.desktop;com.wps.Office.et.desktop;com.collaboraoffice.Office.desktop;
 application/vnd.ms-excel.template.macroenabled.12=org.libreoffice.LibreOffice.calc.desktop;libreoffice-calc.desktop;org.onlyoffice.desktopeditors.desktop;com.wps.Office.et.desktop;com.collaboraoffice.Office.desktop;
+application/vnd.ms-outlook=io.github.alescdb.mailviewer.desktop
 application/vnd.ms-powerpoint=org.libreoffice.LibreOffice.impress.desktop;libreoffice-impress.desktop;org.onlyoffice.desktopeditors.desktop;com.wps.Office.wpp.desktop;com.collaboraoffice.Office.desktop;
 application/vnd.ms-powerpoint.presentation.macroenabled.12=org.libreoffice.LibreOffice.impress.desktop;libreoffice-impress.desktop;org.onlyoffice.desktopeditors.desktop;com.wps.Office.wpp.desktop;com.collaboraoffice.Office.desktop;
 application/vnd.ms-powerpoint.slideshow.macroenabled.12=org.libreoffice.LibreOffice.impress.desktop;libreoffice-impress.desktop;org.onlyoffice.desktopeditors.desktop;com.wps.Office.wpp.desktop;com.collaboraoffice.Office.desktop;

@@ -13,6 +13,8 @@ from system import run, write
 FOLDER = pathlib.Path.home() / ".config/fcitx5"
 FOR_X11 = pathlib.Path.home() / ".config/plasma-workspace/env/valcon-typing.sh"
 STARTER = pathlib.Path("/usr/share/applications/org.fcitx.Fcitx5.desktop")
+SCREEN_KEYBOARD = pathlib.Path("/usr/share/applications/com.github.maliit.keyboard.desktop")
+FOR_MOUSE = pathlib.Path.home() / ".config/plasma-workspace/env/valcon-screen-keyboard.sh"
 ENGINES = pathlib.Path("/usr/share/fcitx5/inputmethod")
 # The engine of Fcitx for each, and its name. The packages are in "admin".
 KINDS = {"pinyin": "Chinese, Pinyin", "chewing": "Chinese, Zhuyin", "mozc": "Japanese", "hangul": "Korean", "unikey": "Vietnamese"}
@@ -68,6 +70,7 @@ def first_time():
 
 def choose(kind, layout):
     """Turn typing in this language on, or off with "". layout is the keyboard's own, such as "us" or "de-neo"."""
+    FOR_MOUSE.unlink(missing_ok=True)
     write("kwinrc", "Wayland", "InputMethod", "")   # KWin ends Fcitx, which would write its old list over ours
     if not kind:
         FOR_X11.unlink(missing_ok=True)
@@ -81,3 +84,15 @@ def choose(kind, layout):
     FOR_X11.parent.mkdir(parents=True, exist_ok=True)
     FOR_X11.write_text("export XMODIFIERS=@im=fcitx\n")
     write("kwinrc", "Wayland", "InputMethod", STARTER)
+
+
+def show_keyboard(on):
+    """The keyboard on the screen. KWin runs it in the place of Fcitx, and by itself shows it only to a finger or a pen."""
+    if on:
+        FOR_X11.unlink(missing_ok=True)
+        FOR_MOUSE.parent.mkdir(parents=True, exist_ok=True)
+        FOR_MOUSE.write_text("export KWIN_IM_SHOW_ALWAYS=1\n")
+        write("kwinrc", "Wayland", "InputMethod", SCREEN_KEYBOARD)
+    else:
+        FOR_MOUSE.unlink(missing_ok=True)
+        write("kwinrc", "Wayland", "InputMethod", "")

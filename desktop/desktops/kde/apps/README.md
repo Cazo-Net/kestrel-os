@@ -10,7 +10,7 @@ describes. The programs underneath stay KDE's, with all their functions, setting
 | `ark/` | Archive Manager | A first page with the archives that were open before. The list of an archive has whole rows and no lines, and a card beside it shows the numbers of the archive or of what is chosen. Names from Windows computers in other languages, such as Russian or Arabic, are readable |
 | `gwenview/` | Image Viewer | A first page with ways to open pictures and the ones opened before, as cards. Previews, the tools at the side, messages and the bars over a picture are cards too, also on the full screen |
 | `kcalc/` | Calculator | The four ways to calculate and the menu lie in one row at the top. A lit display shows the calculation and its result. The keys are cards, with the operators in the accent color |
-| `kde-spectacle/` | Screenshot | A start window with the ways to take a picture or a film as cards. The finished picture stands in a card of its own, and so do the tools for marking it, also while choosing an area on the screen |
+| `kde-spectacle/` | Screenshot | A start window with the ways to take a picture or a film as cards. The finished picture stands in a card of its own, and so do the tools for marking it, also while choosing an area on the screen. A recording has the sound of the computer and, when chosen, of the microphone. It is an MP4, which phones and messengers take |
 
 Each folder holds:
 
@@ -19,6 +19,7 @@ Each folder holds:
   under `autotests/` or `tests/` test that everything in it still does its work.
   `kde-spectacle/new/valcon/litcard.h` draws the cards in QML.
   `filmpicture.h` beside it shows a finished film where the desktop draws without OpenGL.
+  `filmsound.h` records the sound, which KDE's recorder cannot, and puts it into the film.
 
 `build.sh` takes the source of a program from Debian, applies this and builds the package. The
 tests of the program and Valcon's own run with it, except for `ark` and `gwenview`, which Debian

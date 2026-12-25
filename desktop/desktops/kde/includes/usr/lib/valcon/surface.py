@@ -12,7 +12,7 @@ from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QHBoxLayout, QLabel, QMessageBox, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
+    QAbstractButton, QApplication, QComboBox, QHBoxLayout, QLabel, QMessageBox, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
     QWidget)
 
 LIGHT = "/usr/share/valcon/light/"
@@ -186,6 +186,19 @@ def sized(factor, weight=None):
     return font
 
 
+def more(lines=1):
+    """How much higher so many lines are than with letters of the usual size, for parts with a height of their own."""
+    usual = QFont(QApplication.font())
+    usual.setPointSizeF(11)
+    return lines * max(0, QFontMetrics(QApplication.font()).height() - QFontMetrics(usual).height())
+
+
+def beside(names, room=75, least=236):
+    """How wide a list of pages has to be for the longest name in it."""
+    measure = QFontMetrics(QApplication.font())
+    return max(least, room + max(map(measure.horizontalAdvance, names)))
+
+
 def words(text="", factor=1., weight=None, tone="text", wrap=True):
     """A label. Names of networks, devices and files come from outside, so nothing is read as HTML."""
     label = Words(tone)
@@ -346,7 +359,7 @@ class Tag(QLabel):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self):
-        return QSize(QFontMetrics(self.font()).horizontalAdvance(self.text()) + 24, 25)
+        return QSize(QFontMetrics(self.font()).horizontalAdvance(self.text()) + 24, 25 + more())
 
     def paintEvent(self, _event):
         paint = QPainter(self)
@@ -414,14 +427,14 @@ class Tile(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(150, 108)
+        self.setMinimumSize(150, 108 + more(2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.big, self.small = sized(1.02, 600), sized(.88)
         if action:
             self.clicked.connect(lambda: action())
 
     def sizeHint(self):
-        return QSize(190, 108)
+        return QSize(190, 108 + more(2))
 
     def say(self, state, alarm=False):
         self.state, self.alarm = state, alarm
@@ -508,10 +521,19 @@ class Row(QWidget):
             self.line.addWidget(control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if not control.accessibleName():
                 (control.focusProxy() or control).setAccessibleName(title)
+            if isinstance(control, QComboBox) and "&" not in title:     # its name on Linux is its value, so it needs a label. A & would be drawn as an underline
+                self.title.setBuddy(control)
+        self.describe(note)
+
+    def describe(self, note):
+        """A screen reader says the explanation after the name. Segments say there which one is chosen."""
+        if self.control is not None and not isinstance(self.control, Segments):
+            (self.control.focusProxy() or self.control).setAccessibleDescription(note)
 
     def set_note(self, note):
         self.note.setText(note)
         self.note.setVisible(bool(note))
+        self.describe(note)
 
     def paintEvent(self, _event):
         if not self.first:
@@ -545,13 +567,13 @@ class Toggle(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(170, 64)
+        self.setMinimumSize(170, 64 + more(2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.big, self.small = sized(1, 600), sized(.86)
         self.clicked.connect(self.chosen)
 
     def sizeHint(self):
-        return QSize(190, 64)
+        return QSize(190, 64 + more(2))
 
     def show_value(self, on):
         self.setChecked(bool(on))
@@ -642,6 +664,21 @@ class Switch(Reached, QAbstractButton):
         paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
 
 
+class _Part(QAbstractButton):
+    """One of the words of Segments, for screen readers. Segments draws it and answers the mouse and the keyboard."""
+
+    def __init__(self, parent, name, action):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setAutoExclusive(True)     # which makes it a radio button for them
+        self.setAccessibleName(name)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.clicked.connect(lambda: action())
+
+    def paintEvent(self, _event):
+        pass
+
+
 class Segments(Reached, QWidget):
     """A few (value, words) side by side, for a choice that is good to see at once."""
     chosen = Signal(object)
@@ -649,7 +686,7 @@ class Segments(Reached, QWidget):
     def __init__(self, options, room=32):
         """room is the space around the words of each."""
         super().__init__()
-        self.room = room
+        self.room, self.parts = room, []
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -659,6 +696,13 @@ class Segments(Reached, QWidget):
         self.options, self.at = list(options), -1
         measure = QFontMetrics(QApplication.font())
         self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
+        for part in self.parts:
+            part.hide()
+            part.deleteLater()
+        self.parts = [_Part(self, words, lambda i=i: self.choose(i)) for i, (_value, words) in enumerate(self.options)]
+        for i, part in enumerate(self.parts):
+            part.setGeometry(1 + sum(self.widths[:i]), 0, self.widths[i], 32)
+            part.show()
         self.updateGeometry()
         self.update()
 
@@ -669,6 +713,7 @@ class Segments(Reached, QWidget):
         self.at = next((i for i, (known, _words) in enumerate(self.options) if known == value), -1)
         if self.at >= 0:
             self.setAccessibleDescription(self.options[self.at][1])
+            self.parts[self.at].setChecked(True)
         self.update()
 
     def value(self):

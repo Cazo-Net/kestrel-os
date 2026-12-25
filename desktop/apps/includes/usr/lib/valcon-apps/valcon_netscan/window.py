@@ -156,7 +156,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.depth.addItem(name)
             self.depth.setItemData(self.depth.count() - 1, what, Qt.ItemDataRole.ToolTipRole)
         self.depth.setToolTip("How many ports to try on each device")
-        self.depth.setAccessibleName("How many ports to try on each device")
+        self.depth.setAccessibleDescription("How many ports to try on each device")
         self.scan_button = button("Scan", self.start_or_stop, main=True, tip="Scan this network (F5)")
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)

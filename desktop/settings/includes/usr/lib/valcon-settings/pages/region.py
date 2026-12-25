@@ -71,7 +71,7 @@ class Region(Page):
     name, title, icon = "region", "Time and language", "globe-symbolic"
     also = ("date", "time", "language", "clock")
     note = "Clock, time zone and the language of the desktop."
-    words = "time clock timezone language locale format region date"
+    words = "time clock timezone language locale format region date calendar week"
     more = (("kcm_clock", "Set the clock by hand"), ("kcm_regionandlang", "Other languages, numbers, money, paper size and units"))
 
     def build(self):
@@ -85,6 +85,9 @@ class Region(Page):
         self.style.control.chosen.connect(lambda v: self.do(lambda: plasma(CLOCK % f'w.writeConfig("use24hFormat", {v}); w.reloadConfig();')))
         self.seconds = card.row("Show seconds", "", Switch(), advanced=True)
         self.seconds.control.chosen.connect(lambda on: self.do(lambda: plasma(CLOCK % f'w.writeConfig("showSeconds", {2 if on else 1}); w.reloadConfig();')))
+        self.weeks = card.row("Week numbers in the calendar", "", Switch())
+        self.weeks.control.chosen.connect(lambda on: self.do(lambda: plasma(CLOCK % f'w.writeConfig("showWeekNumbers", {str(on).lower()}); w.reloadConfig();')))
+        card.row("Time in other places", "Right-click the clock in the bar and choose Configure, then Time Zones. The calendar shows them.", words="world clock timezone city")
         card = self.card("Language")
         self.language = card.row("Language", "", Choice(languages()), words="translation english malay arabic")
         self.language.control.chosen.connect(self.change_language)
@@ -93,9 +96,9 @@ class Region(Page):
 
     def load(self):
         try:
-            shown = plasma(CLOCK % 'print(w.readConfig("use24hFormat", 1) + " " + w.readConfig("showSeconds", 1) + "\\n");').split() or ["1", "1"]
+            shown = plasma(CLOCK % 'print(w.readConfig("use24hFormat", 1) + " " + w.readConfig("showSeconds", 1) + " " + w.readConfig("showWeekNumbers", false) + "\\n");').split() or ["1", "1", ""]
         except Failed:      # the bar is just starting again, and the rest of the page does not need it
-            shown = ["1", "1"]
+            shown = ["1", "1", ""]
         language, words = read("plasma-localerc", "Formats", "LANG"), read("plasma-localerc", "Translations", "LANGUAGE").split(":")[0]
         if not language:
             language = re.search(r"LANG=(\S+)", run("localectl", "status"))
@@ -105,7 +108,7 @@ class Region(Page):
         if "_" not in language:   # KDE writes "ar" for Arabic
             language = next((code for code, _name in languages() if code.startswith(language + "_")), "en_US")
         return {"clock": clock(), "zones": run("timedatectl", "list-timezones").split(), "now": run("date", "+%A %-d %B %Y, %H:%M"),
-                "style": int(shown[0]), "seconds": shown[1] in ("2", "true"), "language": language}
+                "style": int(shown[0]), "seconds": shown[1] in ("2", "true"), "weeks": shown[2] == "true", "language": language}
 
     def show_state(self, state):
         now = state["clock"]
@@ -117,6 +120,7 @@ class Region(Page):
         self.auto.control.show_value(now.get("NTP") == "yes")
         self.style.control.show_value(state["style"])
         self.seconds.control.show_value(state["seconds"])
+        self.weeks.control.show_value(state["weeks"])
         code = self.code = state["language"]
         self.language.control.show_value(code, tongue(code))
         now = os.environ.get("LANG", "").split(".")[0]

@@ -40,6 +40,8 @@ for ident, name in NAMES.items():
                                 if ident != "org.kde.kinfocenter"]
     entry = re.sub(r"(?m)^(Generic)?Name(\[.+?\])?=.*\n", "", entry)
     entry = entry.replace("[Desktop Entry]\n", "\n".join(["[Desktop Entry]", *names, f"GenericName={own}", ""]), 1)
+    if ident == "org.kde.haruna":   # /usr/local/bin/haruna makes one list of several files. KDE starts a player for each otherwise
+        entry = re.sub(r"(?m)^Exec=haruna %u$", "Exec=haruna %U", entry)
     (target / f"{ident}.desktop").write_text("".join([entry, *actions]))
     print(f"{own} is called {name}")
 

@@ -1,3 +1,15 @@
+diff --git a/debian/control b/debian/control
+index 77972bf..deb7293 100644
+--- a/debian/control
++++ b/debian/control
+@@ -62,6 +62,7 @@ Package: kde-spectacle
+ Section: graphics
+ Architecture: any
+ Depends: ${misc:Depends}, ${qml6:Depends}, ${shlibs:Depends},
++         ffmpeg, pipewire-bin,
+ Description: Screenshot capture utility
+  Spectacle captures images of the screen. It can capture the whole screen,
+  a specified region, an individual window, or only part of a window.
 diff --git a/desktop/spectacle.notifyrc b/desktop/spectacle.notifyrc
 index 750b8b6..22ab36d 100644
 --- a/desktop/spectacle.notifyrc
@@ -12,15 +24,17 @@ index 750b8b6..22ab36d 100644
  Name[ast]=Spectacle
  Name[az]=Spectacle
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index c95d17e..1565008 100644
+index c95d17e..8ea7a40 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -22,6 +22,12 @@ qt_add_qml_module(spectacle URI ${SPECTACLE_QML_URI} DEPENDENCIES QtCore QtQuick
+@@ -22,6 +22,14 @@ qt_add_qml_module(spectacle URI ${SPECTACLE_QML_URI} DEPENDENCIES QtCore QtQuick
  target_sources(spectacle PRIVATE
      ${SPECTACLE_SRCS}
      Main.cpp
 +    ../valcon/filmpicture.cpp
 +    ../valcon/filmpicture.h
++    ../valcon/filmsound.cpp
++    ../valcon/filmsound.h
 +    ../valcon/litcard.cpp
 +    ../valcon/litcard.h
 +    ../valcon/look.cpp
@@ -28,7 +42,7 @@ index c95d17e..1565008 100644
      CaptureModeModel.cpp
      CommandLineOptions.cpp
      RecordingModeModel.cpp
-@@ -105,6 +111,7 @@ target_include_directories(spectacle PUBLIC ${OpenCV_INCLUDE_DIRS})
+@@ -105,6 +113,7 @@ target_include_directories(spectacle PUBLIC ${OpenCV_INCLUDE_DIRS})
  target_link_libraries(spectacle PRIVATE
      Qt::Concurrent
      Qt::DBus
@@ -36,7 +50,7 @@ index c95d17e..1565008 100644
      Qt::PrintSupport
      Qt::Qml
      Qt::Quick
-@@ -136,6 +143,7 @@ target_link_libraries(spectacle PRIVATE
+@@ -136,6 +145,7 @@ target_link_libraries(spectacle PRIVATE
  # qt_add_qml_module doesn't know how to deal with headers in subdirectories so
  # make sure to add those so the headers can be found.
  target_include_directories(spectacle PRIVATE
@@ -44,7 +58,7 @@ index c95d17e..1565008 100644
      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Gui>"
      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Gui/Annotations>"
      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platforms>"
-@@ -173,6 +181,8 @@ qt_target_qml_sources(spectacle
+@@ -173,6 +183,8 @@ qt_target_qml_sources(spectacle
      Gui/LocationCopiedMessage.qml
      Gui/Magnifier.qml
      Gui/MainToolBarContents.qml
@@ -53,7 +67,7 @@ index c95d17e..1565008 100644
      Gui/Outline.qml
      Gui/QRCodeScannedMessage.qml
      Gui/QmlUtils.qml
-@@ -186,6 +196,7 @@ qt_target_qml_sources(spectacle
+@@ -186,6 +198,7 @@ qt_target_qml_sources(spectacle
      Gui/SavedMessage.qml
      Gui/ScreenshotFailedMessage.qml
      Gui/ScreenshotView.qml
@@ -878,8 +892,35 @@ index 58644a9..5f3c00c 100644
              text: model.display
              onClicked: SpectacleCore.startRecording(model.recordingMode, Settings.videoIncludePointer)
          }
+diff --git a/src/Gui/RecordingSettingsColumn.qml b/src/Gui/RecordingSettingsColumn.qml
+index 7e20532..412895f 100644
+--- a/src/Gui/RecordingSettingsColumn.qml
++++ b/src/Gui/RecordingSettingsColumn.qml
+@@ -20,4 +20,22 @@ ColumnLayout {
+         checked: Settings.videoIncludePointer
+         onToggled: Settings.videoIncludePointer = checked
+     }
++    QQC.CheckBox {
++        Layout.fillWidth: true
++        text: i18n("Record the computer's sound")
++        QQC.ToolTip.text: i18n("The recording has the sound that apps play meanwhile.")
++        QQC.ToolTip.delay: Kirigami.Units.toolTipDelay
++        QQC.ToolTip.visible: hovered
++        checked: Settings.recordComputerSound
++        onToggled: Settings.recordComputerSound = checked
++    }
++    QQC.CheckBox {
++        Layout.fillWidth: true
++        text: i18n("Record the microphone")
++        QQC.ToolTip.text: i18n("The recording has what you say. Others in the room may be heard too.")
++        QQC.ToolTip.delay: Kirigami.Units.toolTipDelay
++        QQC.ToolTip.visible: hovered
++        checked: Settings.recordMicrophone
++        onToggled: Settings.recordMicrophone = checked
++    }
+ }
 diff --git a/src/Gui/RecordingView.qml b/src/Gui/RecordingView.qml
-index fc7b604..7ded9d2 100644
+index fc7b604..917f8c5 100644
 --- a/src/Gui/RecordingView.qml
 +++ b/src/Gui/RecordingView.qml
 @@ -16,6 +16,7 @@ FocusScope {
@@ -890,7 +931,7 @@ index fc7b604..7ded9d2 100644
      readonly property bool playing: hasAnimatedImage ? animatedImage.playing : mediaPlayer.playing
  
      function togglePlay() {
-@@ -58,15 +59,22 @@ FocusScope {
+@@ -58,15 +59,23 @@ FocusScope {
  
      VideoOutput {
          id: videoOutput
@@ -912,9 +953,29 @@ index fc7b604..7ded9d2 100644
          source: root.hasAnimatedImage ? "" : SpectacleCore.currentVideo
 -        videoOutput: videoOutput
 +        videoOutput: root.withoutOpenGL ? filmPicture : videoOutput
++        audioOutput: AudioOutput {}
          onHasVideoChanged: if (hasVideo) {
              pause();
          }
+diff --git a/src/Gui/SettingsDialog/spectacle.kcfg b/src/Gui/SettingsDialog/spectacle.kcfg
+index 3d916ae..9743b71 100644
+--- a/src/Gui/SettingsDialog/spectacle.kcfg
++++ b/src/Gui/SettingsDialog/spectacle.kcfg
+@@ -91,6 +91,14 @@
+         <label>Whether the mouse cursor is included in the video</label>
+         <default>true</default>
+     </entry>
++    <entry name="recordComputerSound" type="Bool">
++        <label>Whether the video has the sound that the computer plays</label>
++        <default>true</default>
++    </entry>
++    <entry name="recordMicrophone" type="Bool">
++        <label>Whether the video has the sound of the microphone</label>
++        <default>false</default>
++    </entry>
+     <entry name="includeDecorations" type="Bool">
+         <label>Whether the window decorations are included in the screenshot</label>
+         <default>true</default>
 diff --git a/src/Gui/ShortcutsTextBox.qml b/src/Gui/ShortcutsTextBox.qml
 index 970f2c4..f2bedd4 100644
 --- a/src/Gui/ShortcutsTextBox.qml
@@ -954,3 +1015,121 @@ index 14a35c2..79ef92b 100644
                           QStringLiteral(SPECTACLE_VERSION),
                           i18n("KDE Screenshot Utility"),
                           KAboutLicense::GPL_V2,
+diff --git a/src/Platforms/VideoPlatform.h b/src/Platforms/VideoPlatform.h
+index 1abac3f..ec5c3fd 100644
+--- a/src/Platforms/VideoPlatform.h
++++ b/src/Platforms/VideoPlatform.h
+@@ -110,7 +110,7 @@ public:
+          */
+         Gif = 1 << 3,
+         /// Used to define the default format for settings
+-        DefaultFormat = WebM_VP9,
++        DefaultFormat = MP4_H264, // phones and messengers take it, WebM not always
+     };
+     Q_FLAG(Format)
+     Q_DECLARE_FLAGS(Formats, Format)
+diff --git a/src/Platforms/VideoPlatformWayland.cpp b/src/Platforms/VideoPlatformWayland.cpp
+index f2c7a0d..7b60b42 100644
+--- a/src/Platforms/VideoPlatformWayland.cpp
++++ b/src/Platforms/VideoPlatformWayland.cpp
+@@ -119,10 +119,17 @@ VideoPlatformWayland::VideoPlatformWayland(QObject *parent)
+     , m_screencasting(new Screencasting(this))
+ {
+     QMetaObject::invokeMethod(this, &VideoPlatformWayland::initialize, Qt::QueuedConnection);
++    connect(&m_sound, &FilmSound::finished, this, [this] {
++        setRecordingState(VideoPlatform::RecordingState::Finished);
++        Q_EMIT recordingSaved(QUrl::fromLocalFile(m_recorder->output()));
++    });
+ }
+ 
+ void VideoPlatformWayland::initialize()
+ {
++    if (m_recorder) {
++        return;
++    }
+     m_recorder = std::make_unique<PipeWireRecord>();
+     Q_EMIT supportedRecordingModesChanged();
+     Q_EMIT supportedFormatsChanged();
+@@ -161,6 +168,7 @@ void VideoPlatformWayland::startRecording(const QUrl &fileUrl, RecordingMode rec
+         return;
+     }
+     m_recorderFuture.waitForFinished();
++    initialize(); // "spectacle --record" comes here before the event loop does it
+     if (recordingState() == RecordingState::Recording) {
+         qWarning() << "Warning: Tried to start recording while already recording.";
+         return;
+@@ -302,14 +310,18 @@ void VideoPlatformWayland::startRecording(const QUrl &fileUrl, RecordingMode rec
+         m_recorder->start();
+     }
+ 
++    const bool sound = FilmSound::fits(m_recorder->output());
++    m_sound.start(sound && Settings::recordComputerSound(), sound && Settings::recordMicrophone());
++
++    m_recorder->disconnect(this);
+     connect(m_recorder.get(), &PipeWireRecord::stateChanged, this, [this] {
+         if (m_recorder->state() == PipeWireRecord::Idle) {
+             m_memoryTimer.stop();
+             if (recordingState() != RecordingState::NotRecording) {
+-                setRecordingState(VideoPlatform::RecordingState::Finished);
+-                Q_EMIT recordingSaved(QUrl::fromLocalFile(m_recorder->output()));
++                m_sound.addTo(m_recorder->output());
+             }
+         } else if (m_recorder->state() == PipeWireRecord::Recording) {
++            m_sound.pictureStarted();
+             m_memoryTimer.start(5000, Qt::CoarseTimer, this);
+             setRecordingState(VideoPlatform::RecordingState::Recording);
+         } else if (m_recorder->state() == PipeWireRecord::Rendering) {
+@@ -324,6 +336,7 @@ void VideoPlatformWayland::finishRecording()
+     if (!m_recorder) {
+         return;
+     }
++    m_sound.stop();
+     m_recorder->stop();
+ }
+ 
+@@ -353,6 +366,11 @@ void VideoPlatformWayland::selectAndRecord(const QUrl &fileUrl, RecordingMode re
+         return;
+     }
+ 
++    if (recordingMode == Screen && qGuiApp->screens().size() == 1) {
++        startRecording(fileUrl, recordingMode, {{screenKey, QVariant::fromValue(qGuiApp->primaryScreen())}}, includePointer);
++        return;
++    }
++
+     // We should probably come up with a better way of choosing outputs. This should be okay for now. #FLW
+     QDBusMessage message = QDBusMessage::createMethodCall(u"org.kde.KWin"_s,
+                                                           u"/KWin"_s,
+diff --git a/src/Platforms/VideoPlatformWayland.h b/src/Platforms/VideoPlatformWayland.h
+index e12f1f5..786d6c1 100644
+--- a/src/Platforms/VideoPlatformWayland.h
++++ b/src/Platforms/VideoPlatformWayland.h
+@@ -7,6 +7,7 @@
+ #pragma once
+ 
+ #include "VideoPlatform.h"
++#include "filmsound.h"
+ #include <PipeWireRecord>
+ #include <QFuture>
+ #include <memory>
+@@ -45,4 +46,5 @@ private:
+     QFuture<void> m_recorderFuture;
+     int m_frameBytes;
+     QBasicTimer m_memoryTimer;
++    FilmSound m_sound;
+ };
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 7cda28e..4c9a7ca 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -24,3 +24,11 @@ ecm_add_test(
+     LINK_LIBRARIES  Qt::Test
+         Qt::PrintSupport Qt::Qml KF6::I18n KF6::ConfigCore KF6::GlobalAccel KF6::KIOCore KF6::WindowSystem KF6::XmlGui KF6::GuiAddons KF6::PrisonScanner
+ )
++
++ecm_add_test(
++    FilmSoundTest.cpp
++    ../valcon/filmsound.cpp
++    ../valcon/filmsound.h
++    TEST_NAME "film_sound_test"
++    LINK_LIBRARIES Qt::Test
++)
