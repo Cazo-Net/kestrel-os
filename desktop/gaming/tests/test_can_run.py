@@ -78,6 +78,12 @@ class TestLook(Case):
         self.assertEqual(self.ask(path), ("no", "Apex Legends"))  # the list knows better than the file for Linux
         self.assertEqual(can_run.look(path).owned, "steam")
 
+    def test_a_game_that_we_looked_up_ourselves(self):
+        steam = "disk/steamapps/"
+        path = put(steam + "common/RobRun/RobRun.exe", steam + "common/RobRun/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe")
+        (HOME / steam / "appmanifest_4262460.acf").write_text('"AppState"\n{\n"appid" "4262460"\n"installdir"\t\t"RobRun"\n}')
+        self.assertEqual(self.ask(path), ("no", "ROB RUN"))
+
     def test_epic_says_which_game_it_is(self):
         path = put("big/thing/FortniteGame/Binaries/Win64/Some-Win64-Shipping.exe", "big/thing/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe")
         (HOME / "big/thing/.egstore").mkdir()
