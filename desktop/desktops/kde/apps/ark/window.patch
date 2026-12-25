@@ -766,3 +766,84 @@ index 2e21205..0c5762f 100644
      Kerfuffle::CompressionOptions m_compressionOptions;
      ArchiveSortFilterModel *m_filterModel;
      QWidget *m_searchWidget;
+diff --git a/plugins/libzipplugin/CMakeLists.txt b/plugins/libzipplugin/CMakeLists.txt
+--- a/plugins/libzipplugin/CMakeLists.txt
++++ b/plugins/libzipplugin/CMakeLists.txt
+@@ -37,6 +37,7 @@
+     target_compile_definitions(kerfuffle_libzip PRIVATE HAVE_CHRONO_CAST=0)
+ endif()
+ 
++target_include_directories(kerfuffle_libzip PRIVATE ../../valcon)
+ target_link_libraries(kerfuffle_libzip KF6::KIOCore LibZip::LibZip ZLIB::ZLIB)
+ 
+ set(INSTALLED_LIBZIP_PLUGINS "${INSTALLED_LIBZIP_PLUGINS}kerfuffle_libzip;")
+diff --git a/plugins/libzipplugin/libzipplugin.cpp b/plugins/libzipplugin/libzipplugin.cpp
+--- a/plugins/libzipplugin/libzipplugin.cpp
++++ b/plugins/libzipplugin/libzipplugin.cpp
+@@ -9,6 +9,7 @@
+ #include "../config.h"
+ #include "ark_debug.h"
+ #include "queries.h"
++#include "zipnames.h"
+ 
+ #include <KIO/Global>
+ #include <KLocalizedString>
+@@ -196,6 +197,8 @@
+         if (!archive) {
+             qCCritical(ARK_LOG) << "Failed to open archive. Code:" << zip_error_code_zip(&err);
+             Q_EMIT plugin->error(xi18n("Failed to open archive: %1", QString::fromUtf8(zip_error_strerror(&err))));
++        } else {
++            ZipNames::repair(archive.get());
+         }
+         return archive;
+     }
+@@ -249,7 +252,7 @@
+     m_numberOfEntries = 0;
+ 
+     // Open archive.
+-    auto archive = ZipSource::create(this, *m_zipSource, ZIP_RDONLY);
++    auto archive = ZipSource::create(this, *m_zipSource, 0);
+     if (!archive) {
+         return false;
+     }
+@@ -297,6 +300,7 @@
+         Q_EMIT error(xi18n("Failed to open archive: %1", QString::fromUtf8(zip_error_strerror(&err))));
+         return false;
+     }
++    ZipNames::repair(archive.get());
+ 
+     uint i = 0;
+     for (const Archive::Entry *e : files) {
+@@ -589,6 +593,7 @@
+         Q_EMIT error(xi18n("Failed to open archive: %1", QString::fromUtf8(zip_error_strerror(&err))));
+         return false;
+     }
++    ZipNames::repair(archive.get());
+ 
+     qulonglong i = 0;
+     for (const Archive::Entry *e : files) {
+@@ -713,7 +718,7 @@
+     const bool removeRootNode = options.isDragAndDropEnabled();
+ 
+     // Open archive, free memory using zip_discard as no write oprations needed.
+-    auto archive = ZipSource::create(this, *m_zipSource, ZIP_RDONLY);
++    auto archive = ZipSource::create(this, *m_zipSource, 0);
+     if (!archive) {
+         return false;
+     }
+@@ -1001,6 +1006,7 @@
+         Q_EMIT error(xi18n("Failed to open archive: %1", QString::fromUtf8(zip_error_strerror(&err))));
+         return false;
+     }
++    ZipNames::repair(archive.get());
+ 
+     QStringList filePaths = entryFullPaths(files);
+     filePaths.sort();
+@@ -1055,6 +1061,7 @@
+         Q_EMIT error(xi18n("Failed to open archive: %1", QString::fromUtf8(zip_error_strerror(&err))));
+         return false;
+     }
++    ZipNames::repair(archive.get());
+ 
+     const QStringList filePaths = entryFullPaths(files);
+     const QStringList destPaths = entryPathsFromDestination(filePaths, destination, 0);
