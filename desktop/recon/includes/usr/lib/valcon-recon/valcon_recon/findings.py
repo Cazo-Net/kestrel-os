@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 from valcon_ai.engagement import SEVERITIES, Damaged
 from valcon_ai.text import clean, line
@@ -19,7 +20,8 @@ from .drafts import to_look_at as to_look_at_in
 
 LONGEST = 8000      # characters in one text
 LAST = "findings.last"
-CHECKED = "findings.checked"        # which lines the tester has looked at before the report was made
+CHECKED = "findings.checked"        # marks of the lines and pictures that the tester has looked at before the report was made
+PICTURE = "Picture"
 KINDS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")      # pictures that the report can show
 MOST = 1500         # pixels on the longer side of a picture in the report
 # What the tester writes: (key, its name, what belongs in it, the height of its field)
@@ -196,28 +198,43 @@ def secrets(f):
 
 
 def to_look_at(space, recon, summary):
-    """The lines of a report that can hold something secret, for a person to look at: [(number of the finding or 0, title, [(name of the text, line)])]."""
+    """What a person has to look at before the report goes out: lines that can hold something secret, and pictures.
+
+    Returns [(number of the finding or 0, title, [(name of the text, line, its mark)])]. For a picture, the line is its name.
+    """
     rest = [("Summary", summary), ("How the steps ended", "\n".join(map(str, recon.done.values()))), ("Written permission", space.scope.authorisation)]
-    every_part = [(f["id"], f["title"], parts(f)) for f in every(space)] + [(0, "The rest of the report", rest)]
-    found = [(number, title, [(name, row) for name, text in texts for row in to_look_at_in(clean(text))]) for number, title, texts in every_part]
-    return [f for f in found if f[2]]
+    out = []
+    for number, title, texts, shots in [*((f["id"], f["title"], parts(f), f.get("pictures", [])) for f in every(space)), (0, "The rest of the report", rest, [])]:
+        rows = [(name, row, mark_of(number, name, row)) for name, text in texts for row in to_look_at_in(clean(text))]
+        for n in shots:
+            try:
+                data = (space.folder / PICTURES / Path(n).name).read_bytes()
+            except OSError:
+                data = b""
+            rows.append((PICTURE, n, mark_of(number, PICTURE, n, hashlib.sha256(data).hexdigest())))
+        if rows:
+            out.append((number, title, rows))
+    return out
 
 
-def mark_of(looked):
-    return hashlib.sha256(json.dumps(looked, ensure_ascii=False).encode()).hexdigest()
+def mark_of(*what):
+    return hashlib.sha256(json.dumps(what, ensure_ascii=False).encode()).hexdigest()
 
 
-def is_checked(space, looked):
-    """Whether the tester has already looked at exactly these lines."""
+def not_checked(space, looked):
+    """Of to_look_at(), what the tester has not seen yet."""
     try:
-        return not looked or (space.folder / CHECKED).read_text() == mark_of(looked)
+        seen = set((space.folder / CHECKED).read_text().split())
     except (OSError, ValueError):
-        return False
+        seen = set()
+    out = [(number, title, [r for r in rows if r[2] not in seen]) for number, title, rows in looked]
+    return [f for f in out if f[2]]
 
 
 def set_checked(space, looked):
-    (space.folder / CHECKED).write_text(mark_of(looked))
-    space.log("report checked for secrets", lines=sum(len(rows) for *_, rows in looked))
+    marks = [mark for *_, rows in looked for *_, mark in rows]
+    (space.folder / CHECKED).write_text("\n".join(marks))
+    space.log("report checked for secrets", lines=len(marks))
 
 
 def doubts(f, recon):
