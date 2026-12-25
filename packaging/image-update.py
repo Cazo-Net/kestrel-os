@@ -188,6 +188,12 @@ def number(file):
     return [int(part) for part in re.findall(r"\d+", file.stem)]
 
 
+def there(root, name):
+    """The image has this file itself, not only one of that name behind a link that took its folder's place."""
+    real = root / name[1:]
+    return real.parent.resolve() == root.resolve() / name[1:].rpartition("/")[0] and (real.is_symlink() or real.is_file())
+
+
 def compare(root, new, images):
     """What an update brings: {path: (mode, contents)}, what it takes away, everything else that changed, and all contents so far."""
     contents = {}     # {path: every "contents" that Valcon gave it, the oldest first}
@@ -207,9 +213,12 @@ def compare(root, new, images):
     bring = {name: state for name, state in after.items() if before.get(name) != state or name in touched}
     gone = {name for name in contents if name not in after}
     # Not Valcon's any more, but there: a file of Debian's that Valcon had changed, or one that a package brings now.
-    for name in [name for name in gone if (root / name[1:]).is_symlink() or (root / name[1:]).is_file()]:
+    # Any other one that is still there was in a list only because an earlier image-update.py counted it: it stays as it is.
+    debians = debian(root)
+    for name in [name for name in gone if there(root, name)]:
         gone.remove(name)
-        bring[name] = condition(root / name[1:], root)
+        if name in debians or os.path.islink(root / name[1:]) and os.readlink(root / name[1:]).startswith("/etc/alternatives/"):
+            bring[name] = condition(root / name[1:], root)
     other = sorted((what, name, first.get((what, name)), now.get((what, name))) for what, name in first.keys() | now.keys()
                    if what not in ("file", "changed") and first.get((what, name)) != now.get((what, name)))
     return bring, gone, other, contents
@@ -267,7 +276,7 @@ def tree(root, target, new, images, packages):
         if not direct:
             known.append(("place", mode, value, name))
             known += [("known", "-", old, name) for old in contents.get(name, []) if old != value]
-            if name not in valcons and debians[name]:     # as Debian made it
+            if name not in valcons and debians.get(name):     # as Debian made it
                 known.append(("known", "-", "md5:" + debians[name], name))
             if name in in_image or name not in valcons:
                 known.append(("image", "-", "-", name))

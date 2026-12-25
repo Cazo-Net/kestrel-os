@@ -160,6 +160,37 @@ class Images(unittest.TestCase):
         self.assertFalse((computer / "usr/share/wallpapers/ValconB").is_symlink())
         self.assertEqual(self.content(computer, "/usr/share/wallpapers/ValconA/contents/b.jpg"), "new")
 
+    def test_a_list_of_an_earlier_tool_fits(self):
+        """It counted a file of Debian's that is out of the way, and a program that is one of Debian's alternatives now."""
+        moved = "/etc/menu.kde"
+        self.write(self.old, moved, "of Debian")
+        self.write(self.old, "/usr/bin/pick", "1")
+        self.released(self.old, "0.2.0")
+        new = self.image("new", {**self.NEW, moved: "of Debian", "/usr/bin/pick": "->/etc/alternatives/pick"}, debian=["/etc/debian.conf"])
+        (new / "var/lib/dpkg/diversions").write_text(f"/etc/menu\n{moved}\n:\n")
+        package = self.build(new)
+        known = [line.split("\t") for line in (package / "usr/share/valcon-system/known").read_text().splitlines()]
+        self.assertEqual([line[0] for line in known if line[3] == moved or line[2] == moved], ["divert"])
+        computer = self.computer()
+        self.assertEqual(self.install(package, computer)[0], "")
+        self.assertEqual(self.content(computer, moved), "of Debian")
+        self.assertEqual(self.content(computer, "/usr/bin/pick"), "->/etc/alternatives/pick")
+
+    def test_a_folder_becomes_a_link_to_one_with_the_same_files(self):
+        """The other folder keeps its files, also when the update runs again."""
+        one, two = "/usr/share/wallpapers/ValconA", "/usr/share/wallpapers/ValconB"
+        both = {f"{two}/a.jpg": "same", f"{two}/b.jpg": "other"}
+        for path, text in {**both, f"{one}/a.jpg": "same", f"{one}/b.jpg": "old"}.items():
+            self.write(self.old, path, text)
+        self.released(self.old, "0.2.0")
+        package = self.build(self.image("new", {**self.NEW, **both, one: "->ValconB"}, debian=["/etc/debian.conf"]))
+        computer = self.computer()
+        for _ in range(2):
+            self.assertEqual(self.install(package, computer)[0], "")
+            self.assertEqual(self.content(computer, one), "->ValconB")
+            for path, text in both.items():
+                self.assertEqual(self.content(computer, path), text)
+
     def test_modes_arrive(self):
         self.released(self.old, "0.2.0")
         new = self.image("new", self.NEW, debian=["/etc/debian.conf"])

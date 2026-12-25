@@ -202,6 +202,11 @@ END""")
 
         restart()
         check("The updated system starts, and its owner logs in", log_in())
+        vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings phone")
+        vm.wait_text("Phone link", timeout=60)
+        check("Settings opens its changed page", True)
+        vm.screenshot("2-after-the-update")
+        # From here on, the screen may lock itself.
         wrong = differ("image") - own
         check("Every file is as in the new image", not wrong, " ".join(sorted(wrong))[:500])
         rc, out = vm.sh("ls -d " + " ".join(sorted(gone)) + " 2>/dev/null") if gone else (0, "")
@@ -212,17 +217,13 @@ END""")
         there = set(vm.sh("dpkg-divert --list | sed -n 's/^.*diversion of \\(.*\\) to .*/\\1/p'")[1].splitlines())
         check("Files of Debian's that Valcon replaces are out of the way", moved <= there, " ".join(sorted(moved - there))[:500])
         early = [name for name in names(a.image, ("file",)) if name.startswith("/usr/share/plymouth/themes/valcon/")]
-        rc, out = vm.sh("mkdir -p /root/early; for i in /boot/initrd.img-*; do unmkinitramfs $i /root/early/${i##*-}; done; "
+        rc, out = vm.sh("mkdir -p /root/early; for i in /boot/initrd.img-*; do unmkinitramfs $i /root/early/$(basename $i); done; "
                         f"for f in {' '.join(early)}; do find /root/early -path \"*$f\" -exec cmp $f {{}} \\; ; done", timeout=600 * SLOW)
         check("The boot screen is the new one", out == "", out[-300:])
-        rc, out = vm.sh("grub-mkconfig 2>/dev/null | diff - /boot/grub/grub.cfg; diff -r /usr/share/grub/themes/valcon /boot/grub/themes/valcon")
+        rc, out = vm.sh("LC_ALL=C.UTF-8 grub-mkconfig 2>/dev/null | diff - /boot/grub/grub.cfg; diff -r /usr/share/grub/themes/valcon /boot/grub/themes/valcon")
         check("The boot menu is the new one", out == "", out[-300:])
         failed = vm.sh("systemctl --failed --plain --no-legend; systemctl --user --failed --plain --no-legend", user=USER)[1]
         check("No service failed", not failed, failed)
-        vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings phone")
-        vm.wait_text("Phone link", timeout=60)
-        check("Settings opens its changed page", True)
-        vm.screenshot("2-after-the-update")
 
         rc, out = vm.sh("valcon-undo back")
         check("Going back to before the update is planned", rc == 0, out[-200:])
