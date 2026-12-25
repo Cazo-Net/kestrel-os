@@ -762,6 +762,34 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"result.tar.gz"}), 10000);
 	}
 
+	/** A script asks whether to run it. One in a client's folder could come from a program that was taken over, so there it never does. */
+	void aScriptOfAClient()
+	{
+		const auto asks = [] {
+			for (const QWidget *x : QApplication::topLevelWidgets()) {
+				if (x->isVisible() && x->inherits("ExecutableFileOpenDialog"))
+					return true;
+			}
+			return false;
+		};
+		const QString client = QDir::homePath() + "/engagements/one";
+		for (const QString &folder : {QDir::homePath() + "/mine", client + "/work", client + "/tool-home"}) {
+			QVERIFY(QDir().mkpath(folder));
+			write(client + "/scope.toml");
+			write(folder + "/a.sh", "#!/bin/sh\ntouch \"$0.ran\"\n");
+			QVERIFY(QFile::setPermissions(folder + "/a.sh", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+			Shown w(url(folder));
+			w.choose({"a.sh"});
+			w.key(Qt::Key_Return);
+			QCOMPARE(QTest::qWaitFor(asks, 3000), !folder.startsWith(client));
+			for (QWidget *x : QApplication::topLevelWidgets()) {
+				if (auto *box = qobject_cast<QDialog *>(x); box && box->isVisible())
+					box->reject();
+			}
+			QVERIFY(!QFile::exists(folder + "/a.sh.ran"));
+		}
+	}
+
 	/** Cancel the question whether to replace the other file: that file must not be the chosen one, because Delete could follow. */
 	void aRenameThatIsNotDone()
 	{

@@ -1359,7 +1359,7 @@ static bool ofClient(const QString &path)
 	for (const QString &name : clients.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
 		if (!QFileInfo::exists(clients.filePath(name + QStringLiteral("/scope.toml"))))
 			continue;
-		for (const char *part : {"home", "work", "inbox"}) {
+		for (const char *part : {"home", "work", "inbox", "tool-home"}) {
 			const QString folder = clients.filePath(name + QLatin1Char('/') + QLatin1String(part));
 			const QString place = QFileInfo(folder).canonicalFilePath();
 			if (path.startsWith(folder + QLatin1Char('/')) || (!place.isEmpty() && real.startsWith(place + QLatin1Char('/'))))
