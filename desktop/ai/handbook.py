@@ -4,13 +4,15 @@
     handbook.py SITE_DOCS_FOLDER
 
 The folder has one index.html for each chapter. The website's pages are the source: correct a mistake there and run
-this again, and do not edit the files in handbook/ by hand. What the pages lack belongs in the notes in knowledge/.
+this again, and do not edit the files in handbook/ by hand. The apps' names come from names.json: scripts/app-names.py
+runs at the end and writes today's names over the ones that the website still has. What the pages lack belongs in the notes in knowledge/.
 handbook/words.json has the words that people use for each part and that its text lacks, such as "snip". It is written by
 hand: when a title changes, change it there too.
 """
 import html.parser
 import pathlib
 import re
+import subprocess
 import sys
 
 OUT = pathlib.Path(__file__).parent / "includes/usr/share/valcon-ai/handbook"
@@ -131,3 +133,5 @@ if __name__ == "__main__":
             (OUT / f"{path.parent.name}.md").write_text(f"# {title}\n{text}\n")
     for old in left:
         print("No longer on the website, take the correction out:", old)
+    # The website may still call the apps by names they had before
+    subprocess.run([sys.executable, pathlib.Path(__file__).parents[2] / "scripts/app-names.py"], check=True)
