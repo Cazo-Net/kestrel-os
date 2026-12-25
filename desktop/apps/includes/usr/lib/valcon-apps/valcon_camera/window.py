@@ -181,12 +181,12 @@ class Last(surface.Reached, QAbstractButton):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Valcon Camera")
+        self.setWindowTitle(ui.names.name("camera"))
         self.resize(960, 680)
         self.setMinimumSize(520, 400)
         self.camera, self.recorder, self.file, self.problem = None, None, "", ""
         self.leaving = self.hidden = self.saving = self.begun = False
-        self.awake = Awake("Valcon Camera")
+        self.awake = Awake(ui.names.name("camera"))
         self.make()
         self.late = QTimer(self, singleShot=True, interval=WAIT, timeout=self.nothing_comes)
         self.clock = QTimer(self, interval=500, timeout=self.show_time)

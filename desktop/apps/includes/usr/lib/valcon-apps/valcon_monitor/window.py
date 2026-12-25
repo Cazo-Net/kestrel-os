@@ -45,7 +45,7 @@ def percent(n):
 class Window(ui.ThemeWatch, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Valcon Monitor")
+        self.setWindowTitle(ui.names.name("monitor"))
         self.resize(1120, 740)
         self.load, self.programs, self.apps = model.Load(), model.Programs(), model.Apps()
         self.shown = None        # key of the program in the details
@@ -588,7 +588,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def show_recording(self, on):
         if on and self.tray is None and QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(QIcon.fromTheme("media-record"), self)
-            self.tray.setToolTip("Valcon Monitor keeps a table of this computer's traffic")
+            self.tray.setToolTip(f"{ui.names.name('monitor')} keeps a table of this computer's traffic")
             menu = QMenu(self)
             menu.addAction("Show the traffic", lambda: self.come("traffic"))
             menu.addAction("Stop recording", self.traffic.end_record)
@@ -609,7 +609,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             return   # the rest waits in the window
         self.told.append(time.monotonic())
         text = "\n".join(f.words for f in findings[:3]) + (f"\nand {len(findings) - 3} more" if len(findings) > 3 else "")
-        QProcess.startDetached("/usr/bin/notify-send", ["--app-name=Valcon Monitor", "--icon=valcon-monitor", "--hint=string:desktop-entry:valcon-monitor",
+        QProcess.startDetached("/usr/bin/notify-send", [f"--app-name={ui.names.name('monitor')}", "--icon=valcon-monitor", "--hint=string:desktop-entry:valcon-monitor",
                                                         "--", "Worth knowing about your network", html.escape(text)])
 
     def come(self, page, token=""):

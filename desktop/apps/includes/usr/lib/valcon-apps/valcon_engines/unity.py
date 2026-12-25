@@ -113,6 +113,14 @@ Pin-Priority: -1
     addon.put(f'DPkg::Post-Invoke {{ "[ ! -x {me} ] || {me} tidy || true"; }};\n', HOOK)
 
 
+def refresh_entries():
+    """The list of which entry opens which kind of link. Without this, a unityhub: link from the browser misses the entry here."""
+    if not ENTRIES.is_dir() or not any(ENTRIES.glob("*.desktop")):
+        (ENTRIES / "mimeinfo.cache").unlink(missing_ok=True)  # a package with a menu entry may have written one for nothing
+    elif shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", "-q", ENTRIES], stdin=subprocess.DEVNULL)
+
+
 def add_entry(record):
     """Let the applications menu start the Hub through start()."""
     listed = addon.output("dpkg", "-L", PACKAGE).splitlines()
@@ -120,6 +128,7 @@ def add_entry(record):
     if entry:
         record.save(entry=entry.name)
         addon.put(re.sub(r"^Exec=.*$", "Exec=/usr/bin/valcon-engines start unity %U", entry.read_text(), flags=re.M), ENTRIES / entry.name)
+        refresh_entries()
 
 
 def add():
@@ -155,7 +164,7 @@ def add():
 def take_away():
     record = addon.Record(RECORD)
     if not record:
-        raise Problem("Unity Hub was not added by Valcon Store." if version() else "Unity Hub is not installed.")
+        raise Problem("Unity Hub was not added by Matjon." if version() else "Unity Hub is not installed.")
     for path in (SOURCE, PIN, KEY, HOOK, *strays(), *([ENTRIES / record["entry"]] if "entry" in record else [])):
         path.unlink(missing_ok=True)
     addon.mend(record)
@@ -163,6 +172,7 @@ def take_away():
     addon.remove_packages(record, PACKAGE)
     for path in (SOURCE, *strays()):  # by its package, while it was completed
         path.unlink(missing_ok=True)
+    refresh_entries()
     record.delete()
     if not any(record.path.parent.iterdir()):
         record.path.parent.rmdir()

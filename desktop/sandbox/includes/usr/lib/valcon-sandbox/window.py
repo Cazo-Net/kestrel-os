@@ -1,4 +1,4 @@
-"""Valcon Sandbox: opens a file or a web page in a small virtual machine that is thrown away."""
+"""Ramlon: opens a file or a web page in a small virtual machine that is thrown away."""
 import os
 import re
 import sys
@@ -26,7 +26,7 @@ def address(text):
 
 
 def target(text):
-    """A file or web address from the command line, a drop or Valcon Files."""
+    """A file or web address from the command line, a drop or Darjon."""
     from PySide6.QtCore import QUrl
     if text.startswith("file://"):
         return QUrl(text).toLocalFile()
@@ -57,7 +57,7 @@ class Work(QThread):
 class Window(QWidget):
     def __init__(self, what=""):
         super().__init__()
-        self.setWindowTitle("Valcon Sandbox")
+        self.setWindowTitle(ui.names.name("sandbox"))
         self.setAcceptDrops(True)
         self.machine = self.work = self.screen_view = None
         self.pages = QStackedWidget()
@@ -214,4 +214,4 @@ class Window(QWidget):
 
 def main():
     what = target(sys.argv[1]) if len(sys.argv) > 1 else ""
-    ui.start("valcon-sandbox", "Valcon Sandbox", lambda: Window(what))
+    ui.start("valcon-sandbox", ui.names.name("sandbox"), lambda: Window(what))

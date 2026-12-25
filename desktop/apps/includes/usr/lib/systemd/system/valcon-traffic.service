@@ -1,5 +1,5 @@
 [Unit]
-Description=Traffic counter for Valcon Monitor
+Description=Traffic counter for Task Monitor
 # Opening and closing the monitor quickly is no reason to refuse the next start.
 StartLimitIntervalSec=0
 

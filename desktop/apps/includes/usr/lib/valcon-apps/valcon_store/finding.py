@@ -15,7 +15,7 @@ from pathlib import Path
 from . import catalog
 
 PROGRAMS = Path("/usr/share/applications")
-GAMES = Path("/usr/share/valcon-gaming/anticheat-games.json")  # belongs to Valcon Gaming; its "fields" say what stands where
+GAMES = Path("/usr/share/valcon-gaming/anticheat-games.json")  # belongs to Gaming; its "fields" say what stands where
 # Words that say nothing about which app is meant.
 FILLER = set("""a an the app apps application applications program programs software tool tools for to of and with in on my me i want need get install download
     free best good great new latest easy simple open source please that can which how do use using like linux windows mac pc computer laptop desktop version
@@ -308,7 +308,7 @@ class Finder:
                     known = ours.get(flat(title), "")
                     listed[known or title] = title, g[at["status"]], "" if known in picks["own"] else "steam" if g[at["number in Steam"]] or known in picks["steam"] else ""
             except (OSError, ValueError, KeyError, IndexError, TypeError):
-                pass  # Valcon Gaming isn't here, or has another list by now
+                pass  # Gaming isn't here, or has another list by now
             self.games, self.parts = {flat(n): e for n, e in listed.items()}, {}
             for title, entry in listed.items():
                 whole, parts = titles(title)
@@ -326,7 +326,7 @@ class Finder:
         if status in ("refuses", "fails"):
             return f"{title} doesn't run on Linux online, because of its protection against cheating. If it has a part that you play alone, that may still work.", []
         if status == "locked":
-            return f"{title} needs a special start of the computer. Valcon Gaming sets it up.", []
+            return f"{title} needs a special start of the computer. Gaming sets it up.", []
         shops = self.catalog.by_keys(["com.valvesoftware.steam"] if shop else ["com.heroicgameslauncher.hgl", "net.lutris.lutris"])
         return f"{title} is a game. You get it in {'Steam' if shop else 'its own shop, which one of these opens'}.", shops
 

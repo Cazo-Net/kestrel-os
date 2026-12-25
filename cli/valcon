@@ -20,6 +20,7 @@ STORE = "/usr/lib/valcon-apps/valcon_store/debian.py"
 SCAN = "/usr/lib/valcon-cli/scan"
 POWERSHELL = "/usr/lib/valcon-cli/powershell"
 LISTS = "/var/lib/apt/lists"
+PARTS = "/usr/lib/valcon-cli"     # this command's own files
 
 
 class Tool:
@@ -38,7 +39,7 @@ TOOLS = {
         "undo": Tool("go back to before an update", ["list"], ["back", "cancel", "save", "delete", "allow"]),
         "install": Tool("install an app: valcon install gimp"),
         "remove": Tool("remove an app"),
-        "find": Tool("look for an app in Valcon Store"),
+        "find": Tool("look for an app in Matjon, the store"),
         "settings": Tool("open the settings, or one page: valcon settings sound", own=True),
         "admin": Tool("open a terminal as administrator"),
     },
@@ -165,8 +166,17 @@ def understood(text):
 
 
 def waiting(listed):
-    """[(package, is a security update)] from what "apt list --upgradable" said."""
-    return [(found[1], "security" in found[2]) for found in re.finditer(r"^([^/\s]+)/(\S+) ", listed, re.M)]
+    """[(what the package is called, is a security update)] from what "apt list --upgradable" said."""
+    found = [(found[1], "security" in found[2]) for found in re.finditer(r"^([^/\s]+)/(\S+) ", listed, re.M)]
+    try:     # the same names as in Settings: a tool by others has its own, not the name of our package
+        sys.path.insert(0, PARTS)
+        sys.dont_write_bytecode = True     # as root, it would leave a file in /usr that belongs to no package
+        from package_titles import titled
+    except ImportError:
+        return found
+    finally:
+        sys.path.remove(PARTS)
+    return [(title, security) for title, (_package, security) in titled(found, lambda one: one[0])]
 
 
 def checked():
@@ -286,7 +296,7 @@ def update(args):
 
 
 def change(job, args):
-    """Install or remove one of Debian's packages, through the part of Valcon Store that does it as root."""
+    """Install or remove one of Debian's packages, through the part of Matjon that does it as root."""
     if len(args) != 1 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+.-]*[A-Za-z0-9+]", args[0]):
         raise Stop(f"Name one app: valcon {job} gimp")
     name = args[0].lower()
@@ -308,7 +318,7 @@ def change(job, args):
     if sys.stderr.isatty():
         print("\r\033[K", end="", file=sys.stderr)
     if not done:
-        more = f"\nValcon Store has more apps. Look there with: valcon find {name}" if job == "install" and here("find") else ""
+        more = f"\nMatjon, the store, has more apps. Look there with: valcon find {name}" if job == "install" and here("find") else ""
         raise Stop(f"{plain(problem).rstrip('.')}.{more}")
     print(f"{name} is {'installed' if job == 'install' else 'removed'}.")
 
@@ -317,7 +327,7 @@ def find(args):
     if not args:
         raise Stop("What are you looking for? For example: valcon find video editor")
     if root():
-        raise Stop("Valcon Store is for your own account, so run it without sudo.")
+        raise Stop("Matjon is for your own account, so run it without sudo.")
     os.execv(program("store"), [program("store"), "--find=" + " ".join(args)])
 
 

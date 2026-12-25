@@ -1,4 +1,4 @@
-"""Themes and the look of the desktop. Valcon Customize does the work, so this page leads there."""
+"""Themes and the look of the desktop. Customize does the work, so this page leads there."""
 import importlib.machinery
 import importlib.util
 import re

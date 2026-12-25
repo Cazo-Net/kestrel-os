@@ -24,7 +24,7 @@ WINE = ("https://github.com/Kron4ek/Wine-Builds/releases/download/11.0/wine-11.0
 MONO = ("https://github.com/wine-mono/wine-mono/releases/download/wine-mono-10.4.1/wine-mono-10.4.1-x86.tar.xz",
         "a16606ef0724202e6a6848ece6e0cbba64d11e2f11aefe744af1d93c6d9f99bb")
 DOWNLOAD_MB = 113
-# GE-Proton, the same as Valcon Gaming's in proton.py there. Only the Wine in it is used, behind the same seal, without its container and scripts.
+# GE-Proton, the same as Gaming's in proton.py there. Only the Wine in it is used, behind the same seal, without its container and scripts.
 PROTON_VERSION = "GE-Proton11-19"
 PROTON = (f"https://github.com/GloriousEggroll/proton-ge-custom/releases/download/{PROTON_VERSION}/{PROTON_VERSION}-x86_64.tar.gz",
           "84f8a906b3bf0597489050ddc709f205ba13668debeb412e26c921675b877f9f")

@@ -67,5 +67,5 @@ def main():
                 check(f"The check '{catalogue.CHECKS[step]}' runs", problem is None, problem or "")
         finally:
             snapshot.close()
-    print("The isolation works." if not failed else f"{failed} checks failed. Do not rely on the Inspector here.")
+    print("The isolation works." if not failed else f"{failed} checks failed. Do not rely on Fahson here.")
     return 1 if failed else 0

@@ -286,7 +286,7 @@ class Strangers(Base):
         return sorted(p for p in (self.top / "Other").rglob("*") if p.is_file())
 
     def write(self, data, *names):
-        """Write a list as the attacker would, with the vault's key but without Valcon Vault."""
+        """Write a list as the attacker would, with the vault's key but without Lokron."""
         for name in names or ("index", "index.old"):
             store.write_whole(self.folder / name, store.seal(self.keys[0], self.v._bound("index"), [data]))
 

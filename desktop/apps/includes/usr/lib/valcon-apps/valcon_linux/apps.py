@@ -136,7 +136,7 @@ def tell(title, text=""):
     import html
     print(title, text, sep="\n", file=sys.stderr)
     with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-        subprocess.run(["notify-send", "--app-name=Valcon Store", "--icon=valcon-store", "--", title, html.escape(text)], stdin=subprocess.DEVNULL,
+        subprocess.run(["notify-send", "--app-name=Matjon", "--icon=valcon-store", "--", title, html.escape(text)], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
 
 

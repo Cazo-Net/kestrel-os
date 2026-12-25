@@ -11,7 +11,7 @@ MODELS = Path("/usr/share/valcon-ai/models.toml")
 MODEL_DIRS = [Path("/usr/share/valcon-ai/models"),
               Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "valcon-ai/models"]
 
-DEFAULTS = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0,
+DEFAULTS = {"name": "Hakyon", "model": "standard", "context": 12288, "threads": 0,
             "effort": "medium", "rate_limit": 50, "tool_timeout": 60, "free_memory": 10,
             "graphics_card": False}
 LIMITS = {"context": (4096, 262144), "threads": (0, 1024), "rate_limit": (1, 10000), "tool_timeout": (1, 1440),
@@ -50,8 +50,20 @@ def check(key, value):
         raise ConfigError(f"effort must be one of: {', '.join(EFFORTS)}")
 
 
+def app_names():
+    """What Valcon's apps are called and were called before: {"store": {"name": "Matjon", "word": "Store", "old": [...]}}.
+    The desktop brings the list. Without it nothing is renamed."""
+    for file in (Path("/usr/lib/valcon/names.json"), Path(__file__).resolve().parents[6] / "desktops/kde/includes/usr/lib/valcon/names.json"):
+        try:
+            return json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, IndexError):
+            continue
+    return {}
+
+
 def load(paths=(SYSTEM, USER)):
     config = dict(DEFAULTS)
+    before = app_names().get("ai", {}).get("old", [])
     for path in paths:
         try:
             values = tomllib.loads(path.read_text())
@@ -62,6 +74,9 @@ def load(paths=(SYSTEM, USER)):
         # "thinking" was the setting before effort existed.
         if "thinking" in values and values.pop("thinking") is True:
             values.setdefault("effort", "high")
+        # A file from before the assistant got its own name still has the old one, which nobody chose.
+        if values.get("name") in before:
+            del values["name"]
         for key, value in values.items():
             try:
                 check(key, value)

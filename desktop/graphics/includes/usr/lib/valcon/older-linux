@@ -8,7 +8,7 @@ linux-image-amd64, but nothing brings a newer 6.12, so its known holes would sta
 
 It also finishes updates that a full disk or a power cut left half done, and removes the versions of the newest
 Linux that nothing needs any more. unattended-upgrade does the first only in some cases, and the second only for
-what became unneeded while it ran. "Install updates" in Valcon Settings doesn't remove any.
+what became unneeded while it ran. "Install updates" in Settings doesn't remove any.
 """
 import grp
 import os

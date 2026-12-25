@@ -242,7 +242,7 @@ def from_epic(folder, names):
 
 
 def product(path):
-    from valcon_store.windows import product as read  # Valcon Store reads the same from an installer
+    from valcon_store.windows import product as read  # Matjon reads the same from an installer
     return clean(read(path))
 
 

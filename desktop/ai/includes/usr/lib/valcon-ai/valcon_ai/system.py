@@ -80,7 +80,7 @@ def summary():
     disk = shutil.disk_usage("/")
     live = ""
     if Path("/run/live/medium").exists():
-        kept = ("but Valcon Storage is open, so files are kept on the USB stick." if os.path.ismount("/run/live/persistence/valcon-storage")
+        kept = ("but USB Storage is open, so files are kept on the USB stick." if os.path.ismount("/run/live/persistence/valcon-storage")
                 else "so all files of this session are lost at shutdown or restart.")
         live = f" Running from the live image: Valcon is not installed on this computer's disk, {kept}"
     return (f"This computer: {release()}, Linux {platform.release()} on {platform.machine()}, {cpu}, {memory:.0f} GB memory, "

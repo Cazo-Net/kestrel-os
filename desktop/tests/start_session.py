@@ -55,7 +55,7 @@ def look_into(command, title):
 
 
 look_into("kcalc", "Calculator")
-look_into("valcon-settings", "Valcon Settings")
+look_into("valcon-settings", "Settings")
 
 app = QApplication([])
 report("Qt for Python starts from its compiled files", "/shiboken6/files.dir/" in sys.modules["shibokensupport"].__file__, sys.modules["shibokensupport"].__file__)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot the desktop ISO in QEMU and use Valcon Privacy as a person would.
+"""Boot the desktop ISO in QEMU and use Privacy as a person would.
 
 The VPN server is a network namespace in the virtual machine. Leaks are tested in
 privacy/tests/, which records the cable. The browser is opened without a Tor network, to see

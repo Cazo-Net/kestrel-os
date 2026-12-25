@@ -389,7 +389,7 @@ def make(space, recon, summary, brand, path=None):
     out = QPdfWriter(str(path))
     out.setResolution(DPI)
     out.setTitle(f"Security test report: {line(space.scope.client)}")
-    out.setCreator("Valcon Recon")
+    out.setCreator("Nazron")
     out.setPageLayout(QPageLayout(QPageSize(QPageSize.PageSizeId.A4), QPageLayout.Orientation.Portrait, QMarginsF()))
 
     names, pages = {n: about for n, (about, _) in shots.items()}, {}

@@ -91,7 +91,7 @@ def main():
         press("tab")  # to the first card
         press("spc")
         opened = wait("pgrep -f '^/usr/bin/python3 .*/valcon-customize'", 30)
-        check("Open starts Valcon Customize, and the tour stays", opened and vm.run(TOUR)[0] == 0)
+        check("Open starts Customize, and the tour stays", opened and vm.run(TOUR)[0] == 0)
         time.sleep(4 * SLOW)
         vm.run("pkill -f valcon-customize")
         time.sleep(2 * SLOW)

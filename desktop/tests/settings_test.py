@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot the desktop ISO in QEMU and check Valcon Settings in it.
+"""Boot the desktop ISO in QEMU and check Settings in it.
 
 Works the controls and asks the system whether they took effect (settings_session.py), tries
 the firewall from outside, joins a simulated Wi-Fi network, answers a password prompt by typing,
@@ -176,7 +176,7 @@ def main():
                 found = json.loads(line)
                 check(found["check"], found["passed"], found["detail"])
         rc, out = vm.run("grep -v 'kf\\.\\|qt\\.' /tmp/session.err | tail -4")
-        check("Valcon Settings reports no errors", "Traceback" not in out and "Error" not in out, out[-300:])
+        check("Settings reports no errors", "Traceback" not in out and "Error" not in out, out[-300:])
 
         rc, out = vm.run("sudo -n journalctl -b -u polkit --no-pager -o cat | grep 'FAILED to authenticate' | sed 's/.*for action //; s/ for .*//' | sort -u")
         check("No page asks for the password only to show itself", not out, out.replace("\n", ", "))

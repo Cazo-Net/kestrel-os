@@ -1,0 +1,39 @@
+# The Debian package of each tool that build-packages.sh builds. A tool by others has the name that its
+# makers gave it, without "valcon" in front. Fields, separated by "|":
+#
+#   command | package | revision | old name | moved | Debian 13
+#
+# revision    The package's version is the tool's version from tools.list, "-" and this number. Count it up
+#             whenever the package changes and the tool's version does not: our own part, a repair, a newer
+#             library. An installed system takes a package only when its version is higher. Leave the number
+#             as it is when the tool's version rises; it never goes down.
+# old name    The first packages were called valcon-COMMAND. An update to an installed system removes no packages,
+# moved       so an empty package with the old name and the version "moved" stays and brings the new one.
+#             "moved" is the first version under the new name. It is higher than every version that the
+#             old name ever had, and it never changes: Valcon Settings removes the empty package by it.
+# Debian 13   The version of Debian's own package with the same name, or "-". Ours takes its place as a
+#             newer version of the same package, so ours has to stay the higher one.
+#
+# build-packages.sh stops when a version is not higher than "moved" allows or than Debian's, and when
+# Debian has a package with one of these names that this list does not know.
+
+amass|amass|2|valcon-amass|5.1.3-2|-
+subfinder|subfinder|2|valcon-subfinder|2.17.0-2|-
+dnsx|dnsx|2|valcon-dnsx|1.3.1-2|-
+gau|gau|2|valcon-gau|2.2.4-2|-
+gitleaks|gitleaks|2|valcon-gitleaks|8.30.1-2|8.16.0-1+b12
+bloodhound|bloodhound|2|valcon-bloodhound|9.11.2-2|-
+naabu|naabu|2|valcon-naabu|2.8.0-2|-
+fingerprintx|fingerprintx|2|valcon-fingerprintx|1.1.19-2|-
+httpx|httpx|2|valcon-httpx|1.13.1-2|-
+gowitness|gowitness|2|valcon-gowitness|3.2.2-2|-
+katana|katana|2|valcon-katana|1.9.0-2|-
+ffuf|ffuf|2|valcon-ffuf|2.3.0-2|2.1.0-1+b9
+gobuster|gobuster|2|valcon-gobuster|3.8.2-2|3.6.0-1+b10
+nuclei|nuclei|2|valcon-nuclei|3.11.1-2|-
+zaproxy|zaproxy|2|valcon-zaproxy|2.17.1-2|-
+dalfox|dalfox|2|valcon-dalfox|2.13.2-2|-
+sqlmap|sqlmap|2|valcon-sqlmap|1.10.12-2|1.9.6-1
+msfconsole|metasploit-framework|2|valcon-msfconsole|6.5.15-2|-
+nuclei-templates|nuclei-templates|2|valcon-nuclei-templates|10.5.4-2|-
+seclists|seclists|2|valcon-seclists|2026.2-2|-

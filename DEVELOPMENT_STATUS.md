@@ -24,7 +24,7 @@ for VMware and VirtualBox. [`desktop/README.md`](desktop/README.md) describes it
 | Look | "Plume" since 25 December 2026: one bar at the bottom in three pieces, and a Start menu. The other themes stay |
 | Kernel | The newer Linux from Debian's backports, 7.3 in the image of 24 December 2026, with Debian 13's 6.12 beside it in the start menu |
 | Installer | Calamares with Valcon's settings: a whole disk, beside Windows, or manual partitioning; encryption is the owner's choice |
-| Updates | Debian's security updates install by themselves. Valcon's own files come as packages such as `valcon-system` ([`packaging/`](packaging/README.md)), offered in Valcon Settings |
+| Updates | Debian's security updates install by themselves. Valcon's own files come as packages such as `valcon-system` ([`packaging/`](packaging/README.md)), offered in Settings |
 | Going back | An update can be undone ([`desktop/undo/`](desktop/undo/README.md)) |
 | Repeatable builds | With `SNAPSHOT` and `PICTURES`, two builds of one commit give the same image, byte for byte, says `desktop/README.md`. `desktop/tests/compare_images.py` compares two images. No result of such a comparison is stored here |
 | Sources | `packaging/collect-sources.py` collects the source code of everything in an image |
@@ -48,7 +48,7 @@ folders beside it. Those that say how they ran name QEMU without KVM.
   VirtualBox accept the machines' settings, and it can't test their graphics. No result from VMware or
   VirtualBox themselves is stored here.
 - The disk for an external SSD, on a virtual USB port with Secure Boot (`ssd_test.py`).
-- Valcon's apps, Valcon Settings, the welcome tour, the first-start setup, Valcon Storage, Valcon
+- Valcon's apps, Settings, the welcome tour, the first-start setup, USB Storage, Valcon
   Inspector, crash recovery, security mode, the gaming add-on and the testing tools, each with a test
   of its own in `desktop/tests/`.
 
@@ -69,7 +69,7 @@ No developer of this code has tried it on a real computer. So none of these has 
 - A printer or a scanner. Older printers were tried with a pretended USB printer only.
 - A fingerprint reader, a gaming mouse, a game controller: only pretended ones.
 - A real phone with the phone link, an iPhone, a foldable laptop or a tablet.
-- A physical USB stick with Valcon Storage, and a physical external SSD.
+- A physical USB stick with USB Storage, and a physical external SSD.
 - Installing beside a real Windows.
 - Starting the ready-made machines in VirtualBox. The assistant's handbook says that the VMware machine
   has run in VMware itself, for a first short time. The repository holds no result of that.

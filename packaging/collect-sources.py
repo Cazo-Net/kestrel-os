@@ -5,7 +5,7 @@ usage: collect-sources.py IMAGE.iso OUTPUT_DIR [--add DIR] [--keyring FILE] [--l
 
   --add DIR        also pack the source archives in DIR, for example the sources/ folder of
                    the attack surface tools. A file named NAME-VERSION.tar.xz covers the
-                   package valcon-NAME
+                   package NAME
   --keyring FILE   Debian's public keys, if this system's own are older than Debian 13
   --list           only check that every source is available, and show the size
 
@@ -210,13 +210,15 @@ def main():
             for key in versions if name != "grub2" else ():
                 needed.setdefault(key, set()).add("boot loader")
 
+    # A tool that Valcon packs has its makers' name, which can be the name of a package of Debian's. Its source is not Debian's.
+    made = {package["Package"] for package in installed if package.get("Maintainer", "").startswith("CAZO NET <")}
     missing = []
     for (name, version), packages in needed.items():
-        if (name, version) in debian:
+        if (name, version) in debian and not packages <= made:
             sources[name, version] = packages, debian[name, version]
             continue
         for package in sorted(packages):
-            own = [file for file in added if f"valcon-{file.name}".startswith(f"{package}-")]
+            own = [file for file in added if file.name.startswith(f"{package}-")]
             if own:
                 for file in own:
                     (cache / sha256(file)).write_bytes(file.read_bytes())

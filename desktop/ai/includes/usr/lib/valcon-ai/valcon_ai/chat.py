@@ -499,7 +499,7 @@ class Chat:
                        "that nothing is there or that nothing is wrong. Say that to the user.")
         elif name == "nuclei" and not record.get("blocked"):
             result += ("\nnuclei does not always see when a server blocks or slows its requests, and then it misses weaknesses. Tell the user that "
-                       "this list may not be complete, and that Valcon Recon looks for such servers in one more way.")
+                       "this list may not be complete, and that Nazron looks for such servers in one more way.")
         if record.get("blocked"):
             self.ui.say(f"Not complete: {record['blocked']}. Weaknesses there can be missing.")
             result += (f"\nThis scan is not complete: {defuse(record['blocked'])}. Tell the user that weaknesses there can be missing. Never suggest a "
@@ -597,7 +597,7 @@ class Chat:
         return self.untrusted("File", text, whole)
 
     def inspect_file(self, args):
-        """Ask Valcon Inspector. Its wording is Valcon's own; names, facts and evidence come from the file."""
+        """Ask Fahson. Its wording is Valcon's own; names, facts and evidence come from the file."""
         path = self.may_read(str(args["path"]))
         if path is None:
             return DECLINED
@@ -614,7 +614,7 @@ class Chat:
         verdict += [f"- [{f['level']}] {f['title']}: {f['meaning']}" for f in report["findings"][:8]]
         verdict.append("Not checked: " + " ".join(report["not_checked"][:5]))
         self.ui.say(f"Full report: valcon-inspect {shlex.quote(str(path))}")
-        return (self.untrusted("Evidence from the file", "\n".join(shown)) + "\nValcon Inspector's verdict:\n" + "\n".join(verdict)
+        return (self.untrusted("Evidence from the file", "\n".join(shown)) + "\nFahson's verdict:\n" + "\n".join(verdict)
                 + "\nPass on this verdict and say what was not checked. Never call a file safe, and advise not to open it if there is any finding.")
 
     def check_program(self, args):

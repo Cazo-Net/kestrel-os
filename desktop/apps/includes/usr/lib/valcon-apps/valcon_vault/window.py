@@ -46,7 +46,7 @@ class Job(QThread):
             result, error = self.work(self.stop.is_set), None
         except (VaultError, store.Stopped, OSError) as e:
             result, error = None, e
-        except Exception as e:   # a mistake in Valcon Vault. Without an answer the window would wait forever
+        except Exception as e:   # a mistake in Lokron. Without an answer the window would wait forever
             traceback.print_exc()
             result, error = None, e
         self.ended.emit(result, error)
@@ -74,7 +74,7 @@ def to_trash(folder):
         Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)).mkdir(parents=True, exist_ok=True)   # Qt doesn't make it
         QFile.moveToTrash(str(folder))
         if folder.exists():
-            raise VaultError("There is no trash for this disk. You can delete the vault's folder in Valcon Files.")
+            raise VaultError("There is no trash for this disk. You can delete the vault's folder in Darjon.")
     finally:
         lock.close()
 
@@ -197,7 +197,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                           self.temporary, self.known, self.form, actions=[self.new_button, elsewhere])
 
     def name_window(self, vault=""):
-        self.setWindowTitle(" – ".join(filter(None, (vault, self.client, "Valcon Vault" if not vault else ""))))
+        self.setWindowTitle(" – ".join(filter(None, (vault, self.client, ui.names.name("vault") if not vault else ""))))
 
     def guard(self, *folders):
         """Before a client's vaults are used: nothing may lead out of their folder. Something may have changed since the window opened."""
@@ -487,7 +487,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.save_timer.start(30000)
             if not self.telling and not (by_itself and self.told):
                 self.telling = self.told = True
-                ui.tell(self, "Your text could not be saved", f"{say(e)}. It is still on the screen, and Valcon Vault will try again.")
+                ui.tell(self, "Your text could not be saved", f"{say(e)}. It is still on the screen, and Lokron will try again.")
                 self.telling = False
             return False
         self.told = False
@@ -572,7 +572,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def busy(self, work, title, after=lambda result: None):
         """Do something long with the open vault. It cannot be locked or closed under it."""
         if self.vault and self.job:
-            ui.tell(self, "Valcon Vault is still busy", "Wait until the work before this one has ended, or stop it. Then try again.")
+            ui.tell(self, "Lokron is still busy", "Wait until the work before this one has ended, or stop it. Then try again.")
             return
         if not self.vault or not self.save():
             return

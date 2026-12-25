@@ -36,7 +36,7 @@ class Work(QThread):
         except InspectorError as e:
             self.failed.emit(str(e))
         except Exception as e:
-            self.failed.emit(f"The Inspector itself failed, so there is no report ({type(e).__name__}).")
+            self.failed.emit(f"Fahson itself failed, so there is no report ({type(e).__name__}).")
 
 
     def tell(self, text):
@@ -121,7 +121,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.layout().addWidget(page)
 
     def show_start(self):
-        self.setWindowTitle("Valcon Inspector")
+        self.setWindowTitle(ui.names.name("inspector"))
         self.page(ui.Opening("paper", "What is in this file?", "Choose a file, or drop it here. Nothing in it is opened, run or sent anywhere.",
                              ui.points(("bug", "Known malware", "Compared with a database that stays on this computer."),
                                        ("eye", "Tricks that hide", "False names, hidden programs, and scripts inside documents."),
@@ -164,7 +164,7 @@ class Window(ui.ThemeWatch, QWidget):
         work.start()
 
     def inspect(self):
-        self.setWindowTitle(f"{self.name()} - Valcon Inspector")
+        self.setWindowTitle(f"{self.name()} - {ui.names.name('inspector')}")
         work = Work(self.path, self)
         work.failed.connect(self.show_failure)
         self.busy(work, self.show_report)
@@ -280,7 +280,7 @@ def main(args):
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
     locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     app.setApplicationName("valcon-inspector")
-    app.setApplicationDisplayName("Valcon Inspector")
+    app.setApplicationDisplayName(ui.names.name("inspector"))
     app.setDesktopFileName("valcon-inspector")
     app.setWindowIcon(QIcon.fromTheme("valcon", QIcon.fromTheme("document-preview")))
     windows = [Window(p) for p in args[1:]] or [Window()]

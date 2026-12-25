@@ -6,11 +6,13 @@ import os
 import pathlib
 import pty
 import re
+import runpy
 import signal
 import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 VALCON = "/usr/bin/valcon"
@@ -64,6 +66,25 @@ def press_stop(after, *args, times=1, when=None):
     except OSError:
         pass
     return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), text
+
+
+class Names(unittest.TestCase):
+    """What the updates are called. It changes nothing, so it runs everywhere."""
+
+    def test_updates_show_what_a_package_is(self):
+        program = runpy.run_path(str(HERE.parent / "valcon"))
+        waiting, places, before = program["waiting"], program["waiting"].__globals__, list(sys.path)
+        listed = "Listing...\n" + "".join(f"{name}/{suite} 2 amd64 [upgradable from: 1]\n" for name, suite in (
+            ("katana", "trixie"), ("libssl3t64", "trixie-security"), ("valcon-katana", "trixie"), ("valcon-msfconsole", "trixie"), ("valcon-system", "trixie")))
+        names = ["katana", "libssl3t64", "valcon-katana", "valcon-msfconsole", "valcon-system"]
+        with mock.patch.dict(sys.modules, {"package_titles": None}):     # without its own list of names, it still says what waits
+            self.assertEqual(waiting(listed), list(zip(names, (False, True, False, False, False))))
+        desktop = HERE.parents[1] / "desktop"
+        places["PARTS"] = str(desktop / "settings/includes/usr/lib/valcon-settings")     # install.sh copies the list from there
+        self.assertEqual(waiting(listed)[-1], ("Valcon's apps and settings", False))
+        with mock.patch.object(sys.modules["package_titles"], "TOOLS", desktop / "tools"):
+            self.assertEqual(waiting(listed), [("Katana", False), ("libssl3t64", True), ("Metasploit", False), ("Valcon's apps and settings", False)])
+        self.assertEqual(sys.path, before)
 
 
 @unittest.skipUnless(os.path.exists("/.dockerenv"), "changes the system, so only in tests/checks/run.py")

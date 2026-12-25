@@ -1,4 +1,4 @@
-# Work by others in the Valcon AI assistant
+# Work by others in the Hakyon assistant
 
 **Model: Huihui-Qwen3-4B-abliterated-v2**, by huihui-ai, a changed version of Qwen3-4B by the Qwen team at
 Alibaba Cloud. Apache License 2.0, in `/usr/share/common-licenses/Apache-2.0` on this system.

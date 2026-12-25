@@ -1,4 +1,4 @@
-# Valcon AI
+# Hakyon
 
 A local assistant for the Valcon desktop: a window, a terminal command, and a language model that runs on the
 same computer with no network access. It answers questions about the system, reads files and logs, suggests
@@ -27,7 +27,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - CVE descriptions come from the nuclei templates on the computer, which the scanning tools bring (`TOOLS=1`).
   Without a record, Valcon says so itself, because the model may answer from memory anyway and be wrong. A CVE
   number that the model brings up from memory is pointed out.
-- When a question names a game that Valcon Gaming's list has, Valcon's own answer goes along with it (`games.py`): the anti-cheat, whether it
+- When a question names a game that Gaming's list has, Valcon's own answer goes along with it (`games.py`): the anti-cheat, whether it
   runs, and the allowed ways to play. Names that are usual words, such as Rust, count only in a question about playing.
 - What a downloaded program is and what runs it, the assistant asks `valcon-open --json`. The file is not opened.
 - `handbook/words.json` has the words that people use for each part of the documentation and that its text lacks.
@@ -39,7 +39,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 A small model invents menus and commands when it isn't told them, and it tells even the right part of the documentation wrongly.
 So Valcon looks a question up itself first (`knowledge.py`, a keyword search that takes a few milliseconds):
 
-- **A part has exactly the name that was asked for** ("How do I delete a file for good?", "What is Valcon Recon?"): it is shown word for
+- **A part has exactly the name that was asked for** ("How do I delete a file for good?", "What is Nazron?"): it is shown word for
   word with its source, at once and without the model.
 - **What a guess must not decide** (`ALWAYS`): "can I scan any website" gets the part about permission, and "I clicked a phishing link" the
   one about what to do first. A few clear words settle it, and for others the model says yes or no to what the question is about: words

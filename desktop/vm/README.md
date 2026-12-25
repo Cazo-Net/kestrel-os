@@ -58,7 +58,7 @@ opens the disk until then. Every copy makes its own machine ID and random seed.
 
 `Valcon.vmx` holds the settings for VMware and `Valcon.vbox` those for VirtualBox.
 `open-vm-tools` in the image fits the screen to VMware's window. Debian 13 has no such
-package for VirtualBox, so there the screen size is set in Valcon Settings, under Screen.
+package for VirtualBox, so there the screen size is set in Settings, under Screen.
 
 The VMware machine uses hardware version 18, so it opens in
 [Workstation 16 or newer](https://knowledge.broadcom.com/external/article/315655/virtual-machine-hardware-versions.html).

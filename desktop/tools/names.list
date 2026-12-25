@@ -1,0 +1,34 @@
+# The name of each tool as its own makers write it: command|Name
+#
+# The Start menu and the list of updates show this name, and the command stays what a person types.
+# Every line of tools.list needs one here, or build-packages.sh stops. SharpHound is inside BloodHound.
+
+amass|Amass
+subfinder|Subfinder
+dnsx|dnsx
+gau|gau
+gitleaks|Gitleaks
+bloodhound|BloodHound
+nmap|Nmap
+naabu|Naabu
+fingerprintx|fingerprintx
+httpx|httpx
+gowitness|Gowitness
+testssl|testssl.sh
+katana|Katana
+ffuf|ffuf
+gobuster|Gobuster
+dirsearch|dirsearch
+nuclei|Nuclei
+whatweb|WhatWeb
+wafw00f|wafw00f
+arjun|Arjun
+zaproxy|ZAP
+dalfox|Dalfox
+sqlmap|sqlmap
+msfconsole|Metasploit
+wireshark|Wireshark
+john|John the Ripper
+hashcat|Hashcat
+nuclei-templates|Nuclei templates
+seclists|SecLists

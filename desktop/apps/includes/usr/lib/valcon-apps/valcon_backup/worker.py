@@ -39,7 +39,7 @@ def tell(title, text, urgent=False):
     """Show a notification, in place of an earlier failure. The desktop reads its text as markup."""
     take_back()
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    shown = call(NOTES, "Notify", "susssasa{sv}i", "Valcon Backup", "0", "valcon-backup", title, text, "0",
+    shown = call(NOTES, "Notify", "susssasa{sv}i", "Nuskon", "0", "valcon-backup", title, text, "0",
                  "2", "desktop-entry", "s", "valcon-backup", "urgency", "y", "2" if urgent else "1", "-1")
     if urgent and shown:
         settings.write(settings.RUN / "failure", json.dumps({"id": shown, "by": notifier()}))
@@ -186,8 +186,8 @@ def do(c, what, secret, asked):
         tell(failed, f"{e}{advice}", urgent=True)
         return 1
     except Exception as e:   # a mistake in this program must never end the backups in silence
-        settings.update_state(error=f"Valcon Backup made a mistake: {e!r}")
-        tell(failed, f"Valcon Backup made a mistake: {e!r}", urgent=True)
+        settings.update_state(error=f"Nuskon made a mistake: {e!r}")
+        tell(failed, f"Nuskon made a mistake: {e!r}", urgent=True)
         raise
 
 

@@ -65,7 +65,7 @@ def check_memory(size, now=None):
             return  # the kernel does not say
     need = size * 188 // 100   # 4.7 GB in all was measured for the 2.5 GB model; the smaller one stayed under this share
     if size and now[0] < need:
-        advice = ('Valcon AI is meant for computers with 8 GB or more, so give a virtual machine 8 GB. On a smaller '
+        advice = ('Hakyon is meant for computers with 8 GB or more, so give a virtual machine 8 GB. On a smaller '
                   'computer, get the light model in Settings, or "valcon-ai model get light" fetches a smaller model, and "valcon-ai model use light" switches to it.' if size > 2e9 else
                   "In a virtual machine, give it more memory.")
         raise ModelError(f"There is not enough free memory to start the model. It needs {need / 1e9:.1f} GB, and "

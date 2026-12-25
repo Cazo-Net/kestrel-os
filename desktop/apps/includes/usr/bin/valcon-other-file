@@ -13,7 +13,7 @@ WORDS = {
     ".mdb": ("is an Access database", "Only Microsoft Access opens it, on a Windows computer. Ask for its tables as an Excel or CSV file."),
     ".pst": ("is an Outlook data file", "Only Outlook opens it, on a Windows computer. Mail that is still in the account comes by itself when you add the account to a mail program "
              "here. Mail that is only in this file can be moved into the account with Outlook."),
-    ".indd": ("is an InDesign document", "Only Adobe InDesign opens it. Ask for a PDF, or for an IDML file, which Scribus from Valcon Store opens."),
+    ".indd": ("is an InDesign document", "Only Adobe InDesign opens it. Ask for a PDF, or for an IDML file, which Scribus from Matjon, the store, opens."),
     ".dat": ("has the attachments of a mail from Outlook in it", "Outlook packed them in its own way. Ask the sender to send the mail again as HTML or as plain text. "
              "The attachments then come as usual files."),
 }

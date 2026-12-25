@@ -1,1 +1,1 @@
-"""Valcon Camera: see yourself, take photos and record videos."""
+"""Lakton: see yourself, take photos and record videos."""

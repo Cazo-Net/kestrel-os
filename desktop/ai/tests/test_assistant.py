@@ -954,7 +954,7 @@ class CveTest(unittest.TestCase):
 PARTS = ROOT.parent.parent if ROOT != pathlib.Path("/") else None  # the other parts of Valcon beside this one, or None inside the image
 
 
-@unittest.skipUnless((PARTS / "gaming/includes" if PARTS else ROOT).joinpath("usr/lib/valcon-gaming/can_run.py").is_file(), "needs Valcon Gaming")
+@unittest.skipUnless((PARTS / "gaming/includes" if PARTS else ROOT).joinpath("usr/lib/valcon-gaming/can_run.py").is_file(), "needs Gaming")
 class GamesTest(unittest.TestCase):
     def setUp(self):
         if PARTS:
@@ -1232,10 +1232,10 @@ class SettingsTest(unittest.TestCase):
         titles = {s.title for s in knowledge.sections(folder)}
         self.assertEqual([t for t in json.loads((folder.parent / "handbook/words.json").read_text()) if t not in titles], [])
         self.assertLess(max(len(s.body) for s in knowledge.sections(folder)), 1500)
-        self.assertIn("Valcon Settings", knowledge.lookup("How do I change the theme?", folder))
-        for question, answer in (("How do I scan my network?", "Valcon Network Scanner"),
-                                 ("Where do I keep a client's password?", "Valcon Vault"),
-                                 ("How do I back up my files?", "Valcon Backup"),
+        self.assertIn("Settings", knowledge.lookup("How do I change the theme?", folder))
+        for question, answer in (("How do I scan my network?", "Shabkon"),
+                                 ("Where do I keep a client's password?", "Lokron"),
+                                 ("How do I back up my files?", "Nuskon"),
                                  ("How do I turn on the VPN?", "shield i[cn]"),
                                  ("How do I send a bug bounty report to HackerOne?", "Send to HackerOne"),
                                  ("How do I install Valcon on my disk?", "Install Valcon OS"),
@@ -1256,7 +1256,7 @@ class SettingsTest(unittest.TestCase):
                                  ("How can I make the text bigger?", "Text size|too small"),
                                  ("How do I connect my AirPods?", "Bluetooth"),
                                  ("Where do I put my wordlists?", "[Ww]ord lists"),
-                                 ("uninstalling an app", "Valcon Store"),
+                                 ("uninstalling an app", "Matjon"),
                                  ("My train's wifi has no login page", "Sign in to a network"),
                                  ("sshd error from host " * 60 + "How do I take a screenshot?", "[Ss]creenshot"),
                                  ("How do I open a terminal as administrator?", "valcon admin"),
@@ -1304,11 +1304,11 @@ class SettingsTest(unittest.TestCase):
                 ("wheres rockyou.txt here", "Where are the password lists? Is rockyou included?", "rockyou is not included"),
                 ("can i encrypt the disk later on", "Can I encrypt the disk later?", "You choose it once"),
                 ("can i encrypt the disk later on", "", "I don't know"),
-                ("What is client mode?", "", "[Ss]ealed"), ("What is Valcon Recon?", "", "Recon is the app"), ("First", "", None),
+                ("What is client mode?", "", "[Ss]ealed"), ("What is Nazron?", "", "Recon is the app"), ("First", "", None),
                 ("does valcon have a parental control", "", "I don't know"), ("Does an update delete my files?", "", None),
                 ("How do I change my password?", "How do I change my login password?", "`passwd`"),
                 ("How do I delete a file for good?", "", "Shift\\+Delete"), ("How do I turn off updates?", "", "I don't know"),
-                ("How do I back up my files?", "", "With Valcon Backup"),
+                ("How do I back up my files?", "", "With Nuskon"),
                 ("How do I see my IP address?", "What is my IP address, here and on the internet?", "`ip -br a`"),
                 # Found by a check of 157 questions: the wrong part, shown as if it were right
                 ("does reinstalling delete my home folder", "Can I install Valcon again without losing my files?", "^From .*\n*No\\. The installer"),

@@ -6,5 +6,5 @@ Comment=Pick a theme, learn the shortcuts and find Valcon's apps
 Exec=valcon-welcome
 Icon=valcon-welcome
 Categories=Qt;KDE;System;
-Keywords=welcome;tour;help;start;introduction;shortcuts;valcon;
+Keywords=welcome;tour;help;start;introduction;shortcuts;valcon;valcon welcome tour;
 StartupWMClass=valcon-welcome

@@ -8,8 +8,8 @@
 #   sudo DESKTOP=name ./build.sh build with desktops/name/ instead
 #
 # TOOLS=1    add the attack surface tools, see tools/README.md
-# AI=1       add the Valcon AI assistant in ai/ (2.5 GB model, downloaded once)
-# RECON=1    add Valcon Recon in recon/, the dashboard for scanning a client's systems, and Client mode
+# AI=1       add the Hakyon assistant in ai/ (2.5 GB model, downloaded once)
+# RECON=1    add Nazron in recon/, the dashboard for scanning a client's systems, and Client mode
 # MIRROR     Debian mirror (default http://deb.debian.org/debian)
 # SECURITY   Debian security mirror (default http://deb.debian.org/debian-security)
 # SNAPSHOT   take Debian's packages as they were at this time, such as 20261224T000000Z, from Debian's
@@ -139,8 +139,8 @@ for part in "$here/common" "$here/installer" "$here/undo" "$here/storage" "$here
 	done
 done
 [ -z "$snapshot" ] || sed -i "s,^URIs: http://deb.debian.org/debian$,URIs: $mirror," "$c/includes.chroot/etc/apt/sources.list.d/valcon-firmware.sources"
-# What has to be compiled of our own apps: the traffic counter of Valcon Monitor, Valcon Files
-# and Valcon Editor. Their tests are for the finished system, so they stay out of the image.
+# What has to be compiled of our own apps: the traffic counter of Task Monitor, Darjon
+# and Kalmon. Their tests are for the finished system, so they stay out of the image.
 rm -rf "$work/traffic" "$work/native"
 cp -r "$here/apps/traffic" "$here/apps/native" "$work/"
 cp "$here/desktops/kde/frame/shape.h" "$work/native/shared/"	# the outline of cards, the same as the desktop's
@@ -151,12 +151,12 @@ in_builder "gcc -O2 -Wall -Wextra -shared -fPIC -Wl,-z,relro,-z,now ntfs-order.c
 in_builder "cmake -G Ninja -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DTESTS=ON >/dev/null
 	cmake --build native/build && DESTDIR=/work/config/includes.chroot cmake --install native/build --strip"
 cp "$work/native/build/tests/files-test" "$work/native/build/tests/editor-test" "$builder"/usr/lib/*/libQt6Test.so.6 "$out/"	# the image has no use for that library
-# The network scanner keeps to the scope rules and client folders of Valcon AI, also where the assistant is not installed.
+# The network scanner keeps to the scope rules and client folders of Hakyon, also where the assistant is not installed.
 mkdir -p "$c/includes.chroot/usr/lib/valcon-ai"
 cp -r "$here/ai/includes/usr/lib/valcon-ai/valcon_ai" "$c/includes.chroot/usr/lib/valcon-ai/"
 find "$c/includes.chroot" -name __pycache__ -prune -exec rm -r {} +
 
-# Where Debian's pictures of apps are today, for Valcon Store. The signed list in the release still
+# Where Debian's pictures of apps are today, for Matjon. The signed list in the release still
 # has their old addresses. Only addresses are taken from this one, and without it those pictures are missing.
 mkdir -p "$c/includes.chroot/usr/share/valcon-store"
 if [ -n "${PICTURES:-}" ]; then
@@ -164,7 +164,7 @@ if [ -n "${PICTURES:-}" ]; then
 else
 	curl -fsSL --retry 3 -o "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz" \
 		"https://appstream.debian.org/data/$suite/main/Components-amd64.yml.xz" ||
-		{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Valcon Store: Debian's pictures are not available now" >&2; }
+		{ rm -f "$c/includes.chroot/usr/share/valcon-store/pictures.yml.xz"; echo "Matjon: Debian's pictures are not available now" >&2; }
 fi
 # Debian changes this list about once a month and keeps no old ones, so whoever builds the image again needs this copy.
 rm -f "$out/pictures.yml.xz"
@@ -245,12 +245,14 @@ if [ "${TOOLS:-0}" = 1 ]; then
 		echo "Build the tools again with the same SNAPSHOT, see tools/README.md" >&2; exit 1; }
 	mkdir -p "$c/packages.chroot"
 	cp "$out"/tools/*.deb "$c/packages.chroot/"
+	# Not the empty packages with the tools' old names. Those are for the systems that have a tool under such a name.
+	grep '^[^#]' "$here/tools/packaging.list" | cut -d'|' -f4 | while read -r old; do rm -f "$c/packages.chroot/${old}_"*.deb; done
 	cp "$here/tools/packages.list" "$c/package-lists/tools.list.chroot"
 	cp "$here/tools/0600-tools.hook.chroot" "$c/hooks/normal/"
 	chmod +x "$c/hooks/normal/0600-tools.hook.chroot"
 fi
 
-# The Valcon AI assistant: its files, our own build of the model server, and the model.
+# The Hakyon assistant: its files, our own build of the model server, and the model.
 # The server and the model are kept in output-desktop/ai/ for the next build.
 if [ "${AI:-0}" = 1 ]; then
 	cp "$here/ai/packages.list" "$c/package-lists/ai.list.chroot"
@@ -285,7 +287,7 @@ if [ "${AI:-0}" = 1 ]; then
 		cp "$out/ai/$file" "$c/includes.chroot/usr/share/valcon-ai/models/"
 fi
 
-# Valcon Recon, with the scope rules and records that it shares with the assistant.
+# Nazron, with the scope rules and records that it shares with the assistant.
 if [ "${RECON:-0}" = 1 ]; then
 	cp "$here/recon/packages.list" "$c/package-lists/recon.list.chroot"
 	cp -r "$here/recon/includes/." "$c/includes.chroot/"

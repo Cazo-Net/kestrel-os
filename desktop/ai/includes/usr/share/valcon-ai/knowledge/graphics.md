@@ -10,5 +10,5 @@ Open Graphics from the Start menu. It names the card and installs what fits. Don
 - With Secure Boot on, NVIDIA's driver works only after you approve it: Graphics shows a code; restart; on the blue screen choose Enroll MOK, Continue, Yes, and type the code. Missed it? `sudo valcon-graphics approve` makes a new code, then restart.
 - NVIDIA's driver runs with the newest Linux only, not with "Valcon OS with the older Linux".
 - Blender: `valcon-graphics install blender`, without sudo.
-- Built-in cameras behind Intel's IPU6 (many business laptops): not in Valcon Camera, some work in Firefox. IPU7: no support yet.
-- Valcon AI on the graphics card: `sudo apt install libggml1-backend-vulkan`, then `valcon-ai set graphics_card on`. Not tried on a real card yet.
+- Built-in cameras behind Intel's IPU6 (many business laptops): not in Lakton, some work in Firefox. IPU7: no support yet.
+- Hakyon on the graphics card: `sudo apt install libggml1-backend-vulkan`, then `valcon-ai set graphics_card on`. Not tried on a real card yet.

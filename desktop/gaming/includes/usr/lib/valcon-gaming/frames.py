@@ -9,7 +9,7 @@ from dataclasses import dataclass
 # MangoHud counts and limits the frames. It reads this file again when it changes, so a game that runs follows.
 HUD = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "MangoHud/MangoHud.conf"
 NEW = """\
-# The Valcon Gaming window writes the first two lines. The rest is yours:
+# The Gaming window writes the first two lines. The rest is yours:
 # https://github.com/flightlessmango/MangoHud#mangohud_config-parameters
 fps_limit=0
 no_display=1

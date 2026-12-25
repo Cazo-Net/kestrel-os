@@ -10,4 +10,4 @@ if sys.argv[1:] == ["--work"]:
 from valcon_apps import ui
 from valcon_backup.window import Window
 
-ui.start("valcon-backup", "Valcon Backup", Window)
+ui.start("valcon-backup", ui.names.name("backup"), Window)
