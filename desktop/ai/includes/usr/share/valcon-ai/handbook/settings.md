@@ -138,7 +138,7 @@ The latest version adds these
 Advanced: options and queue of each printer.
 ### Storage
 `valcon-settings storage`. How full each disk is, and what the trash holds, with a button to empty it.
-Look for damaged data reads the whole disk and names damaged files. Valcon does this by itself once a month, while the computer is plugged in. It needs an installed Valcon.
+Look for damaged data reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does this by itself once a month, while the computer is plugged in. It needs an installed Valcon.
 Advanced: small previews, downloaded update files, partitions and formatting, health of the disks, what happens when a disk is connected, Thunderbolt.
 ## System
 ### About Valcon
