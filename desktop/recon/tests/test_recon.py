@@ -185,6 +185,23 @@ class Scope(Base):
                 self.assertIn(flag, argv)
             self.assertIn("others", argv)       # checks that contact another company
 
+    def test_quick_checks_look_for_services_without_a_login(self):
+        r = self.with_issue()
+        r.depth = "quick"
+        argv, _ = r.command(CHECKS)
+        chosen = argv[argv.index("-tc") + 1]
+        for check in ("elasticsearch", "memcached-stats", "unauth-mqtt-broker", "jenkins-script"):
+            self.assertIn(f"'{check}'", chosen)
+        self.assertFalse({"-severity", "-tags", "-id"} & set(argv))      # nuclei wants all of them to fit at once
+        self.assertEqual(argv[argv.index("-etags") + 1], program.NEVER)
+
+    def test_a_service_that_the_scan_can_not_name_gets_a_hint(self):
+        self.assertEqual(core.usual("9042", {}), "Cassandra")
+        self.assertEqual(core.usual("9200", {"service": "http", "status": 200, "title": "", "product": "", "tech": []}), "Elasticsearch")
+        for known in ({"service": "ssh"}, {"service": "http", "title": "Shop"}, {"service": "http", "product": "nginx"}):
+            self.assertIsNone(core.usual("9200", known))
+        self.assertIsNone(core.usual("12345", {}))
+
     def test_names_that_share_an_address_share_its_ports(self):
         r = self.scan({"www.example.com": ["93.184.216.34"], "cdn.example.com": ["93.184.216.34"], "x.example.com": ["93.184.216.35"]})
         r.approve({"www.example.com", "cdn.example.com", "x.example.com"}, "quick", "100")
@@ -776,6 +793,36 @@ class Trouble(Base):
         self.assertIn(("Checks", r.done["checks"]), r.unfinished())
         self.assertEqual(r.command(core.LOOK)[1], [])       # it is known, so it is not asked again
 
+    def test_checks_that_try_a_list_run_by_themselves(self):
+        """A refusal would end them early, if nuclei looked for refusals in the same run."""
+        r = self.tested()
+        with mock.patch.object(core, "tries_a_list", lambda: ["one", "two"]):
+            (first, web), (then, _) = r.command(core.LISTS), r.command(CHECKS)
+        self.assertEqual((first[first.index("-id") + 1], web), ("one,two", ["http://www.example.com:80"]))
+        self.assertNotIn(core.BLOCKED, first)
+        self.assertIn(program.LEFT_OUT, first)
+        self.assertIn("one,two", [then[i + 1] for i, a in enumerate(then) if a == "-eid"])
+        with mock.patch.object(core, "tries_a_list", lambda: []):
+            self.assertEqual(r.command(core.LISTS)[1], [])
+            self.assertIn(core.BLOCKED, r.command(CHECKS)[0])
+        r.numbers["lists"] = 7
+        r.feed(core.LISTS, json.dumps({"template-id": "one", "host": "www.example.com", "port": "80", "matched-at": "http://www.example.com:80/a",
+                                       "info": {"name": "Found with a list", "severity": "high"}}))
+        self.assertEqual([(i["title"], i["run"]) for i in r.issues], [("Found with a list", 7)])
+        for first, then, result in (("done", "done", "done"), ("nothing to do", "done", "done"), ("exit 2", "done", "exit 2"), ("done", "exit 2", "exit 2")):
+            r.finish(core.LISTS, first)
+            r.finish(CHECKS, then)
+            self.assertEqual(r.done["checks"], result)
+        r.finish(core.LISTS, "stopped")     # nothing comes after it then
+        self.assertEqual(r.done["checks"], "stopped")
+
+    def test_an_older_recon_can_read_a_newer_scan(self):
+        r = self.tested()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.save()
+        self.assertEqual(json.loads(r.path.read_text())["asked"], ["100", "quick"])
+        self.assertEqual(core.Recon(self.space).asked, ["100", "quick", "exposed"])
+
     def test_nuclei_gets_the_list_of_refusals_and_no_other_of_that_kind(self):
         r = self.tested()
         argv, _ = r.command(CHECKS)
@@ -1179,6 +1226,14 @@ class Window(Screen):
         self.assertEqual((w.runner, w.stage), (None, None))
         self.assertTrue(w.go.isEnabled())
         self.assertIn("could not be saved", " ".join(c.args[0] for c in tell.call_args_list))
+
+    def test_a_port_that_nothing_names_says_what_it_usually_is(self):
+        r = self.with_issue()
+        r.hosts["www.example.com"]["ports"]["9042"] = {}
+        r.save()
+        w = self.open(None)
+        w.pick("www.example.com")
+        self.assertIn("Usually Cassandra, going by the port's number", self.texts(w))
 
     def test_text_from_a_scan_is_never_html(self):
         self.with_issue()

@@ -30,7 +30,8 @@ MEANINGS = {    # what a severity says, and how soon to act
     "medium": ("The harm is limited, or it takes special conditions.", "Within weeks"),
     "low": ("Little harm by itself. It helps with other attacks.", "With the next planned work"),
     "info": ("Not a weakness by itself, but good to know.", "No date")}
-DEPTHS = {"quick": "The checks looked for exposed files, unsafe settings and weaknesses that are being exploited now, of medium severity or higher.",
+DEPTHS = {"quick": "The checks looked for exposed files, unsafe settings and weaknesses that are being exploited now, of medium severity or higher, "
+                   "and for services that anyone can use without a login.",
           "full": "The checks were the full set, for all severities."}
 
 RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
