@@ -19,6 +19,7 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
   it runs says so.
 - Where the client has excluded addresses, names are looked up before a scan, and the scan only contacts what was found then.
   testssl and naabu then test one address of the name. A name without an address is refused, because it could get an excluded one.
+- Nuclei's checks that contact another company, for example to try a key that they found on the client's page, are left out.
 - dnsx, naabu, httpx and katana ask the computer's own DNS servers, not public ones.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
 - A client's folder that holds a link is not opened. In a folder from someone else, it could lead Valcon to other files.
