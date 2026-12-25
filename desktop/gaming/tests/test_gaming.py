@@ -448,6 +448,19 @@ class Library(ContainerCase):
         game, = self.code.in_steam()
         self.assertEqual(self.code.play(game), ["/usr/bin/valcon-gaming", "steam", "steam://rungameid/10"])
 
+    def test_games_on_other_drives_are_listed_and_odd_files_do_no_harm(self):
+        drive, gone = self.home / 'My "big" \\ drive', self.home / "unplugged"
+        (drive / "steamapps").mkdir(parents=True)
+        self.code.STEAM.mkdir()
+        written = lambda text: str(text).replace("\\", "\\\\").replace('"', '\\"')  # as Steam does it
+        (self.code.STEAM / "libraryfolders.vdf").write_text('"libraryfolders"\n{\n' + "".join(
+            f'\t"{n}"\n\t{{\n\t\t"path"\t\t"{written(path)}"\n\t}}\n' for n, path in enumerate((self.code.STEAM.parent, drive, gone, "../odd"))) + '\t"4"\n\t{\n\t\t"path"\t\t"/cut')
+        for folder, number, name in ((self.code.STEAM, 10, "Red Rock"), (drive / "steamapps", 20, '"Glow" \\ Ball'), (drive / "steamapps", 10, "Red Rock")):
+            (folder / f"appmanifest_{number}.acf").write_text(f'"AppState"\n{{\n\t"appid"\t\t"{number}"\n\t"name"\t\t"{written(name)}"\n}}\n')
+        (drive / "steamapps/appmanifest_30.acf").write_bytes(b"\0" * 900)  # after a power cut
+        (drive / "steamapps/appmanifest_40.acf").symlink_to(gone)  # can't be read
+        self.assertEqual(sorted((game.key, game.name) for game in self.code.in_steam()), [("10", "Red Rock"), ("20", '"Glow" \\ Ball')])
+
     def test_game_mode_is_said_once_for_all_programs_of_a_game(self):
         script(self.home / "busctl", f'echo "$@" >> {self.home}/said')
         self.enterContext(mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.home), PATH=f"{self.home}:{os.environ['PATH']}"))
