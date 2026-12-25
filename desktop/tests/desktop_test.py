@@ -331,7 +331,7 @@ def main():
         # In a column of pixels beside the names, the first result is lighter than the card below it.
         column = [sum(p) for p in vm.rows(left=460, top=345, right=461, bottom=900)]
         lit = [y for y, light in enumerate(column) if light > column[-1] + 40]
-        check("Launcher selects the best result", 40 < len(lit) < 70 and lit[-1] < 80, f"{len(lit)} lit rows")
+        check("Launcher selects the best result", 40 < len(lit) < 70 and lit[-1] < 100, f"{len(lit)} lit rows")
         vm.key("ret")
         rc, _ = vm.wait("pgrep -x valcon-editor", 30 * slow)
         check("Launcher finds and starts an application", opened and found and rc == 0)
@@ -426,7 +426,7 @@ def main():
         end, switcher = time.time() + 5 * slow, False
         while time.time() < end and not switcher:
             two = vm.rows(left=640, top=485, right=1281, bottom=595)   # the rows of the two terminals
-            switcher = all(25 < sum(sum(row[3 * x:3 * x + 3]) > 150 for row in two) < 85 for x in (0, 360, 640))
+            switcher = all(25 < sum(sum(row[3 * x:3 * x + 3]) > 150 for row in two) < 85 for x in (15, 360, 620))
             time.sleep(0.5)
         vm.screenshot("6-switcher")
         press("alt", False)

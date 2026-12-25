@@ -5,6 +5,7 @@
   valcon-desktop theme NAME|next     switch the whole desktop to a theme
   valcon-desktop wallpaper           list the pictures, with a * at the current one
   valcon-desktop wallpaper NAME|FILE|theme
+  valcon-desktop wallpaper-everywhere NAME|FILE|theme   also on displays with a picture of their own
   valcon-desktop wallpaper-remove FILE
   valcon-desktop accent COLOR|theme  color of buttons and selections, like #4F8CFF
   valcon-desktop tiling on|off|toggle
@@ -178,7 +179,7 @@ def own_pictures():
 
 def wallpaper():
     """The picture on the desktop: "theme" for the theme's own, or a name or path that set_wallpaper accepts."""
-    where = plasma("""const d = desktops()[0];
+    where = plasma("""const d = desktops().find(d => d.screen === 0) ?? desktops()[0];
         d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
         print(d.wallpaperPlugin == "org.kde.image" ? d.readConfig("Image") : "other");""", check=False)
     path = pathlib.Path(urllib.parse.unquote(where.removeprefix("file://")))
@@ -204,20 +205,41 @@ def small_picture(value):
     return next(path.glob("contents/screenshot.*"), path) if path.is_dir() else path
 
 
-def show_picture(path):
-    """Put a picture on the desktop and on the lock screen."""
-    run("plasma-apply-wallpaperimage", str(path))
+# What a display shows, to compare it. Nothing yet: it was just connected.
+SHOWS = r"""const shows = d => {
+        d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];
+        return d.wallpaperPlugin + " " + String(d.readConfig("Image")).replace(/^file:\/\//, "").replace(/\/$/, "");
+    };
+    const all = desktops(), first = all.find(d => d.screen === 0) ?? all[0];
+    const own = d => shows(d) !== "org.kde.image " && shows(d) !== shows(first);"""
+
+
+def own_displays():
+    """Whether a display shows another picture than the first one."""
+    return plasma(SHOWS + "print(all.some(d => d.screen >= 0 && own(d)));", check=False) == "true"
+
+
+def show_picture(path, everywhere=False):
+    """Put a picture on the desktop and on the lock screen. A display to which the user gave its own picture keeps that."""
+    if not everywhere and own_displays():
+        plasma(SHOWS + """all.filter(d => !own(d)).forEach(d => {
+            d.wallpaperPlugin = "org.kde.image";
+            d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+            d.writeConfig("Image", %s);
+        });""" % json.dumps(f"file://{path}"))
+    else:
+        run("plasma-apply-wallpaperimage", str(path))
     run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
         "--group", "org.kde.image", "--group", "General", "--key", "Image", path.as_uri() + "/" * path.is_dir())
 
 
-def set_wallpaper(value):
+def set_wallpaper(value, everywhere=False):
     path = picture(value)
     if path.is_file():
         path = keep_picture(path)
     elif not (path / "metadata.json").exists():
         sys.exit(f"No wallpaper or picture called {value}. Run valcon-desktop wallpaper to see them all.")
-    show_picture(path)
+    show_picture(path, everywhere)
 
 
 def spread_wallpaper():
@@ -503,7 +525,7 @@ def reset():
     problems = []
     for step in (bring_bar, lambda: set_performance("off"), reset_tiling, lambda: set_sound("on"), lambda: set_splash("on"), lambda: set_workspaces(4),
                  lambda: set_dock("bottom"), lambda: set_dock_hiding("none"),
-                 lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme(DEFAULT), lambda: set_wallpaper("theme")):
+                 lambda: run("valcon-terminal", "reset"), lambda: set_accent("theme"), lambda: set_theme(DEFAULT), lambda: set_wallpaper("theme", everywhere=True)):
         try:
             step()
         except SystemExit as problem:
@@ -622,7 +644,8 @@ def grouped_shortcuts():
 COMMANDS = {"tiling": set_tiling, "gaps": set_gaps, "workspaces": set_workspaces, "dock": set_dock,
             "dock-hiding": set_dock_hiding, "performance": set_performance, "sound": set_sound,
             "splash": set_splash, "theme": set_theme,
-            "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture, "accent": set_accent}
+            "wallpaper": set_wallpaper, "wallpaper-remove": remove_picture,
+            "wallpaper-everywhere": lambda value: set_wallpaper(value, everywhere=True), "accent": set_accent}
 CURRENT = {"tiling": lambda: "on" if tiling() else "off", "gaps": gaps, "workspaces": workspaces, "accent": accent,
            "dock": lambda: dock("print(p.location);"), "dock-hiding": lambda: dock("print(p.hiding);"),
            "performance": lambda: "on" if performance() else "off", "sound": lambda: "on" if sound() else "off",

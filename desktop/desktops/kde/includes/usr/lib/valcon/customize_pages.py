@@ -208,6 +208,9 @@ class Wallpapers(Page):
         self.adder = Button("Add your own picture", self.add, icon="plus", main=True)
         buttons.addWidget(self.adder)
         buttons.addWidget(self.remove)
+        # A display with a picture of its own keeps it, so there has to be a way to have the same one everywhere.
+        self.everywhere = Button("Use on all displays", lambda: self.main.run(DESKTOP, "wallpaper-everywhere", self.main.state["wallpaper"] or "theme"))
+        buttons.addWidget(self.everywhere)
         buttons.addStretch(1)
         inside = QVBoxLayout(self.card)
         inside.setContentsMargins(36, 32, 36, 30)
@@ -240,6 +243,12 @@ class Wallpapers(Page):
         if now not in own and self.remove.hasFocus():
             self.adder.setFocus()
         self.remove.setVisible(now in own)
+        if not state.get("own-displays") and self.everywhere.hasFocus():
+            self.adder.setFocus()
+        self.everywhere.setVisible(bool(state.get("own-displays")))
+
+    def questions(self):
+        return {"own-displays": self.desktop.own_displays}
 
     def small(self, value, size, scale):
         picture = miniature.cover(self.main.wallpaper(value), size * scale)

@@ -137,6 +137,17 @@ class OwnPictures(Case):
             self.assertEqual(self.desktop("wallpaper", str(self.file)).returncode, 0)
         self.assertEqual([p.name for p in self.kept.iterdir()], ["it-s -b-me -id.png"])
 
+    def test_a_display_with_its_own_picture_keeps_it(self):
+        for own in "false", "true":
+            for name in "qdbus6", "dbus-send":
+                (self.bin / name).write_text(f'#!/bin/sh\necho "$*" >> {self.log}\necho {own}\n')
+            self.log.write_text("")
+            self.assertEqual(self.desktop("wallpaper", str(self.file)).returncode, 0)
+            self.assertEqual("plasma-apply-wallpaperimage" in self.log.read_text(), own == "false")
+            self.log.write_text("")
+            self.assertEqual(self.desktop("wallpaper-everywhere", str(self.file)).returncode, 0)
+            self.assertIn("plasma-apply-wallpaperimage", self.log.read_text())
+
     def test_a_full_disk_leaves_no_half_picture(self):
         with mock.patch.dict(os.environ, PYTHONPATH=str(self.bin)):
             (self.bin / "sitecustomize.py").write_text(

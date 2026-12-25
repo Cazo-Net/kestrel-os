@@ -170,7 +170,7 @@ def main():
         click(48, 1036)
         time.sleep(3 * SLOW)
         vm.settle(20 * SLOW)
-        click(540, 436)
+        click(540, 467)
         rc, _ = vm.wait("pgrep -x valcon-files", 30 * SLOW)
         vm.settle(20 * SLOW)
         vm.screenshot("0-start-menu-documents")
