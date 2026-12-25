@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Bring an update to a Valcon that is already installed, the way its owner does.
 
-    update_test.py DISK PACKAGES       DISK: Valcon.vmdk of a ready-made machine from before the update
+    update_test.py DISK PACKAGES [--before EARLIER]
+                                       DISK: Valcon.vmdk of a ready-made machine from before the update
                                        PACKAGES: a folder with the .deb files of the update
                                        and of the Debian packages that it needs (update-files.sh --needs)
+                                       EARLIER: the same for the update before, which is installed first
 
 A server on this computer offers the packages, signed with a key made for the test. The machine finds them,
 installs them from Valcon Settings, restarts, and goes back to before the update. The disk itself is
@@ -25,12 +27,15 @@ PROGRAM = (b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("
 def repository(packages, folder):
     """A signed update server in a folder, and its public key."""
     home = folder / "gnupg"
-    home.mkdir(mode=0o700)
+    new = not home.exists()
+    home.mkdir(mode=0o700, exist_ok=True)
     env = {**os.environ, "GNUPGHOME": str(home)}
     run = functools.partial(subprocess.run, check=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Valcon update test", "ed25519", "sign", "1d"])
-    run(["gpg", "--output", folder / "key.pgp", "--export"])
+    if new:
+        run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Valcon update test", "ed25519", "sign", "1d"])
+        run(["gpg", "--output", folder / "key.pgp", "--export"])
     apt = folder / "apt"
+    shutil.rmtree(apt, ignore_errors=True)
     index = apt / "dists/trixie/main/binary-amd64"
     index.mkdir(parents=True)
     (apt / "pool").mkdir()
@@ -56,6 +61,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("disk", type=pathlib.Path)
     p.add_argument("packages", type=pathlib.Path)
+    p.add_argument("--before", type=pathlib.Path, metavar="EARLIER")
     p.add_argument("--work", type=pathlib.Path, default=pathlib.Path("/tmp/valcon-update-test"))
     a = p.parse_args()
     shutil.rmtree(a.work, ignore_errors=True)
@@ -63,7 +69,7 @@ def main():
     results = vm_test.TOP / "desktop/tests/results/update"
     shutil.rmtree(results, ignore_errors=True)
     results.mkdir(parents=True)
-    offered = repository(a.packages, a.work)
+    offered = repository(a.before or a.packages, a.work)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(Quiet, directory=str(a.work)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     disk = a.work / "disk.qcow2"
@@ -114,15 +120,27 @@ def main():
         vm.sh(f"runuser -u {USER} -- sh -c 'mkdir -p ~/.local/state/valcon && touch ~/.local/state/valcon/welcome-seen'")
         restart()
         check("Its owner logs in", log_in())
-        old, cmdline = versions(), vm.sh("cat /proc/cmdline")[1]
+        cmdline = vm.sh("cat /proc/cmdline")[1]
 
         # The test's server and key in the place of CAZO's. Debian's servers stay out of it.
+        key = f"curl -fsS -o {KEYRING} http://10.0.2.2:{PORT}/key.pgp"
         vm.sh(f"mkdir /root/debian; mv /etc/apt/sources.list.d/debian* /etc/apt/sources.list /root/debian/; "
-              f"curl -fsS -o {KEYRING} http://10.0.2.2:{PORT}/key.pgp && sed -i 's|^URIs:.*|URIs: http://10.0.2.2:{PORT}/apt|' {SOURCE}")
+              f"{key} && sed -i 's|^URIs:.*|URIs: http://10.0.2.2:{PORT}/apt|' {SOURCE}")
         admin = "/usr/lib/valcon-settings/admin updates"
         check("The update source is off until its server is open", "Enabled: no" in vm.sh(f"cat {SOURCE}")[1])
         rc, out = vm.sh(f"{admin} check && {admin} check")
         check("It turns itself on for a server with the right key", rc == 0 and "Enabled: yes" in vm.sh(f"cat {SOURCE}")[1], out[-200:])
+        if a.before:
+            rc, out = vm.sh(f"{admin} install", timeout=1800 * SLOW)
+            check("The update before installs", rc == 0 and all(versions().get(n) == v for n, v in offered.items()), out[-200:])
+            restart()
+            check("Its owner logs in after the update before", log_in())
+            check("The update source stays on", "Enabled: yes" in vm.sh(f"cat {SOURCE}")[1])
+            offered = repository(a.packages, a.work)
+            vm.sh(key)     # the update brought CAZO's own key back
+            rc, out = vm.sh(f"{admin} check")
+            check("One look finds the next update", rc == 0, out[-200:])
+        old = versions()
         rc, out = vm.sh("apt list --upgradable 2>/dev/null | grep ^valcon", user=USER)
         waiting = {l.split("/")[0] for l in out.splitlines()}
         check("The update is offered", waiting == {n for n, v in offered.items() if old.get(n, v) != v}, " ".join(sorted(waiting)))
@@ -156,6 +174,13 @@ END""")
         check("It starts without the check of the clocks", "tsc=nowatchdog" in now and "tsc=nowatchdog" not in cmdline)
         rc, out = vm.sh("sysctl -n dev.tty.ldisc_autoload net.core.bpf_jit_harden; cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
         check("The kernel's settings are in force", out.split() == ["0", "1", "0"], out.replace("\n", " "))
+        check("The minimize motion is short", "AnimationDuration=460" in vm.sh("cat /etc/xdg/kwinrc")[1])
+        # Both ways that the kernel uses: by the module's name, and as a part that another module needs.
+        guard = vm.sh("/usr/lib/valcon/module-guard tls $(uname -r)")[0]
+        loaded = vm.sh("{ modprobe tls; modprobe bonding; } 2>/dev/null; lsmod | grep -c ^tls")[1]
+        check("The module tls loads only in a Linux without its known hole", loaded == ("1" if guard == 0 else "0"), vm.sh("uname -r")[1])
+        rc, out = vm.sh("/usr/lib/valcon/older-linux && systemctl cat apt-daily-upgrade.service | grep older-linux")
+        check("The older Linux is looked after", rc == 0 and "ExecStartPost" in out, out[-200:])
         failed = vm.sh("systemctl --failed --plain --no-legend; systemctl --user --failed --plain --no-legend", user=USER)[1]
         check("No service failed", not failed, failed)
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings phone")
@@ -181,7 +206,7 @@ END""")
         check("Going back to before the update is planned", rc == 0, out[-200:])
         restart()
         check("The earlier system starts, and its owner logs in", log_in())
-        check("It has the earlier versions", versions() == old and vm.sh("ls /usr/lib/valcon-settings/cables.py || ls /usr/bin/valcon-windows")[0] != 0)
+        check("It has the earlier versions", versions() == old and vm.sh("ls /usr/lib/valcon/module-guard")[0] != 0)
         vm.screenshot("4-gone-back")
     finally:
         vm.proc.kill()
