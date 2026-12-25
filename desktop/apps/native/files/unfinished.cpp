@@ -26,7 +26,12 @@ static void keep(const QStringList &all)
 	settings.sync();	// it is read after a power cut
 }
 
-/** A note is the size it should reach, when it was noted, and where it is. */
+/** A note is the size it should reach, what was there when it was noted, and where it is. */
+static QString state(const QFileInfo &file)
+{
+	return file.exists() ? QString::number(file.lastModified().toMSecsSinceEpoch()) + QLatin1Char(':') + QString::number(file.size()) : QStringLiteral("-");
+}
+
 static QString where(const QString &line)
 {
 	return line.section(TAB, 2);
@@ -34,8 +39,8 @@ static QString where(const QString &line)
 
 /** The file that is not what it should become, or nothing. Over a file that is there, and from another computer, KDE
     writes NAME.part and gives it the name at the end. It makes that file when the first bytes come, so only now is it
-    known which of the two got them. An old NAME that nothing wrote to since the note is whole, and is never named:
-    the button would move a good file to the trash. */
+    known which of the two got them. A NAME that is as it was at the note is the whole old file, and is never named:
+    the button would move a good file to the trash. Its date says nothing, a stick from another time zone is ahead. */
 static QString half(const QString &line)
 {
 	const QString path = where(line), part = path + QStringLiteral(".part");
@@ -44,8 +49,9 @@ static QString half(const QString &line)
 	if (QFileInfo::exists(part))
 		return part;
 	const QFileInfo file(path);
-	const qint64 whole = line.section(TAB, 0, 0).toLongLong(), noted = line.section(TAB, 1, 1).toLongLong();
-	if (!file.exists() || file.lastModified().toMSecsSinceEpoch() < noted - 100)	// the clock of files is a little behind
+	const qint64 whole = line.section(TAB, 0, 0).toLongLong();
+	const QString before = line.section(TAB, 1, 1);
+	if (!file.exists() || before == state(file) || (before != QLatin1String("-") && !before.contains(QLatin1Char(':'))))
 		return {};
 	return whole < 0 || file.size() < whole ? path : QString();	// without a size to compare with, nobody knows
 }
@@ -63,7 +69,7 @@ QString Unfinished::began(const QUrl &from, const QUrl &to)
 	all.removeIf([&path](const QString &line) {
 		return where(line) == path;
 	});
-	keep(all << QString::number(from.isLocalFile() ? original.size() : -1) + TAB + QString::number(QDateTime::currentMSecsSinceEpoch()) + TAB + path);
+	keep(all << QString::number(from.isLocalFile() ? original.size() : -1) + TAB + state(QFileInfo(path)) + TAB + path);
 	return path;
 }
 

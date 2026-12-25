@@ -619,7 +619,7 @@ folders for all other programs.
 - A copy that a power cut, a pulled-out stick or a crash cut off leaves half a file under its real name. Files notes the file it is
   writing (`files/unfinished.cpp`) and says so when you open that folder later, with a button that moves the half to the trash.
   Over a file that is already there, and from another computer, KDE writes `NAME.part` first, so the half has that name. A
-  file that nothing wrote to since the note is never named, because the button would trash a good file.
+  file that is as it was when the note was written is never named, because the button would trash a good file.
   **Look for computers** is off while security mode is on.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.

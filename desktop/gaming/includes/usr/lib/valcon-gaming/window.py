@@ -237,7 +237,7 @@ class Home(ProtonPages, Stage):
     def __init__(self):
         super().__init__()
         self.setWindowState(Qt.WindowState.WindowFullScreen)
-        self.monitor, self.opening, self.watch, self.launcher, self.game = None, False, None, steam, None
+        self.monitor, self.opening, self.damaged, self.watch, self.launcher, self.game = None, False, False, None, steam, None
         self.head.addWidget(Words("Valcon Gaming", "plain"))
         self.head.addStretch(1)
         self.head.addWidget(Link("Show the desktop", lambda: self.showMinimized() if self.job else self.close()))
@@ -261,9 +261,16 @@ class Home(ProtonPages, Stage):
             self.launcher = gaming.LAUNCHERS.get(key, steam)
             self.game = None
             text = {"stopped": "stopped right after it started.", "failed": "ended with an error.",
-                    "missing": "could not start, because a part of Windows that it needs is missing.",
-                    "memory": "ended. The computer ran out of memory. Close other programs before you try again."}.get(how)
-            if text and how not in ("memory", "missing") and shutil.disk_usage(proton.HOME).free < 10**9:
+                    "missing": "could not start, because a file (DLL) that it needs is missing.",
+                    "memory": "ended. The computer ran out of memory. Close other programs before you try again.",
+                    "full": "could not start, because the disk is full. Make room, then try again.",
+                    "rights": "could not start, because some files in its folder belong to another account or are protected.",
+                    "container": "could not start. What runs Windows games is damaged. Get it again below.",
+                    "network": "could not start, because a VPN or a firewall closes the network. Connect it or switch it off, then try again.",
+                    "windows": "could not start, because its small Windows is damaged. Before you remove it, copy your saves from its folder.",
+                    "graphics": "ended, and games can't use the graphics card. Look in the app Graphics if it needs a driver."}.get(how)
+            self.damaged = how == "container"
+            if text and how in ("stopped", "failed") and shutil.disk_usage(proton.HOME).free < 10**9:
                 text += " The disk is almost full. Make room, then try again."
             self.show_state(f"{self.opens()} {text}" if text else "")
 
