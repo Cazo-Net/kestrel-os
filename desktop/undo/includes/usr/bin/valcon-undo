@@ -598,6 +598,28 @@ def renew_caches(new):
     subprocess.run(["ldconfig"])  # libraries in /usr/local stayed
 
 
+def finish_boot(number):
+    """The last step of the initramfs: the start menu and kernels of the earlier system. A power cut can leave it undone."""
+    kept = SAVED / number
+    with contextlib.suppress(FileNotFoundError):
+        os.replace(BOOT / "grub/grub.cfg.valcon-undo", BOOT / "grub/grub.cfg")
+    for pattern in KERNEL_FILES:
+        for f in BOOT.glob(pattern):
+            if not (kept / f.name).exists():
+                f.unlink()
+
+
+def forget_note():
+    """What going back brought over is on the disk before the note goes, and the note doesn't return after a power cut.
+
+    With the note, the next start would bring everything over once more, over what the owner changed since.
+    """
+    if (STATE / "result").exists():
+        run("sync", "-f", "/")
+        (STATE / "result").unlink()
+        run("sync", "-f", "/")
+
+
 def after_undo():
     """First start after going back, before anything reads the accounts or connections."""
     # The initramfs left a note in the earlier system. It stays until this is done, so that a
@@ -608,6 +630,7 @@ def after_undo():
     report = {"ok": result.get("result") == "done", "error": result.get("error", ""), "problems": [],
               "interrupted": bool(grub_value("valcon_updating"))}
     if report["ok"]:
+        finish_boot(result["point"])
         with disk() as top:
             old, new = top / "@undo" / str(int(result["old"])) / "root", top / "@"
             # An update that was only cut off is welcome to return.
@@ -622,6 +645,9 @@ def after_undo():
             info = json.loads((old.parent / "info.json").read_text())
             write(old.parent / "info.json", json.dumps({**info, "time": int(time.time())}), 0o600)
             run("btrfs", "property", "set", "-ts", str(old), "ro", "true")
+            if result.get("left"):  # an earlier try, which never got the owner's data
+                with contextlib.suppress(OSError, subprocess.CalledProcessError):
+                    delete(top, int(result["left"]))
             write_menu(points(top))
             report["title"] = next((title(p) for p in points(top) if str(p["id"]) == result["point"]), "")
     STATE.mkdir(exist_ok=True)
@@ -629,7 +655,7 @@ def after_undo():
     run("grub-editenv", GRUBENV, "unset", "valcon_updating")
     RUN.mkdir(exist_ok=True)
     (RUN / "result").write_text(text)
-    (STATE / "result").unlink(missing_ok=True)
+    forget_note()
 
 
 def started():
@@ -641,6 +667,7 @@ def started():
         time.sleep(5)
         sessions = [s.split() for s in run("loginctl", "list-sessions", "--no-legend").splitlines()]
         steady = steady + 1 if state == "active" and any("seat0" in s for s in sessions) else 0
+    forget_note()  # if after_undo failed; from here on the owner works with this system
     # The other mark stays while apt works, and when another menu left an update that was cut off as it is.
     keep = UPDATING.exists() or started_by() == "other"
     run("grub-editenv", GRUBENV, "unset", "valcon_starting", *([] if keep else ["valcon_updating"]))
