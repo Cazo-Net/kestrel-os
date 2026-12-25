@@ -60,6 +60,8 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 
 ## Good to know
 
+- **First steps.** `valcon-tools NAME` says what a tool is for and shows a few commands from
+  [`examples.list`](examples.list). A tool's window from the Start menu opens with the same.
 - **Nuclei** uses the packaged checks. `/usr/bin/nuclei` says how to use newer ones. To find
   hidden callbacks, Nuclei can use public servers (`oast.*`), which then see your client's host
   names. That is off here; `NUCLEI_CALLBACKS=1 nuclei ...` turns it on.

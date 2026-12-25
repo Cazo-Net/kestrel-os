@@ -1,8 +1,8 @@
 #!/bin/sh
-# The window that a testing tool opens from the Start menu: run the tool, then leave a normal
-# command line, so that one can type the first real command right there.
-trap : INT	# Ctrl+C stops the tool, not the window
-"$@"
-trap - INT
+# The window that a testing tool opens from the Start menu: show what the tool NAME is for and
+# a few commands, then leave a normal command line to type the first one.
+valcon-tools "$1"
+# Hashcat has to say when it can't work on this computer yet.
+[ "$1" != hashcat ] || { echo; valcon-hashcat --version >/dev/null; }
 echo
 exec "${SHELL:-/bin/bash}"
