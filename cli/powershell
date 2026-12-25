@@ -1,0 +1,60 @@
+#!/bin/sh
+# Microsoft's PowerShell, for people who know it from Windows. Nobody needs it on Valcon.
+#
+#   powershell install | remove      as root; "valcon install powershell" starts it
+#
+# Microsoft's package source can bring nothing but PowerShell: the other packages in it are refused.
+# While it is installed, "valcon update" keeps it up to date. Removing it takes the source away too.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+export PATH LC_ALL DEBIAN_FRONTEND
+source=/etc/apt/sources.list.d/valcon-powershell.sources
+pin=/etc/apt/preferences.d/valcon-powershell
+quiet=/etc/profile.d/valcon-powershell.sh
+apt() { apt-get -q -y -o DPkg::Lock::Timeout=300 -o APT::Update::Error-Mode=any "$@"; }
+
+[ "$(id -u)" = 0 ] || { echo "This needs an administrator." >&2; exit 1; }
+case ${1:-} in
+install)
+	[ ! -x /usr/bin/pwsh ] || { echo "PowerShell is installed already. Start it with: pwsh"; exit 0; }
+	umask 022
+	trap 'rm -f "$source" "$pin" "$quiet"; echo "PowerShell was not installed." >&2; exit 1' EXIT
+	cat > "$pin" <<-END
+		Package: *
+		Pin: origin packages.microsoft.com
+		Pin-Priority: -1
+
+		Package: powershell
+		Pin: origin packages.microsoft.com
+		Pin-Priority: 500
+	END
+	cat > "$source" <<-END
+		# Written by "valcon install powershell"
+		Types: deb
+		URIs: https://packages.microsoft.com/debian/13/prod
+		Suites: trixie
+		Components: main
+		Architectures: amd64
+		Signed-By: /usr/lib/valcon-cli/microsoft.asc
+	END
+	echo "# Without this, PowerShell reports to Microsoft how it is used.
+export POWERSHELL_TELEMETRY_OPTOUT=1" > "$quiet"
+	apt update
+	apt install --no-remove powershell
+	trap - EXIT
+	echo "PowerShell is installed. Start it with: pwsh"
+	echo "Log out and in once before that, so that it does not report to Microsoft how it is used."
+	;;
+remove)
+	apt purge powershell
+	rm -f "$source" "$pin" "$quiet"
+	# Its lists would stay behind.
+	rm -f /var/lib/apt/lists/packages.microsoft.com_*
+	echo "PowerShell is removed."
+	;;
+*)
+	sed -n '4s/^# *//p' "$0" >&2
+	exit 2
+	;;
+esac

@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Several screens keep their places when one of them changes. Needs Valcon's files where the image has them."""
+import sys
+import unittest
+
+sys.path[:0] = ["/usr/lib/valcon-settings", "/usr/lib/valcon"]
+sys.dont_write_bytecode = True
+
+from pages import display
+
+
+def screen(name, x, y, wide, high, scale=1, priority=1, enabled=True, rotation=1):
+    modes = [{"id": "1", "size": {"width": wide, "height": high}}, {"id": "2", "size": {"width": 1280, "height": 720}}]
+    return {"name": name, "enabled": enabled, "modes": modes, "currentModeId": "1", "pos": {"x": x, "y": y}, "scale": scale,
+            "priority": priority, "rotation": rotation}
+
+
+class Screens(unittest.TestCase):
+    laptop = screen("eDP-1", 0, 0, 1920, 1080)
+    beside = screen("DP-1", 1920, 0, 2560, 1440, priority=2)
+    above = screen("DP-1", 0, 0, 2560, 1440, priority=2)
+    below = screen("eDP-1", 320, 1440, 1920, 1080)
+
+    def test_the_next_screen_follows(self):
+        both = [self.laptop, self.beside]
+        self.assertEqual(display.side_by_side(both, "eDP-1", {"scale": 1.5}), ["output.DP-1.position.1280,0"])
+        self.assertEqual(display.side_by_side(both, "eDP-1", {"rotation": 2}), ["output.DP-1.position.1080,0"])
+        self.assertEqual(display.side_by_side(both, "eDP-1", {"currentModeId": "2"}), ["output.DP-1.position.1280,0"])
+        self.assertEqual(display.side_by_side([self.above, self.below], "DP-1", {"scale": 2}), ["output.eDP-1.position.320,720"])
+
+    def test_nothing_else_moves(self):
+        both = [self.laptop, self.beside]
+        self.assertEqual(display.side_by_side(both, "DP-1", {"scale": 2}), [])
+        self.assertEqual(display.side_by_side(both, "eDP-1", {}), [])       # the refresh rate alone
+        mirrored = screen("DP-1", 0, 0, 1920, 1080, priority=2)
+        self.assertEqual(display.side_by_side([self.laptop, mirrored], "eDP-1", {"scale": 1.5}), [])
+        self.assertEqual(display.side_by_side([self.laptop], "eDP-1", {"scale": 1.5}), [])
+
+    def test_on_and_off(self):
+        off = screen("DP-1", 0, 0, 2560, 1440, enabled=False, priority=0)
+        off["currentModeId"] = ""
+        self.assertEqual(display.side_by_side([self.laptop, off], "DP-1", {"enabled": True}), ["output.DP-1.position.1920,0"])
+        self.assertEqual(display.side_by_side([self.laptop, self.beside], "eDP-1", {"enabled": False}), ["output.DP-1.position.0,0"])
+
+    def test_going_back(self):
+        off = screen("DP-1", 0, 0, 2560, 1440, enabled=False, priority=0)
+        self.assertIn("output.DP-1.disable", display.as_now([self.laptop, off]))
+        second = {**self.laptop, "priority": 2}
+        first = {**self.beside, "priority": 1}
+        self.assertEqual(display.as_now([second, first])[-2:], ["output.DP-1.priority.1", "output.eDP-1.priority.2"])
+        self.assertIn("output.DP-1.position.1920,0", display.as_now([second, first]))
+
+
+if __name__ == "__main__":
+    unittest.main()

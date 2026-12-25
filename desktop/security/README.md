@@ -23,8 +23,8 @@ off, leaving a part out or allowing a device always asks for one.
 | `firewall` | Drops every new incoming and forwarded connection, on top of the everyday firewall | Reverse shells, callback listeners, file sharing, networks of virtual machines and containers |
 | `usb` | USB devices that are plugged in later stay off until they are allowed | USB sticks, phones and adapters, until each is allowed |
 | `lock` | The screen locks after 2 minutes and after sleep, whatever a user's own settings say | Watching a scan without touching the computer |
-| `services` | Bluetooth, printing, discovery, SSH and file sharing are stopped and masked | Bluetooth devices, network printers, remote login |
-| `kernel` | Only root may debug programs; io_uring, kernel addresses and old terminal drivers are closed | `gdb` and `strace` without `sudo`, performance tools |
+| `services` | Bluetooth, printing, discovery, SSH and file sharing are stopped and masked | Bluetooth devices, printing, remote login |
+| `kernel` | Only root may debug programs; io_uring, kernel addresses and old terminal drivers are closed; programs that slow down the whole computer with split locks are held back | `gdb` and `strace` without `sudo`, performance tools. A few games crawl |
 | `browser` | Firefox runs in bubblewrap with only its settings and Downloads, and a filtered message bus | Opening or uploading files from other folders in Firefox |
 
 Scans that the tester starts keep working, because outgoing traffic is not limited.
@@ -33,7 +33,8 @@ For everyone, also without the mode, this part of the image installs AppArmor wi
 Debian's profiles, keeps programs from looking inside unrelated programs, hides kernel
 addresses, and stops programs from loading modules into the sound server. Old terminal drivers load only for
 root, and ICMP redirects, with which another computer in the network could pull traffic to itself, are ignored.
-Programs also get the most random memory addresses that Linux offers.
+Programs also get the most random memory addresses that Linux offers. If a program that you built with
+GCC's ThreadSanitizer stops with "unexpected memory mapping", start it with `setarch -R ./program`.
 io_uring stays open outside the mode until Steam and a game have been tried without it.
 
 ## It can't lock the owner out
@@ -90,9 +91,9 @@ loads it only if the running Linux has the fix. So it opens by itself after the 
 
 This works all the time too. Any program can make Linux load a driver by asking for its protocol or file system, and
 many holes that make a program root were in drivers that hardly anyone uses. `/usr/lib/modprobe.d/valcon-rare.conf`
-stops that for 68 of them, such as SCTP, RxRPC, ATM, JFS and UFS. Usual disks, VPNs, Bluetooth and games don't need them.
+stops that for 65 of them, such as SCTP, RxRPC, ATM and UFS. Usual disks, VPNs, Bluetooth and games don't need them.
 
-What you may notice: a program that uses SCTP says "Protocol not supported", and an old disk with JFS, UFS or Minix
+What you may notice: a program that uses SCTP says "Protocol not supported", and an old disk with UFS or Minix
 "unknown filesystem type". Load the driver by its name and try again; it stays until the next start:
 
     sudo modprobe sctp

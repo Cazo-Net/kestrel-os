@@ -52,6 +52,7 @@ KERNEL = {
     "kernel/perf_event_paranoid": "3",      # no performance events for users
     "kernel/io_uring_disabled": "2",        # often used to attack the kernel
     "dev/tty/ldisc_autoload": "0",          # don't load old terminal drivers on request
+    "kernel/split_lock_mitigate": "1",      # hold back programs that slow down the whole computer; games want it off
 }
 FIREFOX = pathlib.Path("/usr/lib/firefox-esr/firefox-esr")
 FIREFOX_MENU = pathlib.Path("/usr/share/applications/firefox-esr.desktop")
@@ -315,7 +316,7 @@ class Services:
     id = "services"
     title = "Bluetooth and sharing off"
     changes = "Bluetooth, printer and network discovery, remote login and file sharing are stopped and can't start."
-    stops = "Bluetooth headphones and mice, network printers, and logging in to this computer from another one."
+    stops = "Bluetooth headphones and mice, printing, and logging in to this computer from another one."
 
     def wanted(self, state):
         return [s for s in SERVICES if not (s == "bluetooth.service" and state["keep_bluetooth"])]

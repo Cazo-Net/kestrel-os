@@ -20,6 +20,7 @@ from fake_platforms import BUGCROWD, ENGAGEMENT, HACKERONE, Fake, scope  # noqa:
 from PySide6.QtCore import QUrl  # noqa: E402
 from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit, QMessageBox  # noqa: E402
 
+from valcon_ai import program  # noqa: E402
 from valcon_ai.scope import Scope, ScopeError  # noqa: E402
 from valcon_recon import bounty, bounty_page, drafts, hunt_look, platforms, recon as core, settings, space as spaces, window  # noqa: E402
 
@@ -265,17 +266,20 @@ class Keeping(Home):
         checks = pathlib.Path(self.home) / "checks"
         (checks / "http").mkdir(parents=True)
         for name, text in (("plain", "http:\n  - raw:\n"), ("mixed", "http:\n  - raw:\njavascript:\n  - code: |\n"), ("digest", "http:\n    digest-username: a\n"),
-                           ("bare", "http:\n  - raw:\n      - |+\n        GET / HTTP/1.0\n")):
+                           ("bare", "http:\n  - raw:\n      - |+\n        GET / HTTP/1.0\n"),
+                           ("hidden", "http:\n  - raw:\n      - |+\n        GET /  HTTP/1.1\n        Host: a\n\n        GET /b HTTP/1.1\n\n    unsafe: true\n"),
+                           ("two", "http:\n  - raw:\n      - |\n        GET / HTTP/1.1\n\n      - | # then\n        GET /b HTTP/1.1\n\n    unsafe: true\n")):
             (checks / f"http/{name}.yaml").write_text(text)
         self.addCleanup(mock.patch.stopall)
-        mock.patch.object(core, "TEMPLATES", str(checks)).start()
+        mock.patch.object(program, "TEMPLATES", str(checks)).start()
         for stage in (core.SECOND[1], core.SECOND[3]):
             argv, _ = r.command(stage)
             self.assertEqual(argv[argv.index("-H") + 1], "X-Bug-Bounty: me")
-            self.assertEqual(argv[argv.index("-rl") + 1], "5")
+            self.assertEqual(argv[argv.index("-rl") + 1], "5" if stage.key == "web" else "1")
+        self.assertEqual(argv[argv.index("-rld") + 1], "200ms")
         self.assertEqual(argv[argv.index("-ept") + 1], "tcp,javascript,websocket")   # Nuclei can't put the header in these
         out = argv[argv.index("-et") + 1].split(",")
-        self.assertEqual([f.removeprefix(f"{checks}/") for f in out], ["network", "javascript", "websocket", "http/bare.yaml", "http/digest.yaml", "http/mixed.yaml"])
+        self.assertEqual([f.removeprefix(f"{checks}/") for f in out], ["network", "javascript", "websocket", "http/bare.yaml", "http/digest.yaml", "http/hidden.yaml", "http/mixed.yaml"])
         r.program["header"] = ""
         self.assertNotIn("-ept", r.command(core.SECOND[-1])[0])
 
@@ -564,6 +568,9 @@ class Reports(Served):
         self.assertIn("What an attacker gains from it", missing)
 
     def test_text_from_a_target_stays_in_its_block(self):
+        serious = drafts.Draft(summary="x", severity="high")
+        self.assertIn("## Severity\n\nHigh", drafts.whole(serious))      # by email there is no field for it
+        self.assertNotIn("Severity", drafts.whole(serious, "bugcrowd"))
         text = drafts.whole(drafts.Draft(evidence="```\n# Not a title\n````", target="a`b"))
         self.assertIn("`````\n```\n# Not a title\n````\n`````", text)
         self.assertIn("`a%60b`", text)

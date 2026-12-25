@@ -13,7 +13,7 @@ runs in the background, except for one sleeping thread in the window manager.
 | The bar freezes | `Meta+Shift+Q` with no app active, or **Restart the Bar and Desktop** in the launcher |
 | The window manager crashes, or hangs for 30 seconds | It starts again. Apps made with Qt, such as Valcon's own, stay open. Others, such as Firefox and games, close |
 | Sound or network stops | It starts again, however often |
-| An app fills the memory | The kernel ends the process that uses the most, such as one browser tab, before the computer freezes |
+| An app fills the memory | The kernel ends the process that uses the most, such as one browser tab, before the computer freezes. If that was a game, a message says so |
 
 Nothing is closed without a question, with one exception: when memory runs out there is no
 time to ask. The screen stays locked if the window manager crashes behind the lock screen.

@@ -3,5 +3,5 @@
 # unfinished. Without this the next start would ask whether to undo an update.
 [ "$1" = post ] || exit 0
 case ${SYSTEMD_SLEEP_ACTION:-$2} in
-	*hibernate) grub-editenv /boot/grub/grubenv unset valcon_starting ;;
+	*hibernate | hybrid-sleep) grub-editenv /boot/grub/grubenv unset valcon_starting ;;
 esac

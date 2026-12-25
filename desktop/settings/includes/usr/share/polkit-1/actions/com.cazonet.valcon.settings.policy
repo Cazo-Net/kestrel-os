@@ -39,6 +39,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">typing</annotate>
   </action>
+  <action id="com.cazonet.valcon.settings.controllers">
+    <description>Let Steam change what controllers do</description>
+    <message>Enter your password to change what Steam may do with controllers. While it is on, every program that you run can type and click in your other windows.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/admin</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">controllers</annotate>
+  </action>
   <action id="com.cazonet.valcon.settings.discovery">
     <description>Find printers and scanners on the network</description>
     <message>Enter your password to change whether Valcon looks for printers and scanners on the network. While it does, other devices can see this computer's name.</message>
@@ -85,6 +97,17 @@
       <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/hibernate</annotate>
+  </action>
+  <action id="com.cazonet.valcon.settings.screen-rest">
+    <description>Let the screen rest between two pictures</description>
+    <message>Enter your password to change how the graphics card feeds the screen.</message>
+    <icon_name>valcon-settings</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/valcon-settings/screen-rest</annotate>
   </action>
   <action id="com.cazonet.valcon.settings.history">
     <description>Show what happened to this computer</description>

@@ -17,6 +17,7 @@ import tempfile
 import time
 import unicodedata
 
+import bridges
 from games import look_after, wine_servers
 from valcon_apps.addon import Problem, download, say, span, tell
 from valcon_apps.launch import fastest
@@ -37,9 +38,11 @@ FREE_GB = 5  # what the download, the unpacked files and the first small Windows
 BATTLENET = "Battle.net"
 # Blizzard's own address. The file changes with each version, so there is no checksum to compare it with.
 BATTLENET_SETUP = "https://downloader.battle.net/download/getInstallerForGame?os=win&gameProgram=BATTLENET_APP&version=Live"
+# Under these stores, GE-Proton turns on what their launchers need. By the name that people give the launcher, see plain().
+STORES = {"battlenet": "battlenet", "eaapp": "ea", "ubisoftconnect": "ubisoft"}
 # Programs that come with games but don't start them.
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|report|update|helper|service|readme|manual|"
-                     r"support|website|web site|license|eula|folder", re.I)
+                     r"support|website|web site|license|eula|folder|app recovery", re.I)
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}  # what every Windows folder has
 
 
@@ -59,7 +62,7 @@ def current():
 
 
 def environment(folder, number="umu-default", store="none"):
-    return {**os.environ, "WINEPREFIX": str(folder), "PROTONPATH": str(versions()[0]), "GAMEID": number, "STORE": store}
+    return {**bridges.environment(), **os.environ, "WINEPREFIX": str(folder), "PROTONPATH": str(versions()[0]), "GAMEID": number, "STORE": store}
 
 
 def fetch():
@@ -113,7 +116,7 @@ def plain(name):
 
 def fixes(name):
     """The number and the store under which this version of Proton knows fixes for the game with this name."""
-    place, wanted, known = versions()[0] / "protonfixes", plain(name), ("umu-default", "none")
+    place, wanted, known = versions()[0] / "protonfixes", plain(name), ("umu-default", STORES.get(plain(name), "none"))
     if not wanted:
         return known
     with contextlib.suppress(OSError, csv.Error), open(place / "umu-database.csv", newline="", encoding="utf-8") as file:
@@ -180,7 +183,8 @@ class Game:
         if not found:
             files = [file for folder in drive.glob("*") if folder.name not in ("windows", "users", "ProgramData")
                      for file in folder.rglob("*") if file.suffix.lower() == ".exe" and not HELPERS.search(file.stem)
-                     and file.is_file() and not OWN.intersection(part.lower() for part in file.relative_to(drive).parts)]
+                     and file.is_file() and not OWN.intersection(part.lower() for part in file.relative_to(drive).parts)
+                     and not any(part.startswith(".") for part in file.relative_to(drive).parts)]  # half unpacked by Battle.net's installer
             for file in sorted(files, key=lambda file: -file.stat().st_size)[:8]:
                 found.setdefault(file.stem, file)
         return found
@@ -273,6 +277,18 @@ def close():
                 os.kill(number, signal.SIGKILL)
 
 
+def forget_unfinished(folder):
+    """An installer that was stopped can leave a note that Windows goes on with it at the next start. Then the old one and the new
+    one run at once, and both fail. The EA app's does this, like others that are made with WiX."""
+    note = folder / "system.reg"
+    with contextlib.suppress(FileNotFoundError):
+        old = note.read_bytes()
+        if (new := re.sub(rb'(?m)^"[^"\n]*"="[^\n]*/burn\.runonce"\r?\n', b"", old)) != old:
+            changed = note.with_suffix(".new")
+            changed.write_bytes(new)
+            changed.replace(note)
+
+
 def run(links):
     """Play a game, or install it if that was not done yet or is asked for "again", and wait until it ends."""
     if running():
@@ -285,10 +301,14 @@ def run(links):
     if not file or not pathlib.Path(file).exists():
         return 0  # the window asks for it
     game.save(played=time.time())
+    if installs:
+        forget_unfinished(game.folder)
     place = pathlib.Path(file).parent
     code = look_after(subprocess.Popen(fastest(str(UMU), file), env=environment(game.folder, *fixes(game.name)), cwd=place), servers)
     if installs:
-        if not game.start and len(found := game.programs()) == 1:
-            game.save(start=str(*found.values()))
+        found = list(game.programs().values())
+        # An installer makes its menu entries last. A program without one may be all that a stopped installer has left.
+        if not game.start and len(found) == 1 and found[0].suffix == ".lnk":
+            game.save(start=str(found[0]))
         return 0  # installers end with all kinds of numbers
     return code

@@ -228,7 +228,8 @@ def main():
 
 
 def attack(vm, check):
-    _, out = vm.run("/usr/sbin/sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict net.core.bpf_jit_harden dev.tty.ldisc_autoload "
+    # Only root can read the two about addresses.
+    _, out = vm.run("sudo sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict net.core.bpf_jit_harden dev.tty.ldisc_autoload "
                     "vm.mmap_rnd_bits vm.mmap_rnd_compat_bits; cat /proc/sys/net/ipv[46]/conf/*/accept_redirects | sort -u")
     check("Everyone has basic kernel protection", out.split() == ["1", "1", "1", "0", "32", "16", "0"], out.replace("\n", " "))
     _, out = vm.run("python3 -c 'import socket; socket.socket(33, 2, 2)' 2>&1 | tail -n 1; grep -c '^rxrpc ' /proc/modules")

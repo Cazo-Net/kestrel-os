@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -90,6 +91,8 @@ class Gaming(AddonCase):
 
         # Removal must not depend on anything in the account's home folder, where a game can delete it.
         self.assertEqual(sh("runuser -u gaming -- find /home/gaming -mindepth 1 -delete").returncode, 0)
+        # Add-ons from before 25 December 2026 also left this file, which Valcon has for everyone now.
+        pathlib.Path("/etc/modules-load.d/valcon-gaming.conf").write_text("ntsync\n")
         self.works(tool("remove", "--delete-games"))
         self.same_as(self.before)
 
@@ -221,11 +224,25 @@ class Gaming(AddonCase):
         first, second = frames.monitors(json.dumps({"outputs": outputs}))
         self.assertEqual((first.speed, first.fastest, first.fastest_mode, first.follows), (59.95, 143.97, "b", False))
         self.assertEqual((second.speed, second.fastest, second.follows), (60, 60, None))
+        self.assertEqual(frames.limits([]), [0, 30, 60])
+        self.assertEqual(frames.limits([second], 75), [0, 30, 60, 75])  # also one that the user typed
+        first.speed = first.fastest  # just below that, or it can't wait for the game, as it does from the next one on
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 141])
+        self.assertEqual(frames.limits([second, first]), [0, 30, 60, 120, 141])  # the faster one counts too
         frames.prepare()
-        frames.prepare()  # must not switch it on again, if the user switched it off
+        frames.follow_games()  # must not switch it on again, if the user switched it off
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 144])
         first.use_fastest()
         calls = [line for line in (folder / "calls").read_text().splitlines() if line != "--json"]
         self.assertEqual(calls, ["output.DP-1.vrrpolicy.automatic", "output.DP-1.mode.b"])
+
+        frames.SEEN.unlink()
+        always = frames.Monitor("DP-1", 2560, 1440, 144, 144, "b", True)
+        with mock.patch.object(frames, "ask", return_value=[always]):
+            frames.follow_games()  # leaves a monitor alone that waits already, also outside of games
+        self.assertEqual((len((folder / "calls").read_text().splitlines()), frames.seen()), (len(calls) + 2, ["DP-1"]))
+        with mock.patch.object(frames.subprocess, "run", side_effect=subprocess.TimeoutExpired("kscreen-doctor", 5)):
+            self.assertEqual((frames.ask(), always.follow(True)), ([], False))  # KDE is too busy to answer
 
     def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
         # Stand-ins for logind and the display manager, which a container does not have.
@@ -578,9 +595,38 @@ class Flatpaks(ContainerCase):
     def test_heroic_runs_when_flatpak_says_so(self):
         with mock.patch.object(self.flatpaks.subprocess, "run") as run:
             run.return_value.stdout = "812\torg.gimp.GIMP\n991\tcom.heroicgameslauncher.hgl\n"
-            self.assertEqual(self.heroic.running(), 991)
+            with mock.patch.object(self.flatpaks.pathlib.Path, "exists", return_value=True):
+                self.assertEqual(self.heroic.running(), 991)
             run.return_value.stdout = "812\torg.gimp.GIMP\n"
             self.assertIsNone(self.heroic.running())
+            # Flatpak names Heroic's own process after its end too, while a game that it started goes on.
+            ended = subprocess.Popen(["true"])
+            ended.wait()
+            run.return_value.stdout = f"{ended.pid}\tcom.heroicgameslauncher.hgl\n{os.getpid()}\tcom.heroicgameslauncher.hgl\n"
+            self.assertEqual(self.heroic.running(), os.getpid())
+
+    def test_a_game_that_outlives_heroic_is_waited_for(self):
+        script(self.home / "flatpak-program", "exit 0")
+        game = subprocess.Popen(["sleep", "2"])
+        threading.Thread(target=game.wait, daemon=True).start()
+        self.enterContext(mock.patch.object(self.flatpaks, "fastest", return_value=[self.home / "flatpak-program"]))
+        self.enterContext(mock.patch.object(self.flatpaks, "store"))
+        self.enterContext(mock.patch.multiple(self.heroic, showing=lambda: False, games=set, running=lambda: game.pid if game.poll() is None else None))
+        self.assertEqual(self.heroic.run([]), 0)
+        self.assertIsNotNone(game.poll())
+
+    def test_a_link_goes_to_the_heroic_that_is_open(self):
+        tool, asked = load(), self.home / "asked"
+        script(self.home / "flatpak", f"echo \"$@\" >> {asked}")
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
+        self.enterContext(mock.patch.multiple(tool, playing=lambda: True, window=mock.Mock(side_effect=AssertionError("a window"))))
+        self.enterContext(mock.patch.multiple(tool.HEROIC, ready=lambda: True, showing=lambda: True))
+        for links in (["heroic://launch?appName=a&runner=gog"], []):
+            with self.assertRaises(SystemExit) as end:
+                tool.play(["heroic", *links])
+            self.assertEqual(end.exception.code, 0)
+        self.assertEqual(asked.read_text().splitlines(), ["run --user com.heroicgameslauncher.hgl heroic://launch?appName=a&runner=gog",
+                                                          "run --user com.heroicgameslauncher.hgl"])
 
 
 class Sandboxed(ContainerCase):
@@ -735,6 +781,8 @@ class Proton(ContainerCase):
         self.assertEqual(self.proton.fixes("God of War: Ragnarok"), ("umu-2322010", "egs"))
         for name in ("Another game", "", "!"):
             self.assertEqual(self.proton.fixes(name), ("umu-default", "none"))
+        for name, store in (("Battle.net", "battlenet"), ("EA app", "ea"), ("EAapp", "ea"), ("Ubisoft Connect", "ubisoft")):
+            self.assertEqual(self.proton.fixes(name), ("umu-default", store))
 
     def test_the_name_is_guessed_from_the_file(self):
         for file, told in {"/a/setup_dead_space_1.0.2_(64bit).exe": ("Dead Space", True), "/a/Dead Space/game.msi": ("Game", True),
@@ -747,6 +795,77 @@ class Proton(ContainerCase):
         self.assertEqual(self.proton.guess(file), ("AssaultCube", False))
         file.write_bytes(b'MZ name="Nullsoft.NSIS.exehead"')  # an installer that doesn't say so in its name
         self.assertEqual(self.proton.guess(file), ("AssaultCube", True))
+
+    def steam_has(self, *parts, state=4, library=None):
+        """Put Valve's parts for Linux of the anti-cheats where Steam does. A library is a folder for games on another disk."""
+        import bridges
+        steam = self.home / "steam"
+        self.enterContext(mock.patch.object(bridges.steam, "STEAM", steam))
+        self.enterContext(mock.patch.object(bridges, "HOME", self.home))
+        (steam / "steamapps").mkdir(parents=True, exist_ok=True)
+        (steam / "steamapps/libraryfolders.vdf").write_text(f'"libraryfolders"\n{{\n"0"\n{{\n"path"\t\t"{library or steam}"\n}}\n}}\n')
+        for bridge in bridges.BRIDGES:
+            if bridge.guard in parts:
+                place = (library or steam) / "steamapps/common" / f"Proton {bridge.guard} Runtime"
+                (place / bridge.inside).mkdir(parents=True)
+                (place.parents[1] / f"appmanifest_{bridge.number}.acf").write_text(
+                    f'"AppState"\n{{\n"appid"\t\t"{bridge.number}"\n"StateFlags"\t\t"{state}"\n"installdir"\t\t"{place.name}"\n}}\n')
+        return bridges
+
+    def test_proton_is_told_where_the_anti_cheats_parts_are(self):
+        self.have(f'echo "$PROTON_EAC_RUNTIME|$PROTON_BATTLEYE_RUNTIME|$PRESSURE_VESSEL_FILESYSTEMS_RO" >> {self.home}/told')
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        disk = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.steam_has()
+        self.proton.run([game.key])
+        self.steam_has("Easy Anti-Cheat")
+        self.proton.run([game.key])
+        shutil.rmtree(self.home / "steam")
+        self.steam_has("BattlEye", library=disk)
+        self.proton.run([game.key])
+        battleye = disk / "steamapps/common/Proton BattlEye Runtime"
+        self.assertEqual((self.home / "told").read_text().splitlines(), [
+            "||", f"{self.home}/steam/steamapps/common/Proton Easy Anti-Cheat Runtime||", f"|{battleye}|{battleye}"])
+        with mock.patch.dict(os.environ, PROTON_BATTLEYE_RUNTIME="/own"):  # what the user has set stays
+            self.assertEqual(self.proton.environment(game.folder)["PROTON_BATTLEYE_RUNTIME"], "/own")
+
+    def test_a_part_that_is_still_downloading_does_not_count(self):
+        bridges = self.steam_has("Easy Anti-Cheat", state=1026)
+        self.assertEqual(bridges.environment(), {})
+
+    def test_a_note_can_not_lead_out_of_steam_s_folder(self):
+        bridges = self.steam_has("Easy Anti-Cheat")
+        note = self.home / "steam/steamapps/appmanifest_1826330.acf"
+        for folder in ("..", "../../../elsewhere", "/etc"):
+            (self.home / "steam/steamapps/common" / folder / "v2/lib64").mkdir(parents=True, exist_ok=True) if folder[0] != "/" else None
+            note.write_text(f'"StateFlags" "4"\n"installdir" "{folder}"\n')
+            self.assertEqual(bridges.environment(), {})
+
+    def test_the_anti_cheat_of_a_game_is_found_far_from_its_launcher(self):
+        bridges = self.steam_has("BattlEye")
+        game = self.proton.add("Star Citizen", "/setup.exe", True)
+        inside = game.folder / "drive_c/Program Files/Roberts Space Industries"
+        for name in ("RSI Launcher/RSI Launcher.exe", "StarCitizen/LIVE/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe"):
+            (inside / name).parent.mkdir(parents=True)
+            (inside / name).touch()
+        self.assertEqual([part.guard for part in bridges.missing(game.folder, inside / "RSI Launcher/RSI Launcher.exe")], ["Easy Anti-Cheat"])
+        other = self.home / "Other"  # it was never installed, but only unpacked
+        (other / "BattlEye").mkdir(parents=True)
+        (other / "Other.exe").write_bytes(b"MZ")
+        game = self.proton.add("Other", other / "Other.exe", False)
+        self.assertEqual([part.guard for part in bridges.used_by(game.folder, game.start)], ["BattlEye"])
+        self.assertEqual(bridges.missing(game.folder, game.start), [])
+
+    def test_a_large_game_does_not_hold_up_the_window(self):
+        bridges = self.steam_has()
+        game = self.proton.add("Large", "/large.exe", False)
+        for number in range(60):
+            (game.folder / f"drive_c/Large/{number}/a/b/c").mkdir(parents=True)
+        (game.folder / "drive_c/Large/z/BattlEye").mkdir(parents=True)
+        with mock.patch.object(bridges, "FOLDERS", 20), mock.patch.object(bridges.os, "scandir", wraps=os.scandir) as asked:
+            bridges.used_by(game.folder)
+        self.assertLessEqual(asked.call_count, 20)
 
     def test_a_game_is_installed_and_then_played(self):
         self.have(f"""echo "$1|$WINEPREFIX|$GAMEID|$STORE|$PWD" >> {self.home}/started
@@ -778,6 +897,34 @@ class Proton(ContainerCase):
             (drive / name).parent.mkdir(parents=True, exist_ok=True)
             (drive / name).write_bytes(bytes(size))
         self.assertEqual(list(game.programs()), ["Game", "Small"])
+
+    def test_the_ea_app_starts_with_its_own_entry(self):
+        game = self.proton.add("EA app", "/setup.exe", True)
+        menu = game.folder / "drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/EA"
+        menu.mkdir(parents=True)
+        for name in ("App Recovery", "EA", "EA app Updater", "EA Error Reporter"):
+            (menu / f"{name}.lnk").touch()
+        self.assertEqual(list(game.programs()), ["EA"])
+
+    def test_a_stopped_installer_can_run_again(self):
+        """Battle.net's leaves programs that can't start, and the EA app's a note that makes the next try fail."""
+        self.have("""cp "$WINEPREFIX/system.reg" "$WINEPREFIX/seen"
+            place="$WINEPREFIX/drive_c/Program Files (x86)/Battle.net"; mkdir -p "$place/.battle.net/.extract"
+            touch "$place/.battle.net/.extract/Battle.net Launcher.exe"\n[ ! -e "$WINEPREFIX/more" ] || touch "$place/Half.exe"\n""")
+        setup = self.home / "setup.exe"
+        setup.touch()
+        game = self.proton.add("EA app", setup, True)
+        others = b'[Software\\\\RunOnce] 1\n"Other"="C:\\\\other.exe /burn"\n'
+        note = b'"{3776fc02}"="\\"C:\\\\ProgramData\\\\Package Cache\\\\EAappInstaller.exe\\" /burn.runonce"\n'
+        (game.folder / "system.reg").write_bytes(others + note + b"\n[Next] 2\n")
+        self.proton.run([game.key])
+        self.assertEqual((game.folder / "seen").read_bytes(), others + b"\n[Next] 2\n")
+        game, = self.proton.games()
+        self.assertEqual((game.start, game.programs()), (None, {}))
+        (game.folder / "more").touch()
+        self.proton.run([game.key])
+        game, = self.proton.games()
+        self.assertEqual((game.start, list(game.programs())), (None, ["Half"]))  # so the window asks
 
     def test_a_damaged_note_hides_only_its_game(self):
         self.proton.add("One", "/one.exe", False)
@@ -1204,7 +1351,12 @@ class Window(WindowCase):
             place.parent.mkdir(parents=True, exist_ok=True)
             place.touch()
         self.window.come("proton")
-        self.assertIn("Dead Space is installed.", self.reads())
+        self.assertIn("If its installer was stopped, run it again.", self.reads())
+        self.press("Choose")
+        self.press("Run its installer again")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton dead-space again")
+        self.window.come("proton")
         self.press("Choose")
         self.press("Dead Space")
         self.assertIn("Dead Space is ready.", self.reads())
@@ -1222,6 +1374,37 @@ class Window(WindowCase):
         self.press("Remove it")
         self.assertFalse(game.folder.exists())
         self.assertIn("Add a game from its installer", self.reads())
+
+    def test_the_gaming_home_gets_an_anti_cheat_s_part_through_steam(self):
+        self.windows_games()
+        (self.place / "ready-proton").touch()
+        import bridges
+        missing = self.enterContext(mock.patch.object(bridges, "missing", return_value=[bridges.BRIDGES[0]]))
+        ready = self.enterContext(mock.patch.object(self.steam, "ready", return_value=False))
+        self.enterContext(mock.patch.object(self.steam, "running", return_value=None))
+        self.proton.add("Star Citizen", self.file, False)
+        self.window.come("proton")
+        self.assertIn("Star Citizen uses Easy Anti-Cheat.", self.reads())
+        self.press("Get it in Steam")
+        self.assertIn("Get Steam first. It brings Easy Anti-Cheat's part for Linux.", self.reads())
+        ready.return_value = True
+        self.answers()
+        self.window.come("proton")
+        self.press("Get it in Steam")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play steam://install/1826330")
+        self.answers()
+        self.window.come("proton")
+        self.press("Play without it")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton star-citizen")
+        missing.return_value = []
+        self.window.come("proton")
+        self.assertIn("Star Citizen is ready.", self.reads())
+        missing.return_value = [bridges.BRIDGES[1]]
+        self.proton.add("Destiny 2", self.file, False)
+        self.window.come("proton")
+        self.assertIn("Destiny 2 is ready. Its maker doesn't allow Linux online.", self.reads())
 
     def test_the_gaming_home_shows_which_shooters_run(self):
         self.go_home()

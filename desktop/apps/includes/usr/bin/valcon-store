@@ -23,6 +23,11 @@ if sys.argv[1:] and sys.argv[1].lower().endswith((".exe", ".msi")):
     if apps.opens_at_once(sys.argv[1].removeprefix("--open=")):   # this program ran here before
         os.execv("/usr/bin/valcon-windows", ["valcon-windows", "open", sys.argv[1].removeprefix("--open=")])
 
+if sys.argv[1:] and sys.argv[1].startswith("--open=/"):
+    from valcon_linux import apps
+    if apps.opens_at_once(sys.argv[1].removeprefix("--open=")):
+        os.execv("/usr/bin/valcon-linux-app", ["valcon-linux-app", "open", sys.argv[1].removeprefix("--open=")])
+
 from valcon_apps import single, ui
 from valcon_store.window import Window
 

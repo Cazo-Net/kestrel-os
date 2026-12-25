@@ -4,6 +4,8 @@ from functools import partial
 
 from PySide6.QtWidgets import QFileDialog
 
+import bridges
+import can_run
 import proton
 import steam
 from valcon_apps.scene import Field, Link, Main, Switch, Words
@@ -43,11 +45,19 @@ class ProtonPages:
                      Link(f"Change {game.name}", self.show_game)]
         file = game.start or game.setup
         if not game.start and game.programs():
-            text, button = f"{game.name} is installed. Choose what starts it.", Main("Choose", self.show_programs)
+            text, button = f"Choose what starts {game.name}. If its installer was stopped, run it again.", Main("Choose", self.show_programs)
         elif not file or not pathlib.Path(file).exists():
             text, button = f"{game.name} is not where it was.", Main("Find it", self.find_program)
         elif game.start:
             text, button = f"{game.name} is ready.", Main("Play", self.play)
+            listed = can_run.by_name(game.name)
+            if listed and listed.status in ("refuses", "fails"):  # no part for Linux helps then
+                text += f" {can_run.short(listed)}. What you play alone may still work."
+            elif missing := bridges.missing(game.folder, file):
+                guard = missing[0].guard
+                text = f"{game.name} uses {guard}. Its part for Linux is free and comes from Valve, through Steam. When Steam has it, come back here."
+                button = Main("Get it in Steam", partial(self.open_in_steam, bridges.page(missing[0]), f"It brings {guard}'s part for Linux."))
+                links.insert(0, Link("Play without it", self.play))
         else:
             text = f"{game.name} is not installed yet. When its installer asks where, keep what it says."
             button = Main("Install", self.play)
@@ -98,7 +108,12 @@ class ProtonPages:
         """What the game's installer left to choose from."""
         self.open_sheet("What starts the game?", [
             *(Link(name, partial(self.set_program, file)) for name, file in self.game.programs().items()),
-            Link("Another program", self.find_program)])
+            Link("Another program", self.find_program), *self.again()])
+
+    def again(self):
+        game = self.game
+        possible = game.setup and (game.start or game.programs()) and pathlib.Path(game.setup).exists()  # else the page offers it
+        return [Link("Run its installer again", self.install_again)] if possible else []
 
     def set_program(self, file):
         self.game.save(start=str(file))
@@ -111,10 +126,9 @@ class ProtonPages:
 
     def show_game(self):
         game = self.game
-        again = game.setup and game.start and pathlib.Path(game.setup).exists()
         self.fill(Words(game.name, "title"), 12, Words(f"It lives in {str(game.folder).replace(str(HOME), '~')}.", "lead"), 20,
                   Link("Choose what starts it", self.show_programs if game.programs() else self.find_program),
-                  *([Link("Run its installer again", self.install_again)] if again else []),
+                  *self.again(),
                   Link("Remove it", self.ask_to_remove), 12, Link("Back", self.show_state), strip=self.strip)
 
     def install_again(self):

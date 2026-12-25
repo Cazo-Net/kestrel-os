@@ -127,7 +127,7 @@ def command(chat, text):
         say("  The conversation starts again with this scope.")
     elif name == "/findings":
         for f in e.findings():
-            say(f"  {f['severity']}: {f['title']} on {f['target']} (run {f['run']})")
+            say(f"  {f['severity']}: {f['title']} on {f['target']} ({f"run {f['run']}" if f['run'] else 'found by hand'})")
     else:
         say(f"Draft written to {chat.report()}. Check every statement before you send it.")
     return True

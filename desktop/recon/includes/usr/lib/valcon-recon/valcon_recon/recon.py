@@ -7,20 +7,20 @@ connects to them. Every target passes the scope check again just before its comm
 import datetime
 import ipaddress
 import json
-import subprocess
 from dataclasses import dataclass
 
+from valcon_ai.program import no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
-from . import bounty
+from . import bounty, findings
+from .findings import join
 from .space import TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
 NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
-TEMPLATES = "/usr/share/nuclei-templates"
 
 
 @dataclass(frozen=True)
@@ -43,19 +43,6 @@ CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's server
 DEPTHS = {   # what the last stage tries
     "quick": ["-severity", "critical,high,medium", "-tags", "exposure,misconfig,kev"],
     "full": ["-severity", "critical,high,medium,low,info"]}
-
-
-def no_header():
-    """Nuclei's options that leave out the checks that can't send a header.
-
-    Nuclei adds it only to plain web requests. Other kinds go out without it, and so do web checks with a digest login
-    and those that send a bare HTTP/1.0 request. -ept leaves out a check of one kind, but runs one that mixes kinds, so all
-    of these are looked up and named.
-    """
-    found = subprocess.run(["grep", "-rlE", "--include=*.yaml", r"^(tcp|network|javascript|websocket):|^ *digest-username:|^ *GET / HTTP/1\.0$",
-                            f"{TEMPLATES}/http", f"{TEMPLATES}/ssl"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    names = [f"{TEMPLATES}/{kind}" for kind in ("network", "javascript", "websocket")] + sorted(found.stdout.splitlines())
-    return ["-ept", "tcp,javascript,websocket", "-et", ",".join(names)]
 
 
 def without(network, excluded):
@@ -161,6 +148,7 @@ class Recon:
         """
         scope, rate = self.space.scope, str(self.rate)
         scope.check_open()
+        self.space.pins = {}
         header = ["-H", self.program["header"]] if self.program and self.program["header"] else []
         quiet = ["-silent", "-nc", "-duc"]
         dns = nameservers()
@@ -173,6 +161,7 @@ class Recon:
             return (["dnsx", "-l", TARGETS, "-json", "-or", "-a", "-aaaa", "-cname", "-rl", rate, *ask, *quiet],
                     [scope.check(n).text for n in names])
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
+        self.space.pins = {h: self.hosts[h]["addresses"] for h in chosen if not is_net(parse_host(h))}
         if stage.key == "ports":
             return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-ec", *ask, *quiet],
                     [scope.check(h).text for h in chosen])
@@ -186,7 +175,7 @@ class Recon:
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
-        return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", "-rl", rate, "-ni", "-dr", "-sr", "-sj", "-si", "5",
+        return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
                  "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *quiet], web + rest)
 
     # CAZO EASM
@@ -238,7 +227,8 @@ class Recon:
             issue["severity"] = "info"
         same = [(i["check"], i["title"], i["at"], i["shown"]) for i in self.issues]
         if (issue["check"], issue["title"], issue["at"], issue["shown"]) not in same:
-            self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
+            known = any(findings.origin(issue) in f.get("from", []) for f in self.space.findings())     # confirmed after an earlier scan
+            self.issues.append({"id": len(self.issues) + 1, **issue, "reported": known})
 
     def testable(self, name):
         h = self.hosts[name]
@@ -369,13 +359,18 @@ class Recon:
             self.percent = min(100, int(r["percent"]))
             return []
         info = r["info"]
+        known = info.get("classification") or {}
+        numbers = [line(x, 40).upper() for k in ("cve-id", "cwe-id") for x in known.get(k) or []][:6]
+        if known.get("cvss-score"):
+            numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
         name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
-            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks")})
+            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
+            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 1000)})
         return [name]
 
     def finish(self, stage, result):
@@ -452,19 +447,37 @@ class Recon:
         return {"names": len(self.hosts), "dns": sum(h["state"] == "live" for h in self.hosts.values()), "ports": len(ports),
                 "services": sum("service" in p for p in ports), "web": sum("status" in p for p in ports), "checks": len(self.issues)}
 
-    def to_report(self, issue, title, severity, impact, fix):
-        """Record an issue as a finding, in the tester's words, after they have confirmed it."""
+    def same(self, issue):
+        """The other issues that may be the same weakness: what the same check reported elsewhere, and what other checks reported about the same page."""
+        page = lambda i: (i["host"], findings.path(i["at"]))
+        return [i for i in self.issues if i is not issue and not i["reported"] and
+                ((i["check"], i["title"]) == (issue["check"], issue["title"]) or page(i) == page(issue) and page(i)[1] not in ("", "/"))]
+
+    def to_report(self, issue, title, severity, impact, fix, also=(), **more):
+        """Record an issue as a finding, in the tester's words, after they have confirmed it. also is where else they confirmed it."""
         output = " ".join(clean(self.space.output(issue["run"])).lower().split())
         evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
-                                            "run": issue["run"], "evidence": evidence, "impact": impact, "fix": fix})
+                                            "run": issue["run"], "evidence": evidence})
+        finding |= findings.words(more | {"impact": impact, "fix": fix})
+        finding |= {k: more[k] for k in ("pictures", "fixed") if more.get(k)}
+        finding["also"] = [at for at in dict.fromkeys(i["at"] for i in also) if at != issue["at"]]
+        for i in also:
+            self.space.scope.check(join(i["host"], i["port"]))
+        finding["from"] = [findings.origin(i) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
-        issue["reported"] = True
+        for i in (issue, *also, *findings.results(finding, self.issues)):     # a new scan can have replaced the list
+            i["reported"] = True
         self.save()
 
-
-def join(host, port):
-    if not port:
-        return host
-    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    def out_of_report(self, finding):
+        """Its issues are leads again, and so is any other that no finding holds. finding is no longer in the list."""
+        rest = self.space.findings()
+        held = [i["id"] for f in rest for i in findings.results(f, self.issues)]
+        for i in findings.results(finding, self.issues):
+            if not any(i in findings.results(f, [i]) and ("from" in f or f["title"] == i["title"]) for f in rest):
+                i["reported"] = False
+        for i in self.issues:
+            i["reported"] = i["reported"] and i["id"] in held
+        self.save()

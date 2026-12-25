@@ -53,10 +53,11 @@ CRON_DENY = pathlib.Path("/etc/cron.deny")
 FILES = {
     "40-valcon-gaming.rules": "/etc/polkit-1/rules.d/40-valcon-gaming.rules",
     "logind.conf": "/etc/systemd/logind.conf.d/valcon-gaming.conf",
-    "ntsync.conf": "/etc/modules-load.d/valcon-gaming.conf",
     # /usr/local comes before /usr, so this replaces the menu entry of Debian's package.
     "steam.desktop": "/usr/local/share/applications/steam.desktop",
 }
+# Valcon now loads ntsync for everyone. Until December 2026 this add-on did it, with this file.
+OLD_FILE = "/etc/modules-load.d/valcon-gaming.conf"
 # In the gaming account's home folder. Steam's installer would put its own menu entry there, which
 # leaves out the frame limit. It keeps one that is a file, and not a link.
 HOME_FILES = {
@@ -89,8 +90,6 @@ CHANGES = [
      "as Fortnite and Call of Duty. It is closed source, and comes from NVIDIA."),
     ("Epic's anti-cheat service, if you choose the start for it", "Fortnite needs it. It comes from Epic and is closed source. It has all rights "
      "on this computer, and runs only while such a game does."),
-    ("A part of Linux that helps Windows games", "ntsync, which lets the threads of a game wait for each other faster. Debian "
-     "makes and signs it. It starts with the computer, if your kernel has it."),
     ("A frame limit and a frame counter", "Debian's MangoHud, which is loaded into the games of that account only."),
 ]
 WARNINGS = [
@@ -236,7 +235,6 @@ def install(password, live=False):
         for name, target in FILES.items():
             addon.put(DATA / name, target)
         reload_logind()
-        subprocess.run(["modprobe", "--quiet", "ntsync"])  # Debian 13's first kernel doesn't have it
         allow_cron(False)
         make_homes_private()
         if not kept:
@@ -286,7 +284,7 @@ def remove(delete_games=False, with_drivers=False):
     # If this is cut short, cleaning up goes on with what was chosen now.
     state.save(new_account=delete_games, drivers=[driver.name for driver in brought if with_drivers])
     addon.remove_packages(state, *PACKAGES, drivers.STEAM_PART)
-    for target in (SOURCES, PIN, *FILES.values()):
+    for target in (SOURCES, PIN, OLD_FILE, *FILES.values()):
         pathlib.Path(target).unlink(missing_ok=True)
     anticheat.withdraw(state)
     reload_logind()
@@ -351,6 +349,8 @@ def play(links):
             sys.exit(subprocess.run([steam.COMMAND, *links]).returncode)  # it only hands them over
         if not launcher.ready() or launcher is proton and not links:
             window(f"--{launcher.KEY}")  # it gets it first, or asks which game
+        if launcher in (HEROIC, GEFORCENOW) and launcher.showing():
+            sys.exit(launcher.hand_over(links))  # the "play" that opened it still waits for its end
         frames.prepare()
         started = time.monotonic()
         code = launcher.run(links)
