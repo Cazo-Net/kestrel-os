@@ -1133,7 +1133,7 @@ class Window(QMainWindow):
         rows = [("Where from", self.origin(o)), ("Runs with", runs), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
-                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] in ("windows", "file") else o["ref"])]
+                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] in ("valcon", "windows", "file") else o["ref"])]     # a part of Valcon has the id of its menu entry there, not a package
         parts = []
         for name, words in rows:
             if words:

@@ -8,7 +8,11 @@ installed comes as packages, built from the same repository.
 | `valcon-system` | Every file of Valcon in `/usr` that changed since the image of 24 December 2026 |
 | `valcon-archive-keyring` | The update server's address and public key. An update of it needs `valcon-system`, which is how systems that never had that package get it |
 | `valcon-cli` | The `valcon` command |
-| `valcon-tools` | The menu and helpers of the testing tools; the tools have packages of their own |
+| `valcon-tools` | The menu and helpers of the testing tools; the tools have packages of their own, under their own names |
+
+The list of updates in Valcon Settings and `valcon update` show what a package is, not its name: "Katana" for
+`katana`, "Valcon's apps and settings" for `valcon-system`. A new package of Valcon's own needs a line in
+`package_titles.py` of Valcon Settings; the tools are in [`../desktop/tools/names.list`](../desktop/tools/names.list).
 
 ## Build an update
 
@@ -52,6 +56,7 @@ before. A file that the owner changed or deleted stays that way.
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
     tests/test_update_files.sh                          # update-files.sh stops at a change that an update can't carry
+    ../desktop/tools/tests/test_packages.sh             # as root: older systems get the tools under their own names
     ../desktop/tests/update_test.py Valcon.vmdk OUT     # a ready-made machine from before the update, in QEMU
     ../desktop/tests/update_test.py Valcon.vmdk OUT --before EARLIER    # the same, from the update before
 

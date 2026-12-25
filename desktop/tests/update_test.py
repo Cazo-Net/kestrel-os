@@ -150,7 +150,7 @@ def main():
         waiting = {l.split("/")[0] for l in out.splitlines()}
         check("The update is offered", waiting == {n for n, v in offered.items() if old.get(n, v) != v}, " ".join(sorted(waiting)))
         vm.sh(f"systemd-run --user -M {USER}@ --collect valcon-settings updates")
-        vm.wait_text("valcon-archive-keyring", "Install", timeout=60)
+        vm.wait_text("update server and its key", "Install", timeout=60)     # what the list calls valcon-archive-keyring
         time.sleep(3 * SLOW)
         vm.screenshot("1-offered")
 
