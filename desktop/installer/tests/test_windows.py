@@ -59,6 +59,23 @@ class Problems(unittest.TestCase):
         self.assertIsNone(problem(w.HIBERNATED, "erase"))
 
 
+class Battery(unittest.TestCase):
+    def test_only_the_computers_own_battery_counts(self):
+        battery = {"type": "Battery", "status": "Discharging"}
+        for expected, supplies in (
+                (False, {}),
+                (True, {"BAT0": battery, "AC": {"type": "Mains", "online": "0"}}),
+                (False, {"BAT0": battery, "AC": {"type": "Mains", "online": "1"}}),
+                (False, {"BAT0": {**battery, "status": "Full"}}),
+                (False, {"mouse": {**battery, "scope": "Device"}})):
+            with tempfile.TemporaryDirectory() as folder:
+                for name, files in supplies.items():
+                    pathlib.Path(folder, name).mkdir()
+                    for file, text in files.items():
+                        pathlib.Path(folder, name, file).write_text(text + "\n")
+                self.assertEqual(w.on_battery(pathlib.Path(folder)), expected, supplies)
+
+
 class Debian(unittest.TestCase):
     def test_stops_only_when_every_efi_partition_has_one(self):
         settings = {"debian": "configfile $prefix/grub.cfg\n", "valcon": "# Written by Valcon's installer\n"}

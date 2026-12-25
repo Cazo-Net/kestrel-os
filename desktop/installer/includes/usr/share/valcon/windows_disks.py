@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 
 # Exit codes of ntfs-3g.probe
 INCONSISTENT, HIBERNATED, UNCLEAN = 13, 14, 15
@@ -22,6 +23,10 @@ CHECK_DISK = (
 FULL_TABLE = (
     "The disk {disk} uses the old MBR layout, which holds four main partitions, and Valcon needs two "
     "of its own. There is no room for them beside Windows. Use another disk for Valcon."
+)
+BATTERY = (
+    "This computer runs on its battery. Making room beside Windows moves Windows' own files, and must not stop "
+    "halfway.\n\nConnect the charger, then start the installer again."
 )
 DEBIAN = (
     "Debian, or a system made from it, starts from the EFI partition that Valcon would use, and Valcon "
@@ -58,6 +63,20 @@ def find():
         found.append({"path": part["name"], "disk": part["pkname"], "type": kind, "table": part["pttype"],
                       "size": part["size"], "state": state(part["name"]) if kind == "ntfs" else 0})
     return found
+
+
+def on_battery(supplies=Path("/sys/class/power_supply")):
+    """Whether a battery is what keeps this computer running. Batteries of a mouse or a headset don't count."""
+    def says(supply, name):
+        try:
+            return (supply / name).read_text().strip()
+        except OSError:
+            return ""
+
+    found = list(supplies.glob("*"))
+    if any(says(s, "online") not in ("", "0") for s in found):
+        return False
+    return any(says(s, "type") == "Battery" and says(s, "scope") != "Device" and says(s, "status") == "Discharging" for s in found)
 
 
 def primaries(disk):

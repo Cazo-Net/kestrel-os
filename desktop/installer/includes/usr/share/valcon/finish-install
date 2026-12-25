@@ -87,8 +87,10 @@ systemctl enable unattended-upgrades.service
 apt-get purge -y calamares live-boot live-boot-initramfs-tools live-config live-config-systemd user-setup
 apt-get autoremove --purge -y
 dpkg-divert --local --rename --remove /usr/share/applications/calamares.desktop
-rm /usr/sbin/sfdisk
-dpkg-divert --local --rename --remove /usr/sbin/sfdisk
+for tool in sfdisk ntfsresize; do
+	rm /usr/sbin/$tool
+	dpkg-divert --local --rename --remove /usr/sbin/$tool
+done
 rm -rf /etc/calamares /usr/lib/calamares "$packages" /usr/lib/live /var/lib/live /etc/live \
 	/usr/bin/install-valcon /usr/share/applications/io.calamares.calamares.desktop /usr/share/valcon/installer-bin \
 	/usr/share/valcon/windows_disks.py /usr/share/valcon/hardware.py \

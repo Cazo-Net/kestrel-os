@@ -19,6 +19,8 @@ def run():
     choice = (storage.value("partitionChoices") or {}).get("install")
     disk = (storage.value("bootLoader") or {}).get("installPath")
     problem = windows_disks.problem(windows_disks.find(), choice, disk)
+    if not problem and choice == "alongside" and windows_disks.on_battery():
+        problem = windows_disks.BATTERY
     if not problem and storage.value("firmwareType") == "efi":
         problem = windows_disks.debian_problem(choice)
     if problem:
