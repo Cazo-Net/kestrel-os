@@ -20,7 +20,7 @@ case $program in
 	*) echo "No such program: $program" >&2; exit 1 ;;
 esac
 # Higher than Debian's version, and lower than any that Debian can give to an update.
-version=$source+~valcon1
+version=$source+~valcon2
 
 here=$(realpath "$(dirname "$0")")
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=noautodbgsym
