@@ -7,10 +7,12 @@ import shutil
 from pathlib import Path
 
 from valcon_ai.engagement import Engagement
+from valcon_ai.program import TEMPLATES
 from valcon_ai.sandbox import PATH
 
 HOME = "/home/tester"           # the home folder that a tool sees
 TARGETS = "/tmp/targets.txt"    # and where it finds its targets
+BLOCKED = "/tmp/blocked.yaml"   # what nuclei knows a server by that slowed or blocked it
 # What the form for a new client asks, with an example of each. The order is that of valcon_ai.engagement.create.
 FIELDS = (("Folder name", "northwind"), ("Client name", "Northwind Ltd"), ("Written permission", "Contract or letter, and its date"),
           ("Approved targets", "example.com *.example.com 203.0.113.0/24"), ("Excluded targets", "Optional"),
@@ -87,6 +89,11 @@ class Space(Engagement):
         # A command that gets a key starts with an empty home, so nothing that an earlier tool left there can reach the key.
         args += ["--tmpfs", HOME] if key else ["--bind", str(self.tool_home), HOME]
         args += ["--ro-bind", str(self.list_file(number)), TARGETS]
+        if argv[0] == "nuclei":
+            args += ["--ro-bind", str(Path(__file__).with_name("blocked.yaml")), BLOCKED]
+            # Its own checks of that kind would end others early, and no option leaves them out. An empty folder covers them.
+            others = Path(TEMPLATES, "http/global-matchers")
+            args += ["--tmpfs", str(others)] if others.is_dir() else []
         if key and (Path.home() / key).is_file():
             args += ["--ro-bind", str(Path.home() / key), f"{HOME}/{key}"]
         for name, value in (("PATH", PATH), ("HOME", HOME), ("TERM", "dumb"), ("LC_ALL", "C.UTF-8"),
