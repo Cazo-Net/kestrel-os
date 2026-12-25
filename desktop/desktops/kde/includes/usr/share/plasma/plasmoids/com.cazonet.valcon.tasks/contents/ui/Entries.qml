@@ -37,6 +37,20 @@ ListView {
     interactive: vertical ? contentHeight > height : contentWidth > width
     boundsBehavior: Flickable.StopAtBounds
     keyNavigationEnabled: true
+    // The wheel moves a list that is too long, also in a bar at the bottom, and the open window's entry is always in it.
+    WheelHandler {
+        parent: entries
+        enabled: entries.interactive
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: wheel => {
+            const by = (wheel.angleDelta.y || wheel.angleDelta.x) / 120 * (entries.least + entries.spacing);
+            if (entries.vertical) {
+                entries.contentY = Math.max(entries.originY, Math.min(entries.originY + entries.contentHeight - entries.height, entries.contentY - by));
+            } else {
+                entries.contentX = Math.max(entries.originX, Math.min(entries.originX + entries.contentWidth - entries.width, entries.contentX - by));
+            }
+        }
+    }
     // With a first entry chosen, Qt keeps drawing the entry of a window that was open when the bar
     // started, also after that window is closed.
     currentIndex: -1
@@ -64,6 +78,7 @@ ListView {
         launchInPlace: true
         separateLaunchers: true
         hideActivatedLaunchers: true
+        onActiveTaskChanged: if (activeTask.valid) entries.positionViewAtIndex(activeTask.row, ListView.Contain)
         onLauncherListChanged: Plasmoid.configuration.launchers = launcherList
         Component.onCompleted: {
             launcherList = Plasmoid.configuration.launchers;
@@ -137,7 +152,7 @@ ListView {
             anchors.fill: parent
             location: Plasmoid.location
             mainText: entry.name
-            subText: !entry.open ? "" : entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display
+            subText: !entry.open ? "" : entry.model.IsGroupParent ? i18np("%1 window", "%1 windows", entry.model.ChildCount) : entry.model.display === entry.name ? "" : entry.model.display
             textFormat: Text.PlainText
         }
 
