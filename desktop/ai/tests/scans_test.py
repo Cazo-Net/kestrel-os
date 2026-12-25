@@ -32,7 +32,7 @@ from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
 
 HEADER, RATE = "X-Bug-Bounty: valcon-test", 20
-SITE, OTHER, PLAIN, SIX = "10.77.0.10", "10.77.0.11", "10.77.0.13", "fd77::10"
+SITE, OTHER, PLAIN, BUSY, SIX = "10.77.0.10", "10.77.0.11", "10.77.0.13", "10.77.0.14", "fd77::10"      # BUSY turns everyone away
 PUBLIC = ("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4")
 HAS_SIX = os.path.exists("/proc/net/if_inet6")
 PAGE = b"""<title>Lab</title><a href="/a/">a</a><a href="/away">b</a><a href="https://elsewhere.test/">c</a><script src="/app.js"></script>"""
@@ -96,6 +96,8 @@ class Web(socketserver.StreamRequestHandler):
                 path = (first.split() + [b"", b""])[1].decode("latin1").split("?")[0]
                 body = PAGES.get(path) or (b"<title>One</title>" + path.encode() if path.startswith("/many/") else None)
                 status = "302 Found\r\nLocation: https://elsewhere.test/" if path == "/away" else "200 OK" if body else "404 Not Found"
+                if self.server.server_address[0] == BUSY:
+                    status, body = "429 Too Many Requests", None
                 # Each page has other content, because katana leaves out one that it has seen
                 body, kind = body or b"<title>Nothing here</title>" + status[:3].encode(), "application/javascript" if path.endswith(".js") else "text/html"
                 self.wfile.write(f"HTTP/1.1 {status}\r\nServer: nginx/1.26.3\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n\r\n".encode()
@@ -148,7 +150,7 @@ def start():
     def run(*a):
         subprocess.run(a, check=True, capture_output=True)
     run("ip", "link", "set", "lo", "up")
-    for a in (SITE, OTHER, PLAIN, "10.77.0.53", *PUBLIC):
+    for a in (SITE, OTHER, PLAIN, BUSY, "10.77.0.53", *PUBLIC):
         run("ip", "address", "add", a + "/32", "dev", "lo")
     if HAS_SIX:
         for part in ("all", "lo"):
@@ -159,7 +161,7 @@ def start():
         "-addext", "subjectAltName=DNS:lab.test,DNS:*.lab.test", "-keyout", d + "/k", "-out", d + "/c")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(d + "/c", d + "/k")
-    ports = [(a, p) for a in (SITE, OTHER, *([SIX] if HAS_SIX else [])) for p in (22, 80, 443, 8443)] + [(PLAIN, 80)]
+    ports = [(a, p) for a in (SITE, OTHER, *([SIX] if HAS_SIX else [])) for p in (22, 80, 443, 8443)] + [(PLAIN, 80), (BUSY, 80)]
     servers = [(ServerSix if ":" in a else Server)((a, p), Ssh if p == 22 else Web) for a, p in ports]
     for s in servers:
         s.tls = tls if s.server_address[1] in (443, 8443) else None
@@ -271,6 +273,14 @@ def next_tool(e):
     check("  katana's pages keep their addresses", "http://lab.test/a/b/" in found, str(found))
 
 
+def blocked(e):
+    """A server that turns nuclei away is named, whatever was chosen, and one that doesn't is not."""
+    for options in (["id=git-config"], ["tags=git"], ["severity=medium", "tags=git"]):
+        output = scan(e, "nuclei", [f"http://{BUSY}", f"http://{SITE}"], options, shows=r"\[git-config\]", allowed=(SITE, BUSY))
+        said = e.runs()[-1]["blocked"]
+        check("  and names the server that blocked it", f"slowed or blocked the scan: http://{BUSY} (" in said and SITE not in said and program.BLOCKING not in output, said)
+
+
 def held(e):
     """With pins, a scan only contacts those addresses. DNS answers with another one here."""
     one, two = {"lab.test": [OTHER]}, {"lab.test": [OTHER, "10.77.0.12"]}
@@ -290,7 +300,7 @@ def long(e):
 
 
 def main():
-    chosen = sys.argv[1:] or [*tools.TOOLS, "next", "pins", "long", "speed"]
+    chosen = sys.argv[1:] or [*tools.TOOLS, "next", "blocked", "pins", "long", "speed"]
     start()
     e = Engagement.create("/home/tester/lab", "Lab", "PO-1", ["lab.test", "*.lab.test", "10.77.0.0/24", "fd77::/64"], [])
     rules = program.Rules(HEADER, RATE)
@@ -301,6 +311,8 @@ def main():
                 kinds(e, name, r)
     if "next" in chosen:
         next_tool(e)
+    if "blocked" in chosen:
+        blocked(e)
     if "pins" in chosen:
         held(e)
     if "long" in chosen:

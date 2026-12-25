@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Game Engines
+GenericName=Unity and Unreal Engine
+Comment=Get Unity Hub and Unreal Engine from their makers
+Exec=valcon-engines window
+Icon=valcon-engines
+Categories=Qt;Development;
+Keywords=unity;unity hub;unreal;unreal engine;ue5;epic;game engine;make games;godot;blender;

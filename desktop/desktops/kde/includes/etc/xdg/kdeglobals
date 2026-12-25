@@ -1,19 +1,19 @@
 [KDE]
-LookAndFeelPackage=com.cazonet.valcon.dark
+LookAndFeelPackage=com.cazonet.valcon.plume
 AnimationDurationFactor=0.75
 widgetStyle=Valcon
 frameContrast=0.11
 
 [General]
-ColorScheme=ValconDark
-font=Saira Valcon,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-menuFont=Saira Valcon,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-toolBarFont=Saira Valcon,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-smallestReadableFont=Saira Valcon,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+ColorScheme=ValconPlume
+font=Hanken Valcon,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Hanken Valcon,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Hanken Valcon,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Hanken Valcon,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 fixed=JetBrains Mono,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 
 [WM]
-activeFont=Saira Valcon,11,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
+activeFont=Hanken Valcon,11,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
 
 [Sounds]
 Theme=valcon

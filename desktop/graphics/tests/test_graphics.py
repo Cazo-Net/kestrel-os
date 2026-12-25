@@ -11,6 +11,7 @@ import json
 import os
 import pathlib
 import re
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -276,7 +277,9 @@ class Blender(unittest.TestCase):
         self.assertIn("Exec=valcon-graphics blender %f", blender.ENTRY.read_text())
         self.publish("5.2.10")  # newer than 5.2.9, although it sorts before it
         blender.install()
-        self.assertEqual([p.name for p in blender.HOME.iterdir()], ["blender-5.2.10-linux-x64"])
+        self.assertEqual({p.name for p in blender.HOME.iterdir()}, {"blender", "blender-5.2.10-linux-x64"})
+        same = subprocess.run([blender.HOME / "blender/blender"], capture_output=True, text=True).stdout  # for Godot and others
+        self.assertIn("Blender 5.2.10", same)
         blender.remove()
         self.assertEqual([p for p in blender.HOME.parent.rglob("*") if p.is_file()], [])
 
@@ -286,15 +289,26 @@ class Blender(unittest.TestCase):
         self.publish("5.2.10", checksum="f" * 64)
         with self.assertRaisesRegex(Problem, "does not match its checksum"):
             blender.install()
-        self.assertEqual([p.name for p in blender.HOME.iterdir()], ["blender-5.2.9-linux-x64"])
+        self.assertEqual({p.name for p in blender.HOME.iterdir()}, {"blender", "blender-5.2.9-linux-x64"})
 
     def test_blender_starts_with_full_power(self):
         self.publish("5.2.9")
         blender.install()
-        with mock.patch.object(blender, "start_unit") as power, mock.patch("os.execvp") as start:
+        with mock.patch.object(blender, "start_unit") as power, mock.patch("os.execvp") as start, mock.patch.dict(os.environ):
+            os.environ.pop("TMPDIR", None)
             blender.start(["a.blend"])
+            self.assertEqual(os.environ["TMPDIR"], "/var/tmp")  # on the disk, unlike /tmp
         power.assert_called_once_with("valcon-full-power", os.getpid())
         self.assertEqual(subprocess.run(start.call_args.args[1], capture_output=True, text=True).stdout, "Blender 5.2.9 a.blend\n")
+
+    def test_the_card_renders_and_removes_the_noise(self):
+        bpy, scene = mock.MagicMock(), mock.MagicMock()
+        cycles = bpy.context.preferences.addons["cycles"].preferences
+        cycles.compute_device_type, bpy.data.scenes = "NONE", [scene]
+        cycles.get_devices_for_type = lambda kind: [mock.Mock(type=kind)] if kind in ("OPTIX", "CUDA") else []
+        with mock.patch.dict(sys.modules, bpy=bpy), mock.patch.object(sys, "argv", ["blender"]):
+            runpy.run_path(blender.CHOOSE)
+        self.assertEqual((cycles.compute_device_type, scene.cycles.device, scene.cycles.denoising_use_gpu), ("OPTIX", "GPU", True))
 
     def test_blender_is_not_replaced_while_it_runs(self):
         self.publish("5.2.9")

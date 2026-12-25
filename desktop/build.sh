@@ -97,7 +97,7 @@ in_builder() { chroot "$builder" env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=
 
 mkdir -p "$work"
 [ ! -f "$work/config/common" ] || in_builder "lb clean"
-rm -rf "$work/config" "$work/art" "$work/part"
+rm -rf "$work/config" "$work/art" "$work/part" "$work/setup"
 cp -r "$here/art" "$work/art"
 
 in_builder "lb config \
@@ -330,9 +330,10 @@ mkdir -p "$branding/lang"
 cp "$here/installer/lang/calamares-valcon_en.ts" "$work/"
 in_builder "/usr/lib/qt6/bin/lrelease calamares-valcon_en.ts -qm ${branding#"$work/"}/lang/calamares-valcon_en.qm"
 
-# The picture behind the first-start setup.
-cp -r "$here/setup/background.py" "$here/desktops/kde/themes" "$work/"
-in_builder "python3 background.py themes > art/setup.svg && rsvg-convert art/setup.svg -o config/includes.chroot/usr/share/valcon/setup.png"
+# The picture behind the first-start setup: the desktop's wallpaper, drawn once more.
+mkdir -p "$work/setup"
+cp -r "$here/setup/background.py" "$here/desktops/kde/themes" "$here/desktops/kde/wallpapers" "$work/setup/"
+in_builder "python3 setup/background.py setup > config/includes.chroot/usr/share/valcon/setup.jpg"
 
 # Let the desktop generate its own files, such as themes and the boot screen. It must also
 # write config/live-theme/, the pictures of the start menu.

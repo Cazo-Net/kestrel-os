@@ -60,6 +60,11 @@ def unfinished(cache):
     return [p.shortname for p in cache if p._pkg.current_state not in done]
 
 
+def half_unpacked(cache):
+    """Packages that were cut off before all their files were there. dpkg neither sets these up nor removes them."""
+    return [p.name for p in cache if p._pkg.inst_state in (apt_pkg.INSTSTATE_REINSTREQ, apt_pkg.INSTSTATE_HOLD_REINSTREQ)]
+
+
 def tell():
     """Tell administrators who are logged in. The next updates try again, and tell again."""
     boot = os.statvfs("/boot")
@@ -97,7 +102,8 @@ def main():
 
     failed, cache = 0, apt.Cache()
     if unfinished(cache):
-        failed = change([], unneeded(cache))
+        again = half_unpacked(cache)
+        failed = change(["--reinstall", *again], []) if again else change([], unneeded(cache))
         cache = apt.Cache()
     # Until the newest Linux is complete, the older one stays as it is: it may be the only one that starts.
     if not any(name.startswith("linux-") for name in unfinished(cache)):

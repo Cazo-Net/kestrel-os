@@ -82,6 +82,19 @@ class Faults(unittest.TestCase):
         self.assertIn("No space left on device", said)
         self.assertNotIn("returned non-zero", said)
 
+    def test_the_boot_menu_sees_an_update_at_once(self):
+        """GRUB reads /boot without its journal, so a power cut right after this must find everything in its place."""
+        undo, done = self.undo, []
+        undo.UPDATING = self.folder / "updating"
+        with mock.patch.multiple(undo, problem=lambda: None, updater=lambda: [], disk=lambda: contextlib.nullcontext(self.folder), points=lambda top: [],
+                                 clean=lambda top: [], save=lambda *_, **__: 7, write_menu=lambda found: done.append("menu"),
+                                 blocked=set, mounted=lambda path: None, run=lambda *command: done.append(" ".join(command))), \
+                mock.patch.object(sys, "stdin", io.StringIO("demo 1 - none < 2 - none /x.deb\n")):
+            undo.before_apt()
+            self.assertEqual(done, ["menu", f"grub-editenv {undo.GRUBENV} set valcon_updating=7", f"sync -f {undo.GRUBENV}"])
+            undo.after_apt()
+        self.assertEqual(done[-2:], [f"grub-editenv {undo.GRUBENV} unset valcon_updating", f"sync -f {undo.GRUBENV}"])
+
     def test_a_damaged_list(self):
         (self.folder / "points.json").write_text("")
         self.assertIn("Nothing yet", self.tool("list", problem=lambda: None, planned=lambda: None, STATE=self.folder))

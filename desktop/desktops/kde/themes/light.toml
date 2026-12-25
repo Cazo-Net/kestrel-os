@@ -1,28 +1,24 @@
 name = "Light"
-description = "Bright and calm, for daylight"
+description = "Warm ivory and brown ink, for daylight"
 dark = false
 
 [ui]
-window = "#F0F3F7"
-view = "#FEFEFE"   # not pure white: KDE's editors find their colors by this one, and white is another theme's
-button = "#FCFDFE"
-text = "#1C2532"
-muted = "#627082"
-accent = "#C46618"
-on_accent = "#FFFFFF"
+window = "#F2EDE4"
+view = "#FBF8F2"   # not pure white: KDE's editors find their colors by this one, and white is another theme's
+button = "#FFFDF9"
+text = "#26211B"
+muted = "#625849"
+accent = "#4E3F30"
+on_accent = "#FBF6EE"
+mark = "#A84F0E"   # the falcon and the marks of open windows
 
 [ansi]
-red = "#BE2830"
-green = "#188048"
-yellow = "#8A5A00"
-blue = "#1860B0"
-magenta = "#7A3FB0"
-cyan = "#0F7480"
+red = "#B0342C"
+green = "#3A6B33"
+yellow = "#80560C"
+blue = "#2F5F92"
+magenta = "#7C4680"
+cyan = "#1F6A68"
 
-[wallpaper]   # the picture that comes with the theme
-name = "Daylight"
-sky = ["#CFE0EC", "#F2E6D4", "#FFD49A"]   # top, middle, horizon
-sun = ["#FFE08A", "#FFA650"]   # top, bottom
-hills = ["#D9C9BC", "#B4BDCB", "#8C9DB4", "#64788F"]   # far to near
-lines = "#FFFFFF"
-falcon = "#33445C"
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Down"

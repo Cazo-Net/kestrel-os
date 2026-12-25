@@ -1,8 +1,18 @@
-# Valcon OS desktop preview
+# Valcon OS desktop
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It is a preview: it has no CAZO engines, and it is tested only in QEMU.
-It is built separately from the Buildroot image in the rest of this repository.
+it on a disk. It has no CAZO engines. It is tested only in virtual machines, and nothing has been
+tried on a physical computer. The tests here run in QEMU. That is also true for the
+[ready-made machines](vm/README.md) for VMware and VirtualBox: their tests start the machine's disk in
+QEMU, with the kinds of devices that VMware and VirtualBox give it. This repository has no test results
+from VMware or VirtualBox themselves.
+It is built separately from the small Buildroot system in the rest of this repository.
+
+Linux itself comes twice. The usual start has the newer Linux from Debian's backports, which was 7.3 in
+the image of 24 December 2026, and with it newer firmware and graphics drivers
+(`common/archives/valcon-linux.pref`). Debian 13's own Linux 6.12 is installed beside it
+(`common/hooks/0510-valcon-older-linux.hook.chroot`), for a computer that doesn't start with the newer
+one. The start menu offers it as "Valcon OS with the older Linux", and the live image's as "Older Linux".
 
 Only the system is called Valcon. Its own apps have names of their own, and the parts of the system have plain ones.
 They all come from one file, [`names.json`](desktops/kde/includes/usr/lib/valcon/names.json): to change a name, change
@@ -79,7 +89,7 @@ computer itself, so if you add an SSH server, leave `PermitEmptyPasswords` off.
 
 ## Install it
 
-Click **Install Valcon OS** in the dock of the live desktop, or choose it in the first questions
+Click **Install Valcon OS** in the bar of the live desktop, or choose it in the first questions
 of the live system, or in the start menu, which opens with F4 while the computer starts.
 You need a 12 GB disk and 2 GB of memory; a network is not needed. The installer asks for a
 location, a keyboard layout, a disk, and your name and password.
@@ -129,7 +139,10 @@ Windows for 10 seconds.
 - Valcon keeps the clock in local time, as Windows does.
 
 The installed system gets Debian's security updates every day by itself. Run
-`sudo apt update && sudo apt upgrade` for the rest. If an update breaks something,
+`sudo apt update && sudo apt upgrade` for the rest of Debian's updates. Valcon's own files get their
+updates as packages of their own, such as `valcon-system`, from CAZO's update server. Settings
+offers them under Security, Updates, and they are not installed by themselves. An update is published
+only when CAZO opens that server, see [`packaging/`](../packaging/README.md). If an update breaks something,
 [go back](undo/README.md) to how the system was before it.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
@@ -155,13 +168,13 @@ a terminal. Both change only your own settings, need no administrator rights, an
 undone with `valcon-desktop reset`. The window shows each choice as a small picture of your
 desktop with it.
 
-    valcon-desktop theme forest      # dark, light, arctic, forest, violet, crimson
-    valcon-desktop wallpaper radar   # one of the 21 that "valcon-desktop wallpaper" lists
+    valcon-desktop theme forest      # plume, dark, light, arctic, forest, violet, crimson
+    valcon-desktop wallpaper blades   # one of the 11 that "valcon-desktop wallpaper" lists
     valcon-desktop wallpaper ~/Pictures/holiday.jpg
     valcon-desktop accent '#22CC88'  # the color of buttons, selections and the prompt
     valcon-desktop tiling off        # stop snapping windows side by side (Meta+T)
     valcon-desktop dock left         # bottom, left or right
-    valcon-desktop bar-hiding autohide   # show the bar at the top only at the edge
+    valcon-desktop dock-hiding autohide   # show the bar only at the edge
     valcon-desktop performance on    # for older computers
     valcon-desktop shortcuts         # list the shortcuts (Meta+/)
 
@@ -186,9 +199,9 @@ change. `valcon-terminal` does the same from a terminal.
     valcon-terminal keys new-tab Ctrl+T
     valcon-terminal reset
 
-The prompt is the folder on the accent color, then the git branch and the Python environment.
-As root (`sudo -i`, `sudo -s`, `su`) it looks the same, but in red and with the word "root". It keeps to the
-default style there, because root reads no settings that a user can change.
+The prompt is the folder, the git branch and an arrow in the color of the falcon, which turns red after a
+command that failed. As root (`sudo -i`, `sudo -s`, `su`) the word "root" stands in front, and it and the arrow are
+red. It keeps to the default style there, because root reads no settings that a user can change.
 How long a command took appears at the right, below its output. `valcon-terminal prompt classic`
 brings back the usual `user@computer:folder$`, and `valcon-terminal run-times off` hides the times.
 
@@ -206,21 +219,21 @@ machine, Valcon's own [effect](desktops/kde/screenshot/README.md) does it.
 or a window. Browsers and call apps can share the same. All of it works without 3D graphics too,
 through [another effect](desktops/kde/screencast/README.md) of Valcon.
 
-The dock at the bottom holds your applications and makes room when a window needs its place. A
-minimized window flows into its icon there. The thin bar at the top has the clock, the status
-icons and the power button.
+The bar at the bottom has three pieces: the falcon with your applications at the left, the clock in
+the middle, and the status icons with the power button at the right. A minimized window flows into
+its icon there.
 
-The falcon button at the top left, or the Meta key, opens the Start menu with the applications you
-pinned. The groups at the left hold all the others, and typing searches applications, files and
-settings. Right-click an application to pin it, to keep it in the dock or to add it to the desktop,
+The falcon button, or the Meta key, opens the Start menu with the applications you pinned, and with
+your folders and settings beside them. **All apps** shows all the others in groups, and typing searches
+applications, files and settings. Right-click an application to pin it, to keep it in the bar or to add it to the desktop,
 or drag it there. With the keyboard, the arrow keys move and Enter opens. An icon on the
 desktop opens with a double-click, moves by dragging and goes away with the Delete key.
 
 `Meta+Space` opens only the search, in the middle of the display. It finds the same, and also
 calculates: type `12*7`.
 
-A home folder from an older Valcon still has the bar and the dock of that time. It gets the
-new ones, and the new look of its theme, a few seconds after the first login.
+A home folder from an older Valcon still has the bars of that time. It gets the
+new one, and the new look of its theme, a few seconds after the first login.
 
 Files and folders are found by name, in your home folder. There is no index and nothing runs in
 the background: the names are read when you search and forgotten ten seconds later. In a home
@@ -312,6 +325,8 @@ removed again:
   one click, sets the frame limit and has an optional account just for games. See [gaming/README.md](gaming/README.md).
 - **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
   [graphics/README.md](graphics/README.md).
+- **Game Engines** gets Unity Hub and Unreal Engine from their makers. See
+  [apps/README.md](apps/README.md#game-engines).
 
 ## Test
 
@@ -396,11 +411,11 @@ tools and applications must start when they are opened.
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
 
-`9910-valcon-qml` compiles the QML files of the bars, which a live system would otherwise do at
+`9910-valcon-qml` compiles the QML files of the bar, which a live system would otherwise do at
 every start. Qt takes a `.qmlc` file only while its source has the time that is written in it.
 
 The login screen draws without OpenGL, and its user starts no sound system or other helpers
-(`0670-valcon-start`). After the password, the bars start first. Everything else waits until
+(`0670-valcon-start`). After the password, the bar starts first. Everything else waits until
 the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so
 by themselves, and a user service needs
 `After=plasma-workspace.target plasma-ksplash.service`, as in the files `50-valcon-start.conf`.
@@ -412,7 +427,7 @@ Memory: `zram-generator.conf` adds compressed memory, as large as the computer's
 Programs also hold less than they would on plain Debian. `valcon-memory.conf` gives memory in
 blocks of 2 MB only to programs that ask for them, as Ubuntu and Fedora do. `kdeglobals` names
 OpenGL for drawing, so that KDE does not load the whole 3D library into each program to test
-it: that also opens a terminal about a fifth sooner. Without 3D acceleration, the bars leave
+it: that also opens a terminal about a fifth sooner. Without 3D acceleration, the bar leaves
 that library out as well (`valcon-graphics.sh`).
 
 KDE's library KSvg draws the shapes of the bars and menus. `desktops/kde/ksvg/` builds it with
@@ -428,7 +443,7 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `storage/` | [USB Storage](storage/README.md), encrypted storage on the live USB stick |
 | `desktops/kde/` | Everything specific to KDE Plasma |
 | `desktops/kde/themes/` | One file of colors per theme, and the desktop layout |
-| `desktops/kde/wallpapers/` | Draws the wallpapers beside the two that `themes/` draws for each theme |
+| `desktops/kde/wallpapers/` | Draws all wallpapers. `themes/*.toml` names the one of each theme, and `/usr/lib/valcon/old-wallpapers` the new one for each name from before |
 | `desktops/kde/startup/` | Draws the start menu, the boot screen and the loading screen; see [Startup](#startup) |
 | `desktops/kde/decoration/` | Window frames, a KWin plugin in C++ that the build compiles |
 | `desktops/kde/rescue/` | [Crash recovery](desktops/kde/rescue/README.md), a KWin plugin in C++ |
@@ -440,10 +455,10 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: bringing out all three pieces of a hidden bar together and hiding them again, fitting a dialog that is larger than the screen, showing Okular's slides on the projector, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
-| `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
+| `desktops/kde/fonts/` | Cuts "Hanken Valcon", the letters of the desktop, from the font Hanken Grotesk |
 | `desktops/kde/build-packages.list` | Packages needed only while building |
 | `desktops/kde/downloads.txt` | Files fetched from outside Debian, with their checksums |
 | `desktops/kde/krohnkite.patch` | Repairs the snapping of windows; its first lines tell what and why |
@@ -463,7 +478,8 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `art/` | Logo and icons, as SVG |
 
 To add a theme, copy a file in `desktops/kde/themes/`, change its name and colors, and
-build again. Window frames, icons and panels take their colors from the theme, so they
+build again. `accent` is for buttons and selections, and `mark` for the falcon and the open windows in
+the bar. Window frames, icons and panels take their colors from the theme, so they
 need no change.
 
 To give an application a shortcut, put `X-KDE-Shortcuts=Meta+Y` in its `.desktop` file and a
@@ -477,8 +493,10 @@ To try another desktop, add `desktops/<name>/` with a `packages.list` and run
 One picture carries the whole start: the Valcon mark, small, flat and sharp, in the middle of a
 black screen. It stands in the same place in the start menu's first picture, in the boot screen,
 above the question for a disk's passphrase, on the login screen and until the desktop is ready.
-While the computer works, bright points draw the falcon's outline, and light fills it. Wherever the
-computer waits for the user, the falcon stands still in full light. Nothing else moves.
+Bright points draw the falcon's outline once, and light fills it. From then on it stays lit until the
+desktop is there, so the start looks like one start and not like several. While the computer works,
+a gleam passes over the falcon every 2.4 seconds. Wherever the computer waits for the user, the falcon
+stands still. Nothing else moves.
 
 | Step | Program | Files |
 | --- | --- | --- |
@@ -499,7 +517,7 @@ computer waits for the user, the falcon stands still in full light. Nothing else
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
 - **The pictures are drawn once.** `scene.py` draws the mark and every step of the animation while the
-  image is built. The boot screen puts the colors on when it starts, so six themes need the space
+  image is built. The boot screen puts the colors on when it starts, so all themes together need the space
   of one. The login screen and the loading screen do so for each picture, right before they show it.
 - **The boot screen has to end before the desktop can start,** because only one program at a
   time may use the display. Until the desktop draws, `valcon-boot-end` goes on with the light in the
@@ -511,14 +529,15 @@ computer waits for the user, the falcon stands still in full light. Nothing else
 - **The boot screen leaves the processor to the starting system.** Only the falcon is drawn again,
   132 pixels wide, and its pictures are solid: Plymouth takes several times as long for
   transparent ones.
-- **A question for a passphrase stands below the mark.** The falcon waits in full light
-  meanwhile. The animation goes on when the disk is open.
+- **A question for a passphrase stands below the mark.** If the falcon isn't drawn to the end yet,
+  that goes on beside the question. Then it waits in full light, and the next gleam says that the
+  answer has come.
 - **Some services start only when the login screen shows,** such as the disk manager and the
   modem manager. `valcon-background.target` lists them, and a program that asks for one earlier
   gets it at once. Without a login screen they start 45 seconds after the system.
-- **The loading screen stays until all bars are on the screen.** Plasma reports itself ready
+- **The loading screen stays until all three pieces of the bar are on the screen.** Plasma reports itself ready
   earlier, and a slow computer would show a black screen for a while. The KWin script
-  `valcon-bar` reports each bar. If one is missing, the loading screen ends some time after
+  `valcon-bar` reports each piece. If one is missing, the loading screen ends some time after
   Plasma's own report.
 - **The text console stays hidden** until someone opens one with Ctrl+Alt+F3, so that it can't
   cut into the picture. The kernel option `fbcon=map:9` does that, and `con2fbmap` brings the
@@ -716,7 +735,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 
 ## Known gaps
 
-- Versions are not pinned: each build takes the current Debian 13 packages.
+- Versions are not pinned unless the build gets a `SNAPSHOT`: without one, each build takes the current Debian 13 packages.
 - Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
   testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.

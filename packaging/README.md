@@ -24,6 +24,8 @@ On Debian 13, with the repository's whole history:
 
 Count the suffix up with each update. `update-files.sh --list` names what will be in it. When the counter of Valcon
 Monitor changed, the second command compiles it and needs `clang gcc make libbpf-dev`.
+When the wallpapers changed, it draws them, which takes about two minutes and needs `python3-numpy python3-pil
+librsvg2-bin`.
 
 The first command builds the packages of KDE that open programs sooner; `update-files.sh --built` names them.
 `valcon-system` recommends at least these versions, so an update from Debian can still replace them. When a patch

@@ -153,7 +153,7 @@ def backup_to_usb(vm, check):
     due = "sed -i 's/\"last\": [0-9.]*/\"last\": 5/' ~/.local/state/valcon-backup/state.json"
     vm.run(f"echo 'added later' > ~/Documents/later.txt; {due}")
     unplug()
-    corner = {"left": 1400, "bottom": 500}
+    corner = {"left": 1400, "bottom": 990}     # above the bar
     before = vm.rows(**corner)
     vm.run("systemctl --user start valcon-backup.service")
     shown = vm.wait_for_change(before, 20 * SLOW, **corner)   # it goes away after a few seconds
@@ -366,7 +366,7 @@ def copy_and_paste(vm, check):
 def files(vm, check):
     native_tests(vm, check, "Files", "files-test")
     copy_and_paste(vm, check)
-    vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; for w in /usr/share/wallpapers/Valcon*; do cp $w/contents/images/*.png ~/Pictures/Site/${w##*/}.png; done; "
+    vm.run("mkdir -p ~/Pictures/Site; echo 'Meeting on Monday' > ~/Documents/notes.txt; for w in /usr/share/wallpapers/Valcon*; do cp $w/contents/images/3840x2160.jpg ~/Pictures/Site/${w##*/}.jpg; done; "
            "cp /bin/true ~/Documents/invoice.pdf")
     vm.key("meta_l", "e")
     wait_for_window(vm, "Valcon")

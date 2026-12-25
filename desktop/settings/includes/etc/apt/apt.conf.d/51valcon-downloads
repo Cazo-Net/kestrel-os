@@ -1,0 +1,5 @@
+// Ask a server for one file at a time. The network in front of Valcon's update server answers only the first
+// of several requests that arrive together and drops the rest, so half of an update failed to download.
+Acquire::http::Pipeline-Depth "0";
+// A download that fails is tried again by itself.
+Acquire::Retries "3";

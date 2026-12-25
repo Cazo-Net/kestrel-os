@@ -4,6 +4,7 @@
 The CAZO EASM check runs only where the valcon command is installed, against a fake server on this machine.
 """
 import ipaddress
+import datetime
 import json
 import locale
 import os
@@ -232,6 +233,74 @@ class Scope(Base):
         self.assertEqual(r.command(SERVICES)[1], ["www.example.com:443"])      # httpx asks port 80 when 443 speaks no TLS, such as SSH
         self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "www.example.com:443"])
 
+    def led(self, *locations, front="http://www.example.com:80"):
+        """What is asked for when a front page leads to these places, one after the other."""
+        r = self.scan({"www.example.com": ["93.184.216.34"], "sso.example.com": ["93.184.216.35"], "moved.example.com": ["198.51.100.4"]})
+        r.approve({"www.example.com", "sso.example.com"}, "quick", "100")
+        for name, ip in (("www.example.com", "93.184.216.34"), ("sso.example.com", "93.184.216.35")):
+            for port, scheme in ((80, "http"), (443, "https")):
+                r.feed(PORTS, json.dumps({"host": name, "ip": ip, "port": port}))
+                where = f"{scheme}://{name}:{port}"
+                r.feed(WEB, json.dumps({"input": f"{name}:{port}", "scheme": scheme, "status_code": 302 if where == front else 200,
+                                        **({"location": locations[0]} if where == front else {})}))
+        r.finish(WEB, "done")
+        asked = []
+        for location in (*locations[1:], ""):
+            argv, targets = r.command(core.BEHIND)
+            self.assertFalse({"-fr", "-fhr", "-follow-redirects"} & set(argv))
+            asked += targets
+            for page in targets:
+                r.feed(core.BEHIND, json.dumps({"input": page, "scheme": "http", "status_code": 200, "title": "Login", **({"location": location} if location else {})}))
+            r.finish(core.BEHIND, "done" if targets else "nothing to do")
+        return r, asked
+
+    def test_a_page_behind_a_redirect_is_checked(self):
+        for locations, pages in ((["/login"], ["http://www.example.com:80/login"]), (["login?next=/#top"], ["http://www.example.com:80/login?next=/"]),
+                                 (["/app", "/app/"], ["http://www.example.com:80/app", "http://www.example.com:80/app/"]),
+                                 (["https://sso.example.com/start"], ["https://sso.example.com:443/start"])):
+            with self.subTest(locations):
+                r, asked = self.led(*locations)
+                self.assertEqual(asked, pages)
+                with mock.patch.object(core, "looks_behind", lambda: ["panel"]):
+                    argv, targets = r.command(core.PAGES)
+                self.assertEqual((argv[argv.index("-id") + 1], targets), ("panel", pages[-1:]))
+                self.assertIn("-dr", argv)
+                r.feed(core.PAGES, json.dumps({"template-id": "panel", "host": "www.example.com", "port": "80", "matched-at": pages[-1], "info": {"name": "Panel", "severity": "medium"}}))
+                self.assertEqual([i["at"] for i in r.issues], pages[-1:])
+
+    def test_a_redirect_never_leads_out_of_what_was_checked(self):
+        """Not to another company, an excluded address, a port that the scan did not find, or the other kind of web server on a port."""
+        for location in ("https://evil.test/login", "//evil.test/login", "http://www.example.com@evil.test/login", "http://198.51.100.4/login", "http://moved.example.com/login",
+                         "http://payroll.example.com/", "http://unseen.example.com/login", "http://www.example.com:8080/login", "https://www.example.com:80/login",
+                         "/", "", "javascript:alert(1)", "http://[/login", "/a b", "http://www.example.com:99999/x"):
+            with self.subTest(location):
+                r, asked = self.led(location)
+                self.assertEqual(asked, [])
+                self.assertEqual(r.command(core.PAGES)[1], [])
+        r, asked = self.led("/a", "https://evil.test/b", "/c")      # nor in a second step
+        self.assertEqual(asked, ["http://www.example.com:80/a"])
+
+    def test_a_host_that_is_excluded_after_a_redirect_is_left_out(self):
+        r, _ = self.led("https://sso.example.com/start")
+        path = self.space.folder / "scope.toml"
+        path.write_text(path.read_text().replace("exclude = [", 'exclude = ["93.184.216.35", '))
+        self.space.reload_scope()
+        self.assertEqual(r.command(core.PAGES)[1], [])
+
+    def test_services_on_an_ipv6_address_are_named(self):
+        """fingerprintx passes over such an address without a word, so it gets a name that only the scan's hosts file knows."""
+        self.exclude, self.targets = [], ["2001:db8::/126"]
+        self.space = self.make("six")
+        r = self.scan({})
+        r.approve(set(r.hosts), "quick", "100")
+        r.feed(PORTS, json.dumps({"ip": "2001:db8::1", "port": 22}))
+        _, targets = r.command(SERVICES)
+        name = "2001-0db8-0000-0000-0000-0000-0000-0001.ipv6.invalid"
+        self.assertEqual((targets, self.space.pins[name]), ([f"{name}:22"], ["2001:db8::1"]))
+        r.feed(SERVICES, json.dumps({"host": name, "ip": "2001:db8::1", "port": 22, "protocol": "ssh"}))
+        self.assertEqual(r.hosts["2001:db8::1"]["ports"]["22"]["service"], "ssh")
+        self.assertEqual(r.command(CHECKS)[1], ["[2001:db8::1]:22"])
+
     def test_a_web_server_that_httpx_missed_is_still_checked(self):
         r = self.scan()
         r.approve({"www.example.com"}, "quick", "100")
@@ -389,6 +458,36 @@ class Results(Base):
         self.assertNotIn("Unconfirmed", words)
         del r.done["checks"]
         self.assertIn("Checks: not run", report.body(self.space, r, "", settings.DEFAULTS))
+
+    def test_a_scan_that_was_cut_off_still_gives_a_report_that_says_so(self):
+        r = self.with_issue()
+        path = sorted(self.space.runs_dir.glob("[0-9]*-*.json"))[-1]
+        record = json.loads(path.read_text())
+        del record["ended"]     # the computer went off during this run
+        path.write_text(json.dumps(record | {"result": "not finished"}))
+        self.assertIn(report.day(datetime.date.today()), report.period(self.space, r))
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertIn("not finished", text)
+        self.assertRegex(text, r"www\.example\.com</td><td[^>]*>Tested</td>")
+        r.done["ports"] = "stopped"
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertRegex(text, r"www\.example\.com</td><td[^>]*>Tested in part</td>")
+        self.assertIn("Ports: stopped", text)
+        self.assertIn("We tested 1 host in part for", report.draft(self.space, r))
+        del r.done["ports"]
+        self.assertIn("Not tested", report.body(self.space, r, "", settings.DEFAULTS))
+
+    def test_the_report_names_what_the_scan_left_out(self):
+        r = self.with_issue()
+        r.hosts["www.example.com"]["many"] = True
+        r.hosts["silent.example.com"] = dict(r.hosts["www.example.com"], state="unknown", chosen=False, ports={}, many=False)
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        for part in ("Not complete", "DNS: no answer for 2 names", "silent.example.com</td>", "443 and more"):
+            self.assertIn(part, text)
+        r.hosts["www.example.com"]["far"] = True     # only an IPv6 address, and this computer has none
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertRegex(text, r"www\.example\.com</td><td[^>]*>Not tested: no way to it</td><td[^>]*></td>")
+        self.assertIn("We tested 0 hosts for", report.draft(self.space, r))
 
 
 class Findings(Base):
@@ -917,6 +1016,116 @@ class Trouble(Base):
             r.begin()
         self.assertEqual(len(r.issues), 1)
 
+    def test_a_full_disk_leaves_the_last_scan_where_it_is(self):
+        r = self.with_issue()
+        kept = r.path.read_text()
+        with mock.patch.object(core.json, "dumps", side_effect=OSError(28, "No space left on device")), self.assertRaises(OSError):
+            r.begin()
+        self.assertEqual((r.path.read_text(), list(self.space.folder.glob("recon-2*"))), (kept, []))
+
+    def test_results_that_did_not_fit_on_the_disk_are_saved_before_a_new_scan(self):
+        r = self.with_issue()
+        r.done["checks"], r.hosts["www.example.com"]["ports"]["22"] = "stopped", {}
+        with mock.patch.object(pathlib.Path, "write_text", side_effect=OSError(28, "No space left on device")), self.assertRaises(OSError):
+            r.finish(CHECKS, "stopped")
+        r.begin()
+        old = json.loads(next(self.space.folder.glob("recon-2*")).read_text())
+        self.assertEqual((old["done"]["checks"], "22" in old["hosts"]["www.example.com"]["ports"]), ("stopped", True))
+
+    def test_the_file_says_that_a_running_stage_was_cut_off(self):
+        """Nothing else can say it after a crash."""
+        for stage, before, key, said in ((PORTS, None, "ports", core.CUT), (core.LISTS, None, "checks", core.CUT), (CHECKS, None, "checks", core.CUT),
+                                         (core.LOOK, "done", "checks", core.CUT), (core.LOOK, "exit 2", "checks", f"exit 2; {core.CUT}")):
+            r = self.tested()
+            if before:
+                r.finish(CHECKS, before)
+            r.save(stage)
+            self.assertEqual(json.loads(r.path.read_text())["done"][key], said)
+            self.assertNotIn(core.CUT, r.done.values())
+        self.assertIn(("Checks", said), core.Recon(self.space).unfinished())
+
+    def test_a_scan_does_not_begin_after_recon_has_crashed(self):
+        """Before bubblewrap runs, valcon-quiet waits for the session's services."""
+        slow = self.home / "valcon-quiet"
+        slow.write_text('#!/bin/sh\ntouch "$0.waits"\nsleep 1\nexec "$@"\n')
+        slow.chmod(0o755)
+        self.space.close()
+        code = f"""if True:
+            import shutil, sys
+            sys.path[:0] = {sys.path!r}
+            from valcon_recon import space
+            real = shutil.which
+            shutil.which = lambda name, **how: {str(slow)!r} if name == "valcon-quiet" else real(name, **how)
+            space.Space({str(self.space.folder)!r}).run(1, ["touch", "/home/tester/begun"], ["www.example.com"], 20)"""
+        begun = self.space.tool_home / "begun"
+        for crash in (False, True):
+            p = subprocess.Popen([sys.executable, "-c", code])
+            while not (waits := self.home / "valcon-quiet.waits").exists():
+                self.assertIsNone(p.poll())
+                time.sleep(.01)
+            if crash:
+                p.kill()
+            p.wait()
+            time.sleep(2 * crash)
+            self.assertEqual(begun.exists(), not crash)
+            for path in (waits, begun, *self.space.runs_dir.iterdir()):
+                path.unlink(missing_ok=True)
+
+    def test_a_host_that_this_computer_can_not_reach_is_not_called_tested(self):
+        r = self.scan({"a.example.com": ["93.184.216.34", "2606:2800::1"], "six.example.com": ["2606:2800::2"]})
+        r.approve({"a.example.com", "six.example.com"}, "quick", "100")
+        with mock.patch.object(core, "ways", lambda found: {a: None if ":" in a else "10.0.0.2" for a in found}):
+            _, targets = r.command(PORTS)
+        self.assertEqual(targets, ["a.example.com"])
+        r.finish(PORTS, "done")
+        self.assertIn(("Ports", "this computer has no way to these, so they were not tested: six.example.com"), r.unfinished())
+        self.assertFalse(report.was_tested(r, "six.example.com"))
+        r.approve({"a.example.com", "six.example.com"}, "quick", "100")
+        with mock.patch.object(core, "ways", lambda found: dict.fromkeys(found)):       # without any network the stage says so
+            self.assertEqual(len(r.command(PORTS)[1]), 2)
+
+    def test_the_way_to_an_address(self):
+        self.assertEqual(spaces.ways(["127.0.0.1", "256.0.0.1"]), {"127.0.0.1": "127.0.0.1", "256.0.0.1": None})
+
+    def test_ports_that_were_left_out_are_told(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        for port in range(1, core.SHOWN_PORTS + 2):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+        r.finish(PORTS, "done")
+        self.assertIn(("Ports", "only 60 open ports of 1 host were looked at, because nearly every port answers"), r.unfinished())
+
+    def test_a_service_that_never_ends_its_answer_does_not_hold_up_the_others(self):
+        tool = self.space.tool_home / "fingerprintx"
+        tool.write_text('#!/bin/sh\ncase "$*" in *a:1) exec sleep 60;; *) echo "$@";; esac\n')
+        tool.chmod(0o755)
+        r = self.tested()
+        with mock.patch.object(spaces, "PATH", f"{spaces.HOME}:{spaces.PATH}"), mock.patch.object(spaces, "LONGEST", 1):
+            record = self.space.run(1, ["fingerprintx", "-l", spaces.TARGETS, "--json"], ["a:1", "b:2"], 20)
+        self.assertEqual((record["result"], self.space.output(1)), ("exit 0", "gave up on a:1\n--json -t b:2\n"))
+        for said in self.space.output(1).splitlines():
+            r.feed(SERVICES, said)
+        r.finish(SERVICES, "done")
+        self.assertIn("a:1", r.done["services"])
+
+    def test_a_page_with_very_many_matches(self):
+        r = self.tested()
+        found = {"template-id": "t", "host": "www.example.com", "port": "80", "info": {"name": "x", "severity": "low"}, "extracted-results": ["a\x1b[31mb" + "c" * 9000] * 20000}
+        with mock.patch.object(core, "line", wraps=core.line) as cleaned:
+            r.feed(CHECKS, json.dumps(found))
+        self.assertLess(cleaned.call_count, 20)
+        self.assertEqual((len(r.issues[0]["shown"]), r.issues[0]["shown"][0][:3], len(r.issues[0]["shown"][0])), (5, "abc", 200))
+
+    def test_very_many_names_outside_the_scope(self):
+        class Names(list):
+            def __contains__(self, _):
+                raise AssertionError("it goes through all of them")
+        r = self.scan()
+        r.left_out = Names()
+        for i in (1, 2, 1):
+            r.feed(NAMES, json.dumps({"host": f"h{i}.other.test"}))
+        self.assertEqual(r.left_out, ["h1.other.test", "h2.other.test"])
+
     def test_a_scope_that_is_no_text_is_refused(self):
         (self.space.folder / "scope.toml").write_bytes(b'client = "\xff"')
         with self.assertRaises(ScopeError):
@@ -1001,6 +1210,22 @@ class News(Base):
         (self.space.folder / "recon-2026-12-04T100000.json").write_text(json.dumps({"started": "x", "hosts": {}, "issues": [], "done": {"dns": "stopped"}, "left_out": {}}))
         self.assertEqual(r.news()[1], "2026-12-01")
 
+    def test_a_host_that_the_scan_before_did_not_look_for_is_not_new(self):
+        r = self.with_issue()
+        r.left_out.append("known.example.com")
+        r.looked_in = ["example.com", "*.example.com"]
+        self.space.scope.targets.append("*.example.org")
+        with mock.patch.object(self.space, "reload_scope"):
+            self.again(r, {"known.example.com": "93.184.216.35", "a.example.org": "93.184.216.36", "new.example.com": "93.184.216.37"})
+        self.assertEqual([n for n, new in r.news()[0].items() if "New host" in new], ["new.example.com"])
+
+    def test_two_scans_that_failed_alike_are_not_compared(self):
+        r = self.with_issue()
+        r.done["names"] = "1 result could not be read"
+        self.again(r, {"new.example.com": "93.184.216.35"})
+        r.done["names"] = "1 result could not be read"
+        self.assertNotIn("new.example.com", r.news()[0])
+
 
 class Cazo(Base):
     def test_a_domain_with_an_exclusion_is_not_offered(self):
@@ -1078,6 +1303,15 @@ class Cazo(Base):
         self.assertEqual(r.take_cazo(2), 2)
         self.assertIsNone(r.cazo_left())
         self.assertEqual([m for m, p, _, _, _ in server.requests if (m, p) == ("POST", "/scans")], ["POST"])      # one scan, not two
+
+    def test_what_cazo_did_not_do_is_told(self):
+        r = self.scan()
+        r.finish(core.CAZO, "stopped")
+        self.assertIn(("CAZO EASM", "Recon no longer waits for it, but CAZO's servers may go on with the scan"), r.unfinished())
+        said = {"findings": [], "notes": ["The score is not available. x", "The scan could not check everything, so there may be more to find."]}
+        with mock.patch.object(self.space, "output", return_value=json.dumps(said)):
+            r.take_cazo(1)
+        self.assertEqual(r.done["cazo"], said["notes"][1])
 
     @unittest.skipUnless(os.path.exists("/usr/bin/valcon"), "needs the valcon command")
     def test_only_the_name_is_sent_and_the_findings_come_back(self):
@@ -1265,6 +1499,66 @@ class Window(Screen):
         self.assertEqual((w.recon.done["ports"], w.recon.counts()["ports"]), ("stopped", 1))
         for part in ("Not complete", "Ports: stopped", "Checks: not run"):
             self.assertIn(part, self.texts(w))
+
+    def test_what_happened_to_this_computer_during_a_stage_is_told(self):
+        self.with_issue()
+        w = self.open(None)
+        for part, name, value, said in ((window, "ways", lambda found: {"93.184.216.34": None}, "network connection was lost or changed"),
+                                        (window, "ways", lambda found: {"93.184.216.34": "10.8.0.2"}, "network connection was lost or changed"),
+                                        (window.Window, "asleep", mock.Mock(side_effect=[0, *[60] * 99]), "this computer slept"),
+                                        (window.shutil, "disk_usage", lambda path: mock.Mock(free=0), "the disk was full")):
+            with self.subTest(said):
+                w.recon.command(CHECKS)
+                w.recon.ways = {"93.184.216.34": "10.0.0.2"}
+                with mock.patch.object(window, "ways", dict), mock.patch.object(part, name, value):
+                    self.go(w, "import time; time.sleep(.6)")
+                    self.spin(lambda: w.recon.trouble)
+                self.spin(lambda: not w.runner)
+                self.assertIn(said, w.recon.done["checks"])
+        self.go(w, "print()")
+        w.recon.command(CHECKS)
+        w.recon.ways = {}
+        self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "done")
+
+    def test_a_scan_does_not_outlive_the_approval_in_a_sleep(self):
+        import datetime
+        self.with_issue()
+        w = self.open(None)
+        self.go(w, "import time; time.sleep(60)")
+        w.queue = [core.LOOK]
+        w.space.scope.end = datetime.date.today() - datetime.timedelta(1)
+        self.spin(lambda: not w.runner)
+        self.assertIn("the approval ended on", w.recon.done["checks"])
+        self.assertIsNone(w.stage)
+
+    def test_a_hostile_host_does_not_fill_the_disk(self):
+        self.with_issue()
+        w = self.open(None)
+        with mock.patch.object(window, "MOST", 1000):
+            self.go(w, "import time\nwhile True: print('x' * 100, flush=True); time.sleep(.001)")
+            self.spin(lambda: not w.runner)
+        self.assertIn("would fill the disk", w.recon.done["checks"])
+
+    def test_a_crash_does_not_lose_what_was_found(self):
+        self.with_issue()
+        w = self.open(None)
+        found = json.dumps({"template-id": "t", "host": "www.example.com", "port": "443", "matched-at": "https://www.example.com/x", "info": {"name": "Something", "severity": "low"}})
+        with mock.patch.object(window, "KEEP", 0):
+            self.go(w, f"import time; print({found!r}, flush=True); time.sleep(60)")
+            self.spin(lambda: len(json.loads(w.recon.path.read_text())["issues"]) == 2)
+        self.assertEqual(json.loads(w.recon.path.read_text())["done"]["checks"], core.CUT)
+        w.go.click()
+        self.spin(lambda: not w.runner)
+        self.assertEqual(json.loads(w.recon.path.read_text())["done"]["checks"], "stopped")
+
+    def test_output_that_can_not_be_read_is_not_an_empty_result(self):
+        self.with_issue()
+        w = self.open(None)
+        self.go(w, "print()")
+        w.source = self.home / "none"
+        self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "1 result could not be read")
 
     def test_a_full_disk_ends_the_scan_and_says_so(self):
         self.with_issue()
@@ -1726,9 +2020,9 @@ class Large(Screen):
         r.approve({"a.example.com", "b.example.com", "six.example.com"}, "quick", "100")
         _, targets = r.command(PORTS)
         self.assertEqual(self.space.address_list(1, targets, self.space.pins),
-                         {"93.184.216.34": ["a.example.com", "b.example.com"], "2606:2800::2": ["six.example.com"]})
-        self.assertEqual(self.space.list_file(1).read_text(), "93.184.216.34\n2606:2800::2\n")
-        for ip, names in (("93.184.216.34", ["a.example.com", "b.example.com"]), ("2606:2800::2", ["six.example.com"]), ("93.184.216.99", [])):
+                         {"93.184.216.34": ["a.example.com", "b.example.com"], "2606:2800::1": ["a.example.com"], "2606:2800::2": ["six.example.com"]})
+        self.assertEqual(self.space.list_file(1).read_text(), "93.184.216.34\n2606:2800::1\n2606:2800::2\n")
+        for ip, names in (("2606:2800::1", ["a.example.com"]), ("93.184.216.34", ["a.example.com", "b.example.com"]), ("2606:2800::2", ["six.example.com"]), ("93.184.216.99", [])):
             self.assertEqual(r.feed(PORTS, json.dumps({"host": ip, "ip": ip, "port": 443})), names)
 
     def test_an_address_with_a_name_is_tested_once(self):

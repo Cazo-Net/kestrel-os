@@ -69,6 +69,7 @@ list() {
 				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
 				stop "$file" "an update only carries the indexes of the kinds of files" ;;
 			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
+			desktop/settings/hooks/0656-valcon-updates-fetch.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes these two lines
 				grep -v '^#' "$top/$file" > "$kept"
 				git -C "$top" show "$base:$file" | sed '/^#/d; s/^AnimationDuration=700$/AnimationDuration=460/; s/^ElectricBorderPushbackPixels=0$/&\nSeparateScreenFocus=false/' |
@@ -87,7 +88,8 @@ list() {
 				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 			desktop/desktops/kde/app-start/*) continue ;;    # packages of their own, see --built
 			desktop/common/hooks/0515-valcon-sound-firmware.hook.chroot) continue ;;    # comes from the two files below
-			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start)
+			desktop/common/archives/valcon-linux.pref | desktop/common/includes/etc/apt/*/valcon-firmware.* | desktop/apps/includes/etc/apt/apt.conf.d/50valcon-pyside-start | \
+				desktop/settings/includes/etc/apt/apt.conf.d/51valcon-downloads)
 				path=/usr/share/valcon-system/${file##*/} ;;    # valcon-system.postinst copies it to /etc/apt
 			# The image has these in no package, or in the place of a file of Debian's. valcon-system.postinst puts them
 			# in place where the owner has not changed them, see known().
@@ -105,6 +107,7 @@ list() {
 			$kde/hooks/0630-valcon-app-names.hook.chroot) path=/usr/share/valcon-system/app-names ;;    # valcon-system.postinst runs it
 			desktop/installer/includes/usr/share/valcon/finish-install) continue ;;    # only runs while Valcon is installed
 			desktop/apps/traffic/*) echo "+traffic"; continue ;;
+			desktop/desktops/kde/wallpapers/*) echo "+wallpapers"; continue ;;
 			$kde/startup/boot-end.c) echo "+boot-end"; continue ;;
 			desktop/apps/native/shared/look.*) kde_programs "$file"; echo "+desktop/apps/native"; continue ;;
 			desktop/apps/native/*) echo "+desktop/apps/native"; continue ;;
@@ -161,6 +164,10 @@ printf '%s\n' "$files" | while IFS="$(printf '\t')" read -r path file; do
 		cp -r "$top/desktop/apps/traffic" "$1.traffic"
 		make -s -C "$1.traffic" clean install DESTDIR="$1"
 		rm -r "$1.traffic"
+		continue
+	fi
+	if [ "$path" = +wallpapers ]; then    # they are drawn: python3-numpy, python3-pil and librsvg2-bin
+		python3 "$top/desktop/desktops/kde/wallpapers/generate.py" "$1"
 		continue
 	fi
 	if [ "$path" = +boot-end ]; then     # as in prepare.sh, but without drawing the pictures

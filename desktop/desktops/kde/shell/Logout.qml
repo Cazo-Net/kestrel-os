@@ -35,7 +35,7 @@ Item {
     readonly property bool restarts: sdtype === ShutdownType.ShutdownTypeReboot
     readonly property bool leaves: sdtype === ShutdownType.ShutdownTypeNone
     readonly property bool halts: !all && !restarts && !leaves
-    readonly property color ink: "#DDE2E7"  // on black in every theme, like the startup
+    readonly property color ink: "@INK@"  // on black in every theme, like the startup
     readonly property color accent: Kirigami.Theme.highlightColor
     readonly property Item wanted: restarts ? restart : leaves ? logout : halt
     property int seconds: 30
@@ -96,8 +96,9 @@ Item {
             nextItemInFocusChain(forward).forceActiveFocus(Qt.TabFocusReason);
         }
         background: Item {
-            Valcon.Cut {
+            Rectangle {
                 anchors.fill: parent
+                radius: 12
                 visible: choice.chosen
                 color: choice.down ? Qt.darker(root.accent, 1.2) : root.accent
             }
@@ -147,19 +148,22 @@ Item {
         Image { x: @MARK_X@; y: @MARK_Y@; source: "../splash/images/still.png" }
     }
 
-    Rectangle {
+    Valcon.Card {
         id: strip
         x: (root.width - width) / 2
         y: Math.min(root.height / 2 + 145 / Screen.devicePixelRatio - 46, root.height - 190)
-        width: choices.implicitWidth
-        height: choices.implicitHeight
-        color: "#0E1114"
-        border.color: "#23272D"
+        width: choices.implicitWidth + 12
+        height: choices.implicitHeight + 12
+        radius: 18
+        base: "@SHEET@"
+        ink: root.ink
         // The space between the buttons does not close the screen.
         MouseArea { anchors.fill: parent }
 
         RowLayout {
             id: choices
+            x: 6
+            y: 6
             spacing: 0
             Choice {
                 visible: root.all && spdMethods.SuspendState

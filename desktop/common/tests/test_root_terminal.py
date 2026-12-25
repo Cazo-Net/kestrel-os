@@ -16,8 +16,8 @@ import unittest
 COMMON = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = pathlib.Path("/usr/lib/valcon/root-terminal")
 USER, PASSWORD, ROOT_PASSWORD = "worker", "of the user", "of root"
-ROOT_PROMPT = "\x1b[0;1;7;31m root ~ "
-USER_PROMPT = "\x1b[0;1;7;93m ~ "
+ROOT_PROMPT = "\x1b[1;31mroot \x1b[0m\x1b[1m~\x1b[0;2m"
+USER_PROMPT = "\x1b[1m~\x1b[0;2m"
 
 
 class Terminal:
@@ -78,7 +78,7 @@ class RootTerminal(unittest.TestCase):
                 terminal = Terminal()
                 try:
                     terminal.type(command, "assword")
-                    terminal.type(password, "\x1b[0;1;7;31m root ")
+                    terminal.type(password, "\x1b[1;31mroot ")
                     terminal.type("cd", ROOT_PROMPT)
                     self.assertIn("uid=0(root)", terminal.type("id", ROOT_PROMPT))
                     terminal.type("mkdir -p /tmp/look/folder; ls /tmp/look", "\x1b[01;34mfolder")

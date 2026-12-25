@@ -1,12 +1,25 @@
 # Valcon OS
 
-Valcon OS is a Linux-based operating system by CAZO NET, built with
-[Buildroot](https://buildroot.org). The current version is 0.1.0-alpha, for x86_64.
-It is tested only in QEMU virtual machines.
+Valcon OS is a desktop operating system by CAZO NET for security testers and gamers, for x86_64.
+It is Debian 13 with a KDE Plasma desktop in Valcon's own look, an installer, Valcon's own apps and
+settings, and updates that can be undone. Everything about it is in [`desktop/`](desktop/README.md):
+how to build the image, install it and test it. Ready-made machines for VMware and VirtualBox are
+made from the same image, see [`desktop/vm/`](desktop/vm/README.md).
 
-[DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) lists what works and what is still open.
+The `VERSION` file says 0.1.0-alpha. The system has been tested only in virtual machines, almost
+all of it in QEMU. Nothing has been tried on a physical computer.
+[DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) lists what was tested and what is still open.
 
-## Build and run
+    cd desktop
+    sudo ./build.sh    # builds the image in output-desktop/
+    ./run-qemu.sh      # starts it in a virtual machine
+
+## The small Buildroot system
+
+The repository also holds a much smaller system, built with [Buildroot](https://buildroot.org):
+Linux with a text console and Python, without a desktop or an installer. It is built apart from the
+desktop, and is tested only in QEMU. The `make` commands, the login below and `external/`,
+`scripts/`, `upstream.env` and `tests/boot_test.py` belong to it.
 
 You need a Linux host with about 20 GB of free disk. `make deps` checks for the tools
 and names any that are missing.
@@ -15,14 +28,15 @@ and names any that are missing.
     make test          # boots the image in QEMU and checks it
     make run           # boots it for you to use; Ctrl-A X quits
 
-Log in as `valcon` with the password `valcon`. Use `sudo` for administration; root
-has no password login. This password is public, so change it before you expose the
-system to any network.
+In this small system, log in as `valcon` with the password `valcon`. An installed desktop has no such
+password: its owner chooses one in the installer or at the first start. Use `sudo` for administration; root
+has no password login. The password `valcon` is public, so change it before you expose the
+small system to any network.
 
 `make run` discards disk changes on exit. To keep them, run
 `VALCON_PERSIST=1 make run`.
 
-The build and test scripts only write inside this directory. They never touch the
+These build and test scripts only write inside this directory. They never touch the
 host's bootloader or disks.
 
 ## Layout
@@ -30,14 +44,15 @@ host's bootloader or disks.
 | Path | Contents |
 | --- | --- |
 | `VERSION` | The Valcon OS version, used for all branding |
+| `desktop/` | [The desktop](desktop/README.md): the Debian 13 image, its installer, apps, settings and tests |
+| `cli/` | [The `valcon` command](cli/README.md), which controls the system from the terminal. Its `scan` asks a CAZO server to scan a domain |
+| `packaging/` | [Updates between images](packaging/README.md): builds the packages that bring them, and collects the image's source code |
+| `tests/` | `checks/run.py` runs the tests that need no virtual machine, and GitHub runs it for every pull request ([docs/testing.md](docs/testing.md)). `boot_test.py` is the boot test of the Buildroot system, with its last log and results in `tests/results/`. The desktop's tests are in `desktop/tests/` |
+| `docs/` | Design notes of the Buildroot system, and how the tests are run |
+| `lab/` | [Valcon Lab](lab/README.md), an early test that is not part of Valcon |
 | `upstream.env` | The pinned Buildroot version and commit |
 | `external/` | Our Buildroot external tree: configuration, board files, packages |
-| `scripts/` | Dependency check, Buildroot fetch, QEMU launch, reproducibility check |
-| `tests/` | The boot test, with its last log and results in `tests/results/` |
-| `docs/` | Design notes |
-| `desktop/` | The separate Debian-based desktop preview |
-| `cli/` | The `valcon` command: scans a domain through a CAZO server |
-| `packaging/` | [Updates between images](packaging/README.md): builds the packages that bring them, and collects the image's source code |
+| `scripts/` | For the Buildroot system: dependency check, Buildroot fetch, QEMU launch, reproducibility check |
 | `core/`, `ui/`, `runtime/` | Reserved, not implemented yet |
 
 Buildroot is fetched into `upstream/` and is never modified or committed here.
@@ -59,8 +74,11 @@ server, or in a chat.
 
 ## Licenses
 
-Each upstream component keeps its own license. `make legal-info` collects the license
-texts and sources in `output/legal-info/`.
+Each upstream component keeps its own license. For the desktop image,
+`packaging/collect-sources.py IMAGE.iso OUTPUT_DIR` collects the source code of everything in the image,
+to publish next to it: Debian's packages in the versions that the image has, and the parts from elsewhere
+that `packaging/extra-sources.txt` lists. It stops when a source can't be found. For the Buildroot system, `make legal-info` collects the license texts and sources
+in `output/legal-info/`.
 
 Valcon OS's own code, artwork and documentation in this repository are free software: you can
 redistribute and modify them under the terms of version 3 of the GNU General Public License,
@@ -74,6 +92,10 @@ These files are by others and keep their own licenses:
 
 - `desktop/desktops/kde/includes/usr/share/valcon/krohnkite-LICENSE`: the MIT license of
   Krohnkite, which the build downloads.
+- `desktop/desktops/kde/krohnkite.patch`: changes to Krohnkite, under the same MIT license.
+- `desktop/desktops/kde/app-start/*.patch`: changes to KDE's Breeze, KIconThemes, plasma-integration and
+  xdg-desktop-portal-kde, each under that project's own license. The files that the patches add name theirs: the GPL 2
+  or later in Breeze, and the LGPL 2, the LGPL 3 or a later one that KDE accepts in plasma-integration.
 - `desktop/desktops/kde/ksvg/*.patch`: changes to KDE's KSvg, under its license, the LGPL 2 or later.
 - `desktop/desktops/kde/kpipewire/*.patch`: a change to KDE's KPipeWire, under its license, the LGPL 2.1 or 3.
 - `desktop/desktops/kde/apps/*/window.patch`: changes to KDE's programs, each under the license of its program.
@@ -81,6 +103,8 @@ These files are by others and keep their own licenses:
   license, the MIT license (`anticheat-games-LICENSE` beside it).
 - `desktop/settings/kdeconnect/*.patch`: changes to KDE Connect, under its license, the GPL 2 or 3.
 - `desktop/recon/x11/*.patch`: changes to xwayland-satellite, under its license, the MPL 2.0.
+- `desktop/tools/metasploit-gems.patch`: a change to the list of Ruby libraries of Metasploit (`Gemfile.lock`).
+  `desktop/tools/tools.list` names Metasploit's license as BSD-3-Clause and others.
 - `desktop/desktops/kde/icons/brands/`: the official icons of programs by others, listed there with their
   licenses. They belong to their makers, and the GPL does not cover them. In an installed Valcon the
   notices are in `/usr/share/doc/valcon/copyright`; the license texts that Debian does not have are beside it.

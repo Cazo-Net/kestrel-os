@@ -16,6 +16,8 @@ older = importlib.util.module_from_spec(importlib.util.spec_from_loader("older_l
 loader.exec_module(older)
 BOOT = pathlib.Path("/boot")
 FULL, CUT = pathlib.Path("/tmp/full"), pathlib.Path("/tmp/cut")
+UNPACKED = pathlib.Path("/tmp/unpacked")     # the package that the power goes at, before its files are all there
+UNPACK = "#!/bin/sh\n[ \"$(cat /tmp/unpacked 2>/dev/null)\" != $DPKG_MAINTSCRIPT_PACKAGE ] || { rm /tmp/unpacked; kill -9 $PPID; }\n"
 # Debian's packages do the same: the kernel comes first, then its initrd.
 SETUP = """#!/bin/sh
 set -e
@@ -57,7 +59,7 @@ class KernelUpdates(unittest.TestCase):
         for file in pathlib.Path("/etc/apt/sources.list.d").iterdir():
             file.unlink()
         pathlib.Path("/etc/apt/sources.list").write_text(f"deb [trusted=yes] file:{self.archive} ./\n")
-        self.addCleanup(run, "sh", "-c", "rm -rf /tmp/cut /tmp/full /boot/vmlinuz-* /boot/initrd.img-*; dpkg --configure -a; "
+        self.addCleanup(run, "sh", "-c", "rm -rf /tmp/cut /tmp/full /tmp/unpacked /boot/vmlinuz-* /boot/initrd.img-*; dpkg --configure -a; "
                         "dpkg --purge --force-all $(dpkg-query -W -f '${Package}\\n' 'linux-image*' 'linux-modules*' 'linux-headers*'); true")
         self.told = mock.Mock()
         patch = mock.patch.object(older, "tell", self.told)
@@ -84,14 +86,14 @@ class KernelUpdates(unittest.TestCase):
     def offer(self, newest, second):
         """Put a newer version of both kernels in the archive."""
         here = core(newest)
-        self.package(f"linux-modules-{here}", newest)
+        self.package(f"linux-modules-{here}", newest, preinst=UNPACK)
         self.package(f"linux-image-{here}", newest, f"linux-modules-{here}", postinst=SETUP.format(core=here), postrm=REMOVE.format(core=here))
         self.package("linux-image-amd64", newest, f"linux-image-{here}")
         self.package(f"linux-headers-{newest}+deb13-common", newest)
         self.package(f"linux-headers-{here}", newest, f"linux-headers-{newest}+deb13-common")
         self.package("linux-headers-amd64", newest, f"linux-headers-{here}")
         here = core(second)
-        self.package(f"linux-image-{here}", second, postinst=SETUP.format(core=here), postrm=REMOVE.format(core=here))
+        self.package(f"linux-image-{here}", second, preinst=UNPACK, postinst=SETUP.format(core=here), postrm=REMOVE.format(core=here))
         lists = ""
         for file in sorted(self.archive.glob("*.deb")):
             lists += f"{run('dpkg-deb', '--field', file)}Filename: ./{file.name}\nSize: {file.stat().st_size}\nSHA256: {run('sha256sum', file).split()[0]}\n\n"
@@ -172,6 +174,25 @@ class KernelUpdates(unittest.TestCase):
         self.assertEqual(self.older_linux(), 0)
         self.assertEqual((self.versions(), self.starts()), ({"7.3.8", "7.3.9", "6.12.123"}, ("7.3.9", "6.12.123")))
         self.told.assert_not_called()
+
+    def cut_off_while_unpacking(self, package, change, starts):
+        UNPACKED.write_text(f"linux-{package}+deb13-amd64\n")
+        change()
+        self.assertIn("must be reinstalled", run("dpkg", "--audit", check=False))
+        self.assertEqual(self.starts(), starts)
+        self.assertEqual(self.older_linux(), 0)
+        self.assertEqual(run("dpkg", "--audit"), "")
+        self.upgrade()
+        self.assertEqual((self.versions(), self.starts()), ({"7.3.8", "7.3.9", "6.12.123"}, ("7.3.9", "6.12.123")))
+
+    def test_the_newest_was_cut_off_while_unpacking(self):
+        self.offer("7.3.9", "6.12.123")
+        self.cut_off_while_unpacking("modules-7.3.9", self.upgrade, ("7.3.8", "6.12.122"))
+
+    def test_the_older_was_cut_off_while_unpacking(self):
+        self.offer("7.3.9", "6.12.123")
+        self.upgrade()
+        self.cut_off_while_unpacking("image-6.12.123", self.older_linux, ("7.3.9", None))
 
 
 if __name__ == "__main__":

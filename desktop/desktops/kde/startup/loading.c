@@ -1,7 +1,7 @@
 /* The loading screen between login and desktop, in place of KDE's own program for it.
  *
  * It begins with the picture that the login screen ends with, the falcon in full light, so that both
- * are one. The animation then goes on, in the boot screen's own pictures.
+ * are one. A gleam then passes over it in every round, in the boot screen's own pictures.
  *
  * KDE's ksplashqml loads all of Qt Quick for that, exactly when the desktop needs the processor. The
  * screen stays black meanwhile. It still runs, with Splash.qml, when somebody has chosen another
@@ -347,7 +347,9 @@ static const sd_bus_vtable methods[] = {
 /* Draw one of the pictures of the light. They stay in memory, because they come again. */
 static void draw(int number)
 {
-	static struct picture pictures[ROUND];
+	static struct picture pictures[LAST + 1];
+	if (number > LAST)
+		number = LAST;
 	struct picture *light = &pictures[number];
 	char file[16];
 
@@ -397,7 +399,7 @@ static int count_bars(void)
 		 config && *config ? config : home ? home : "", config && *config ? "" : "/.config");
 	FILE *file = fopen(path, "r");
 	if (!file)
-		return 2; /* The first login: Valcon's own top bar and dock. */
+		return 3; /* The first login: the three pieces of Valcon's own bar. */
 	while (fgets(line, sizeof line, file)) {
 		if (*line == '[') {
 			all += panel && screen >= 0 && screen < screens;
@@ -472,7 +474,7 @@ int main(void)
 
 	const double tick = 1. / PER_SECOND;
 	double due = now();
-	int number = AWAKE, step = 1;
+	int number = BEGIN, step = 1;
 	expected = count_bars();
 	while (!ready(bus) && !hopeless()) {
 		int done;
@@ -492,7 +494,7 @@ int main(void)
 				step = needed + 1;
 			if (step > PER_SECOND / 4)
 				step = PER_SECOND / 4;
-			number = (number + step) % ROUND;
+			number = BEGIN + (number - BEGIN + step) % ROUND;
 			due += tick * step;
 			if (due < begin || due > begin + 1)
 				due = begin + tick * step;

@@ -137,7 +137,7 @@ class ToolsTest(unittest.TestCase):
         argv, targets = self.build("nuclei", ["www.example.com"], ["severity=high,critical"])
         self.assertEqual(argv[:3], ["nuclei", "-l", "/tmp/list"])
         self.assertIn("-ni", argv)
-        self.assertEqual(argv[argv.index("-severity") + 1], "high,critical")
+        self.assertIn("severity in ('high','critical')" if pathlib.Path(program.BLOCKED).is_file() else "high,critical", " ".join(argv))
         self.assertEqual(targets, ["www.example.com"])
         argv, _ = self.build("ffuf", ["www.example.com"])
         self.assertIn("https://www.example.com/FUZZ", argv)
@@ -211,8 +211,8 @@ class ToolsTest(unittest.TestCase):
                 if name == "nuclei":
                     self.assertEqual(argv[argv.index("-rl"):][:4], ["-rl", "1", "-rld", "200ms"])
                 elif "{rate}" in tool.args:
-                    # httpx and katana can send twice their limit in a second, and ffuf two requests more
-                    slow, fast = {"httpx": ("2", "25"), "katana": ("2", "25"), "ffuf": ("3", "48")}.get(name, ("5", "50"))
+                    # httpx and katana can send twice their limit in a second. ffuf repeats what failed, and sends two requests more
+                    slow, fast = {"httpx": ("2", "25"), "katana": ("2", "25"), "ffuf": ("1", "24")}.get(name, ("5", "50"))
                     self.assertIn(slow, argv)
                     self.assertNotIn("50", argv)
                     self.assertIn(fast, build(name, target, rate=900))  # the user's own limit is the lower one
@@ -222,6 +222,9 @@ class ToolsTest(unittest.TestCase):
         build("fingerprintx", "example.com:443", header="")
         self.assertIn("1", build("httpx", "example.com", rate=1))
         self.assertNotIn("-ac", build("ffuf", "example.com"))
+        for name, flag in (("katana", "-retry"), ("nuclei", "-retries")):      # they don't count what they repeat
+            argv = build(name, "https://example.com")
+            self.assertEqual(argv[argv.index(flag) + 1], "0")
         for target in ("example.com", "203.0.113.1:443"):  # it would first look for a web server there, without the header
             with self.assertRaisesRegex(tools.ToolError, "needs web addresses"):
                 build("nuclei", target)
@@ -244,9 +247,10 @@ class ToolsTest(unittest.TestCase):
 
     def test_a_speed_is_never_exceeded(self):
         for rate in (*range(1, 101), 101, 150, 999, 1000):
-            _, number, _, every = program.pace(rate)
-            self.assertLessEqual(int(number) * 1000 / int(every.removesuffix("ms")), rate)
-            self.assertGreater(int(number) * 1000 / int(every.removesuffix("ms")), rate * .9 - 1)
+            _, number, _, every = program.pace(rate)[:4]
+            number, every = int(number), int(every.removesuffix("ms"))
+            self.assertLessEqual(number * (1000 // every + (1000 % every > 0 or number > 1)), rate)       # in any second, also one that starts in between
+            self.assertGreater(number * 1000 / every, rate * .85 - 1)
 
     def test_a_programs_rules_are_read(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -461,6 +465,32 @@ class ChatTest(unittest.TestCase):
         self.answers = [True]
         self.chat(("run_tool", {"tool": "nuclei", "targets": ["www.example.com"], "reason": "x"}))
         self.assertIn("this list may not be complete", self.model.seen[-1][-1]["content"])
+
+    def test_servers_that_block_nuclei_are_named(self):
+        """It reports each refused request, says which hosts it gave up on, and tells about itself."""
+        refused = '[valcon-blocked] [global] [http] [high] http://www.example.com{} ["HTTP/1.1 429"]'
+        said = ["\t\tprojectdiscovery.io", "[INF] Templates loaded for current scan: 9", refused.format("/a"), refused.format(":80/b"),
+                "[INF] Skipped www.example.com:80 from target list as found unresponsive 30 times",
+                "[INF] Skipped www.example.com:4040 from target list as found unresponsive 30 times"]
+        self.tool("nuclei", "cat <<'END'\n" + "\n".join(said) + "\nEND")
+        self.answers = [True]
+        self.chat(("run_tool", {"tool": "nuclei", "targets": ["http://www.example.com"], "reason": "x"}))
+        told = self.model.seen[-1][-1]["content"]
+        self.assertIn("slowed or blocked the scan: http://www.example.com (2 requests); these stopped answering, so not every check ran: www.example.com:80.", told)
+        self.assertNotIn("4040", told)
+        self.assertNotIn("valcon-blocked", self.e.output(1))
+        self.assertNotIn("INF", self.e.output(1))
+
+    def test_nuclei_looks_for_refusals_whatever_is_chosen(self):
+        with tempfile.NamedTemporaryFile() as known, mock.patch.object(program, "BLOCKED", known.name):
+            def build(*options):
+                argv = tools.build("nuclei", ["example.com"], options, scope(), "/tmp/list", 50)[0]
+                self.assertEqual(argv[-5:], ["-t", program.TEMPLATES, "-t", known.name, "-egm"])
+                return " ".join(argv)
+            self.assertIn("-tags git,cve,valcon-blocked", build("tags=git,cve"))
+            self.assertIn("-id CVE-2021-44228,valcon-blocked", build("id=CVE-2021-44228"))
+            self.assertIn("-tc severity in ('low','info') || id == 'valcon-blocked'", build("severity=low,info"))
+            self.assertNotIn("-silent", build())     # it would hide which hosts nuclei gave up on
 
     def test_targets_from_an_earlier_run_are_filtered(self):
         self.tool("subfinder", "printf 'a.example.com\\nevil.net\\nb.example.com\\n'")
@@ -868,9 +898,9 @@ class BoundaryTest(unittest.TestCase):
             e = Engagement.create(pathlib.Path(folder) / "x", "X", "P", ["example.com", "*.example.com", "198.51.100.0/24"], [])
             pins = {"example.com": ["2001:db8::1", "198.51.100.1"], "www.example.com": ["198.51.100.1"], "six.example.com": ["2001:db8::2"]}
             names = e.address_list(1, [*pins, "198.51.100.8/29"], pins)
-            self.assertEqual(e.list_file(1).read_text(), "198.51.100.1\n2001:db8::2\n198.51.100.8/29\n")
-            self.assertEqual(e.named("198.51.100.1:80\n2001:db8::2:443\n198.51.100.9:22\n[INF] Done: 3\n", names),
-                             "example.com:80\nwww.example.com:80\nsix.example.com:443\n198.51.100.9:22\n[INF] Done: 3\n")
+            self.assertEqual(e.list_file(1).read_text(), "198.51.100.1\n2001:db8::1\n2001:db8::2\n198.51.100.8/29\n")
+            self.assertEqual(e.named("198.51.100.1:80\n2001:db8::1:80\n2001:db8::1:8443\n2001:db8::2:443\n198.51.100.9:22\n[INF] Done: 3\n", names),
+                             "example.com:80\nwww.example.com:80\nexample.com:8443\nsix.example.com:443\n198.51.100.9:22\n[INF] Done: 3\n")
             self.assertEqual(json.loads(e.named('{"ip":"2001:db8::2","port":443}', names)), {"ip": "2001:db8::2", "port": 443, "host": "six.example.com"})
             self.assertEqual(e.named('{"ip":', names), '{"ip":')
 
@@ -1060,6 +1090,17 @@ class LookTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.look.plan("undo", "")
 
+    def test_undo_passes_over_the_bar_that_was_at_the_top(self):
+        """Its setting can still stand in what an older version has saved."""
+        self.look.keep([{"title": "workspaces: 2", "before": {"workspaces": "3"}},
+                        {"title": "reset the look", "before": {"bar-hiding": "autohide", "tiling": "on"}},
+                        {"title": "bar-hiding: autohide", "before": {"bar-hiding": "none"}}])
+        self.change("undo")
+        self.assertEqual(self.desktop.state["krohnkiteEnabled"], "true")
+        self.change("undo")
+        self.assertEqual(self.desktop.state["workspaces"], "3")
+        self.assertIsNone(self.look.last())
+
     def test_accent_is_saved_and_undone(self):
         self.change("accent", "pink")
         self.assertEqual(self.desktop.state["AccentColor"], "255,192,203")
@@ -1105,13 +1146,13 @@ class LookTest(unittest.TestCase):
     def test_newer_commands_are_used_when_present(self):
         newer = self.home / "valcon-desktop"
         newer.write_text("valcon-desktop wallpaper NAME|FILE|theme\nvalcon-desktop accent COLOR|theme\n"
-                         "valcon-desktop bar-hiding none|autohide\n")
+                         "valcon-desktop dock-hiding none|autohide|dodgewindows\n")
         with mock.patch.object(look, "DESKTOP", str(newer)):
             self.assertNotIn("dock", look.settings())
-            self.assertIn("bar-hiding", look.settings())
+            self.assertIn("dock-hiding", look.settings())
             for (setting, value), command in ((("accent", "pink"), ["accent", "#ffc0cb"]), (("accent", "default"), ["accent", "theme"]),
                                               (("wallpaper", "aurora"), ["wallpaper", "aurora"]),
-                                              (("bar-hiding", "always"), ["bar-hiding", "autohide"])):
+                                              (("dock-hiding", "always"), ["dock-hiding", "autohide"])):
                 with self.subTest((setting, value)):
                     self.assertEqual(self.look.plan(setting, value).commands, [[str(newer), *command]])
 

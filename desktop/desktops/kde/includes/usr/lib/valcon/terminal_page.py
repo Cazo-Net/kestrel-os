@@ -13,7 +13,7 @@ from customize import module
 from page import TERMINAL, Page
 from surface import Button, Columns, Group, Hero, IconButton, Row, Scroll, Segments, Slider, Switch, Tag, Tones, outline, sheet, words
 
-PROMPTS = {"valcon": "Folder on a label", "short": "Only the last folder", "classic": "user@computer:folder$", "two-line": "On two lines", "minimal": "Only an arrow"}
+PROMPTS = {"valcon": "Folder and an arrow", "short": "Only the last folder", "label": "Folder on a label", "classic": "user@computer:folder$", "two-line": "On two lines", "minimal": "Only an arrow"}
 CURSORS = {"block": "Block", "bar": "Bar", "underline": "Underline"}
 WORDS = {"auto": "When needed", "always": "Always", "never": "Never", "top": "Top", "bottom": "Bottom", "hidden": "Hidden", "left": "Left", "right": "Right"}
 FONTS = "JetBrains Mono", "Fira Code", "Cascadia Code", "Hack", "Noto Mono", "Nimbus Mono PS"
@@ -131,7 +131,6 @@ class KeyField(QStackedWidget):
     def __init__(self, title):
         super().__init__()
         self.keys = None
-        self.setFixedSize(236, 38)
         self.button = KeyButton(title)
         self.button.clicked.connect(self.listen)
         self.setFocusProxy(self.button)
@@ -146,14 +145,22 @@ class KeyField(QStackedWidget):
         self.field.installEventFilter(self)
         self.addWidget(self.button)
         self.addWidget(self.field)
+        self.fit()
+
+    def fit(self):
+        """As wide as the keys, so that the name of the action has the rest of the row, and wider while it waits for new ones."""
+        shown = self.button.shown
+        self.setFixedSize(236 if self.currentWidget() is self.field else max(96, shown.width() + 20 if shown else 0), 38)
 
     def show_value(self, keys):
         self.keys = keys
         self.button.show_keys(keys)
+        self.fit()
 
     def listen(self):
         self.field.clear()
         self.setCurrentWidget(self.field)
+        self.fit()
         self.field.setFocus()
 
     def heard(self):
@@ -163,6 +170,7 @@ class KeyField(QStackedWidget):
         if self.currentWidget() is self.field:
             had = self.field.hasFocus()
             self.setCurrentWidget(self.button)
+            self.fit()
             if had:
                 self.button.setFocus()
             if keys not in (None, self.keys):

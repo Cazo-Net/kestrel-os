@@ -201,6 +201,14 @@ def main():
         check("Meta+X opens the quick panel", opened and out == "b false", "" if out == "b false" else f"the screen is locked: {out}")
         vm.settle(15 * SLOW)
         vm.screenshot("quick-panel")
+        # Its pages, opened as with the keyboard: the first switch is Wi-Fi, and without Bluetooth the second is the VPN.
+        for name, steps in (("networks", ("tab", "right")), ("vpn", ("esc", "tab", "right"))):
+            for step in steps:
+                vm.key(step)
+                time.sleep(1 * SLOW)
+            vm.settle(15 * SLOW)
+            vm.screenshot(f"quick-panel-{name}")
+        vm.key("esc")
         vm.key("esc")
         rc, out = vm.run("journalctl --user -b --no-pager -o cat | grep -E 'valcon.controls.*(Error|not a type|not installed|Unable)'")
         check("No errors from the quick panel", rc != 0, out[:300])

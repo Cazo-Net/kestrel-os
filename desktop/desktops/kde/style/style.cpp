@@ -1,21 +1,27 @@
 // Valcon widget style: how buttons, fields, tabs, menus and lists look inside applications.
 // It draws the parts that give an application its character and leaves the rest to Breeze.
-// Parts have round corners and a soft light from above. What can be pressed carries Valcon's cut corner.
+// Parts have round corners and thin lines.
 // All colours come from the palette, so every Valcon theme gets matching applications.
 #include "../frame/shape.h"
 #include "terminal.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QComboBox>
 #include <QEvent>
+#include <QHeaderView>
 #include <QItemDelegate>
+#include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPlainTextEdit>
 #include <QProxyStyle>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTabBar>
+#include <QTableView>
+#include <QTextEdit>
 
 namespace
 {
@@ -94,6 +100,13 @@ QColor mixed(const QColor &a, const QColor &b, qreal share)
                             a.blueF() + (b.blueF() - a.blueF()) * share, a.alphaF());
 }
 
+// How much white is in the upper edge of a part in the accent color. A dark one would shine with as much
+// as a pale one.
+qreal light(const QColor &accent)
+{
+    return accent.lightnessF() > .4 ? .2 : .06;
+}
+
 void chevron(QPainter *painter, const QPointF &centre, bool up, const QColor &color)
 {
     const qreal w = 4, h = up ? -2 : 2;
@@ -111,10 +124,10 @@ bool marked(const QStyleOption *option, const QWidget *widget)
     return object && object->property("_kde_highlight_neutral").toBool();
 }
 
-// The chosen entry of a menu or an open list: lit, not filled, so its words keep their color.
+// The chosen entry of a menu or an open list: in a little of the accent color, so its words keep their color.
 void chosenEntry(QPainter *painter, const QRectF &row, const QColor &accent)
 {
-    part(painter, row, Shape::lit(row, faded(accent, .26), faded(accent, .14)), Shape::lit(row, faded(accent, .6), faded(accent, .3)), ItemRound);
+    part(painter, row, faded(accent, .16), faded(accent, .2), ItemRound);
 }
 
 // KDE's dialogs with a list of pages write the open page's name in the color for words on the accent.
@@ -152,6 +165,28 @@ private:
     }
 };
 
+// Qt writes the color of a link into the text when it reads it, so after a change of the theme it reads it again.
+class LinkColor : public QObject
+{
+    Q_OBJECT
+
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() == QEvent::PaletteChange) {
+            const auto label = static_cast<QLabel *>(object);
+            const QString text = label->text();
+            if (text.contains(QLatin1String("<a "), Qt::CaseInsensitive) && label->textFormat() != Qt::PlainText) {
+                label->setText(text + QLatin1Char(' '));    // the same text would change nothing
+                label->setText(text);
+            }
+        }
+        return false;
+    }
+};
+
 // The rows in the open list of a combo box.
 class ChoiceDelegate : public QItemDelegate
 {
@@ -184,6 +219,11 @@ bool besideContent(QTabBar::Shape shape, QTabBar::Shape round, QTabBar::Shape tr
 {
     return shape == round || shape == triangular;
 }
+}
+
+bool isText(const QWidget *widget)
+{
+    return qobject_cast<const QTextEdit *>(widget) || qobject_cast<const QPlainTextEdit *>(widget);
 }
 
 class ValconStyle : public QProxyStyle
@@ -223,11 +263,43 @@ public:
         if (widget->inherits("KDEPrivate::KPageListView") && !widget->findChild<PageList *>(Qt::FindDirectChildrenOnly)) {
             new PageList(widget);
         }
+        if (qobject_cast<QLabel *>(widget)) {
+            widget->installEventFilter(&m_links);
+        }
         // Gwenview brings a palette of its own, with KDE's light blue behind the folder's address.
-        if (widget->inherits("KUrlNavigator") && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
+        if (widget->inherits("KUrlNavigator") && widget->parentWidget() && widget->parentWidget()->backgroundRole() == QPalette::Mid) {
             widget->parentWidget()->setBackgroundRole(QPalette::Window);
         }
+        if (const auto area = qobject_cast<QAbstractScrollArea *>(widget); isText(widget) && area->frameShape() == QFrame::StyledPanel) {
+            area->viewport()->setAutoFillBackground(false);     // the frame has the color, and round corners
+        }
         Terminal::adopt(widget);
+    }
+
+    void polish(QApplication *application) override
+    {
+        QProxyStyle::polish(application);
+        application->installEventFilter(this);      // after Breeze, so it comes before Breeze
+    }
+
+    void unpolish(QApplication *application) override
+    {
+        application->removeEventFilter(this);
+        QProxyStyle::unpolish(application);
+    }
+    using QProxyStyle::unpolish;
+
+    // Breeze puts the list's color behind its scroll bars, also where the list itself is see-through: a dark strip on a card.
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint) {
+            const auto area = qobject_cast<QAbstractScrollArea *>(object);
+            if (area && area->viewport() && !area->viewport()->autoFillBackground()) {
+                object->event(event);
+                return true;
+            }
+        }
+        return QProxyStyle::eventFilter(object, event);
     }
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
@@ -251,6 +323,14 @@ public:
                 return part(painter, option->rect, Qt::NoBrush, fieldLine(look), Round);
             }
             break;
+        case PE_PanelItemViewRow:
+            // A table asks for the whole row before it draws its cells, which show themselves that they are chosen.
+            if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && item->state & State_Selected) {
+                QStyleOptionViewItem row(*item);
+                row.state &= ~State_Selected;
+                return QProxyStyle::drawPrimitive(element, &row, painter, widget);
+            }
+            break;
         case PE_PanelItemViewItem:
             // Rows that keep their usual color of words when they are chosen want the light, the others the full accent.
             return viewItem(option, painter, look, widget, option->palette.brush(QPalette::HighlightedText) == option->palette.brush(QPalette::Text));
@@ -261,6 +341,11 @@ public:
                 if (!(option->state & State_Selected) && !(focus && focus->backgroundColor == option->palette.color(QPalette::Active, QPalette::Highlight))) {
                     part(painter, option->rect, Qt::NoBrush, faded(look.accent, .6), ItemRound, Cut - 2);
                 }
+                return;
+            }
+            break;
+        case PE_PanelScrollAreaCorner:
+            if (const auto area = qobject_cast<const QAbstractScrollArea *>(widget); area && !area->viewport()->autoFillBackground()) {
                 return;
             }
             break;
@@ -286,6 +371,12 @@ public:
             return part(painter, option->rect, Shape::lit(option->rect, look.layer(look.dark ? .05 : .01), look.layer(.025)), look.layer(.12), MenuRound, MenuCut);
         case PE_FrameTabBarBase:
             return Terminal::owns(widget) ? void() : tabBarBase(option, painter, look);
+        case PE_IndicatorTabTear:
+        case PE_IndicatorTabTearRight:
+            if (Terminal::owns(widget)) {
+                return;   // the arrows show that there are more tabs
+            }
+            break;
         case PE_IndicatorTabClose:
             if (widget && Terminal::owns(widget->parentWidget())) {
                 return Terminal::drawClose(option, painter, widget);
@@ -303,7 +394,7 @@ public:
                 if (option->state & (State_Sunken | State_Raised)) {
                     // A list shows where the focus is by its selected row.
                     // The rows inside are square, so its corners are only a little round.
-                    part(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look), 4);
+                    part(painter, option->rect, option->palette.color(QPalette::Base), list ? look.layer(.12) : fieldLine(look), isText(widget) ? Round : 4);
                 }
                 return;
             }
@@ -350,7 +441,7 @@ public:
             }
             break;
         case CE_ItemViewItem:
-            // What is chosen in a list is lit, not filled, so its words and drawings keep their colors.
+            // What is chosen in a list is in a little of the accent color, so its words and drawings keep their colors.
             if (const auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option); item && item->state & State_Selected) {
                 viewItem(item, painter, look, widget, true);
                 QStyleOptionViewItem words(*item);
@@ -362,15 +453,20 @@ public:
             break;
         case CE_HeaderSection:
         case CE_HeaderEmptyArea:
-            return headerSection(option, painter, look);
+            return headerSection(option, painter, look, widget);
         case CE_HeaderLabel:
             // The names of the columns are quieter than what is in them. The one that sorts the list stands out.
-            if (const auto header = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option); header && header->sortIndicator == QStyleOptionHeader::None) {
-                QStyleOptionHeaderV2 quiet(*header);
-                for (const auto role : {QPalette::ButtonText, QPalette::WindowText, QPalette::Text}) {
-                    quiet.palette.setColor(role, faded(header->palette.color(role), .68));
+            if (const auto header = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option)) {
+                QStyleOptionHeaderV2 name(*header);
+                if (header->sortIndicator == QStyleOptionHeader::None) {
+                    for (const auto role : {QPalette::ButtonText, QPalette::WindowText, QPalette::Text}) {
+                        name.palette.setColor(role, faded(header->palette.color(role), .68));
+                    }
                 }
-                return QProxyStyle::drawControl(element, &quiet, painter, widget);
+                if (header->orientation == Qt::Horizontal) {    // Breeze sets them a little further in than the words of the rows below
+                    name.rect.translate(header->direction == Qt::RightToLeft ? 3 : -3, 0);
+                }
+                return QProxyStyle::drawControl(element, &name, painter, widget);
             }
             break;
         case CE_ProgressBar:
@@ -397,9 +493,12 @@ public:
             if (Terminal::owns(widget)) {
                 return;   // drawn with the shape
             }
-            if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab && look.enabled && !(tab->state & State_Selected)) {
+            if (const auto tab = qstyleoption_cast<const QStyleOptionTab *>(option); tab) {
                 QStyleOptionTab quiet(*tab);
-                quiet.palette.setColor(QPalette::WindowText, faded(look.text, look.hover ? .9 : .65));
+                quiet.state &= ~State_HasFocus;   // no line below the word: the card's edge shows the keyboard
+                if (look.enabled && !(tab->state & State_Selected)) {
+                    quiet.palette.setColor(QPalette::WindowText, faded(look.text, look.hover ? .9 : .65));
+                }
                 return QProxyStyle::drawControl(element, &quiet, painter, widget);
             }
             break;
@@ -433,6 +532,8 @@ public:
                 plain.state |= State_AutoRaise;
                 plain.activeSubControls = SC_None;
                 return QProxyStyle::drawComplexControl(control, &plain, painter, widget);
+            } else if (tool && Terminal::owns(widget->parentWidget())) {
+                return Terminal::drawScroll(tool, painter, widget);
             }
             break;
         case CC_GroupBox:
@@ -563,7 +664,7 @@ private:
         const QRectF rect = option->rect;
         if (details && isMain(details) && look.enabled) {
             const QColor bottom = look.down ? look.accent.darker(115) : look.hover ? mixed(look.accent, Qt::white, .12) : look.accent;
-            part(painter, rect, Shape::lit(rect, mixed(bottom, Qt::white, look.down ? 0 : .2), bottom),
+            part(painter, rect, Shape::lit(rect, mixed(bottom, Qt::white, look.down ? 0 : light(look.accent)), bottom),
                  look.keyboard ? QBrush(look.text) : QBrush(Qt::NoBrush), Round, Cut);
         } else {
             toolButton(rect, painter, look, details && details->features & QStyleOptionButton::Flat);
@@ -573,8 +674,8 @@ private:
     static void toolButton(const QRectF &rect, QPainter *painter, const Look &look, bool flat)
     {
         if (look.on) {
-            part(painter, rect, Shape::lit(rect, faded(look.accent, look.hover ? .34 : .26), faded(look.accent, .14)),
-                 faded(look.accent, look.keyboard ? 1 : .6), Round, Cut);
+            part(painter, rect, faded(look.accent, look.hover ? .24 : .17),
+                 faded(look.accent, look.keyboard ? 1 : .4), Round, Cut);
             return;
         }
         const QColor line = look.keyboard ? look.accent : flat ? QColor(Qt::transparent) : look.layer(look.hover ? .3 : .2);
@@ -582,10 +683,9 @@ private:
             part(painter, rect, look.layer(look.down ? .16 : look.hover ? .09 : 0), line, Round, Cut);
         } else if (look.dark) {
             const qreal more = look.down ? -.03 : look.hover ? .05 : 0;
-            part(painter, rect, Shape::lit(rect, look.layer(.12 + more), look.layer(.06 + more)),
-                 look.keyboard ? QBrush(line) : QBrush(Shape::lit(rect, look.layer(look.hover ? .42 : .30), look.layer(look.hover ? .26 : .17))), Round, Cut);
+            part(painter, rect, look.layer(.09 + more), line, Round, Cut);
         } else {
-            part(painter, rect, Shape::lit(rect, look.down ? look.layer(.12) : look.field, look.layer(look.down ? .12 : look.hover ? .10 : .05)), line, Round, Cut);
+            part(painter, rect, look.down ? look.layer(.12) : look.hover ? look.layer(.06) : look.field, line, Round, Cut);
         }
     }
 
@@ -672,8 +772,14 @@ private:
         // The cells of a row share one shape: only its two ends are round.
         QRectF shape = option->rect;
         const auto place = item ? item->viewItemPosition : QStyleOptionViewItem::OnlyOne;
-        const bool first = place == QStyleOptionViewItem::Beginning || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
-        const bool last = place == QStyleOptionViewItem::End || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        bool first = place == QStyleOptionViewItem::Beginning || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        bool last = place == QStyleOptionViewItem::End || place == QStyleOptionViewItem::OnlyOne || place == QStyleOptionViewItem::Invalid;
+        if (const auto table = qobject_cast<const QTableView *>(widget); table && item && item->index.isValid()
+            && table->selectionBehavior() == QAbstractItemView::SelectRows) {    // a table does not say where in the row a cell is
+            const int column = table->horizontalHeader()->visualIndex(item->index.column());
+            first = column == 0;
+            last = column == table->horizontalHeader()->count() - 1;
+        }
         const bool mirrored = option->direction == Qt::RightToLeft;
         painter->save();
         painter->setClipRect(option->rect, Qt::IntersectClip);
@@ -682,8 +788,8 @@ private:
         const qreal radius = tile ? MenuRound : ItemRound, cut = tile ? MenuCut : Cut - 2;
         if (selected && light) {
             const qreal strength = (option->state & State_Active ? 1 : .6) * (look.hover ? 1.2 : 1);
-            part(painter, shape, Shape::lit(shape, faded(look.accent, .24 * strength), faded(look.accent, .12 * strength)),
-                 Shape::lit(shape, faded(look.accent, .7 * strength), faded(look.accent, .38 * strength)), radius, cut);
+            part(painter, shape, faded(look.accent, .16 * strength),
+                 faded(look.accent, .2 * strength), radius, cut);
         } else {
             part(painter, shape, fill, Qt::NoBrush, radius, cut);
         }
@@ -691,12 +797,16 @@ private:
     }
 
     // The names of columns stand on the list's own ground, with a line below and a short one between them.
-    static void headerSection(const QStyleOption *option, QPainter *painter, const Look &look)
+    // Where an app takes that ground away, because its list stands on a card, they do not bring it back.
+    static void headerSection(const QStyleOption *option, QPainter *painter, const Look &look, const QWidget *widget)
     {
         const QRectF rect(option->rect);
         const auto header = qstyleoption_cast<const QStyleOptionHeader *>(option);
         const bool upright = header && header->orientation == Qt::Vertical;
-        painter->fillRect(rect, option->palette.brush(QPalette::Base));
+        const auto view = qobject_cast<const QAbstractScrollArea *>(widget);
+        if (!view || view->viewport()->autoFillBackground()) {
+            painter->fillRect(rect, option->palette.brush(QPalette::Base));
+        }
         if (header && (look.hover || look.down)) {
             painter->fillRect(rect, look.layer(look.down ? .12 : .06));
         }
@@ -707,7 +817,7 @@ private:
         }
     }
 
-    // The open tab is lit in the accent colour. Tabs beside or below their page have a line next to it.
+    // The open tab is a small card with some of the accent colour. Tabs beside or below their page have a line next to it.
     static void tabShape(const QStyleOptionTab *tab, QPainter *painter, const Look &look)
     {
         const bool selected = tab->state & State_Selected;
@@ -718,8 +828,7 @@ private:
         const bool above = besideContent(tab->shape, QTabBar::RoundedNorth, QTabBar::TriangularNorth);
         const QRectF inside = above ? rect.adjusted(2, 2, -2, -5) : rect.adjusted(2, 2, -2, -2);
         if (selected) {
-            part(painter, inside, Shape::lit(inside, faded(look.accent, .22), faded(look.accent, .08)),
-                 Shape::lit(inside, faded(look.accent, .8), faded(look.accent, .4)), Round, Cut);
+            part(painter, inside, faded(look.accent, .13), faded(look.accent, look.keyboard ? .85 : .34), Round, Cut);
         } else {
             part(painter, inside, look.layer(.06), Qt::NoBrush, Round, Cut);
         }
@@ -801,11 +910,11 @@ private:
             knob.moveCenter(handle.center());
             knob = knob.toRect();
             if (active || look.keyboard) {
-                part(painter, knob.adjusted(-3, -3, 3, 3), faded(look.accent, look.down ? .4 : .25), Qt::NoBrush, 8, 8);
+                part(painter, knob.adjusted(-3, -3, 3, 3), faded(look.accent, look.down ? .4 : .25), Qt::NoBrush, 12);
             }
             // Opaque underneath, so the groove does not show through a disabled handle.
-            part(painter, knob, slider->palette.color(QPalette::Window), Qt::NoBrush, 6, 6);
-            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, .3), look.accent), Qt::NoBrush, 5.5, 5.5);
+            part(painter, knob, slider->palette.color(QPalette::Window), Qt::NoBrush, 9);
+            part(painter, knob.adjusted(1, 1, -1, -1), Shape::lit(knob, mixed(look.accent, Qt::white, 1.5 * light(look.accent)), look.accent), Qt::NoBrush, 8);
         }
     }
 
@@ -826,6 +935,8 @@ private:
         }
         part(painter, rect, dragged ? look.accent : look.layer(over ? .5 : look.hover ? .38 : .26), Qt::NoBrush, thick / 2);
     }
+
+    LinkColor m_links;
 };
 
 class ValconStylePlugin : public QStylePlugin

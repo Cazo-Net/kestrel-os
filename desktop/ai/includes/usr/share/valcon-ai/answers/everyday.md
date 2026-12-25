@@ -32,7 +32,7 @@ All your other devices need the new password too.
 Keywords: revert setting, wrong setting, put settings back, restore old settings, changed something by mistake, messed up settings, default settings, go back, settings broken
 Not with one button: Valcon Settings has no undo, so change it back on the same page. Its search finds the page again.
 - Resolution: wait 15 seconds without pressing anything, and the old one returns.
-- Look, bar, dock: Valcon Customize (Meta+C), More, "Back to Valcon's own look", Reset. This also undoes your other changes to the look.
+- Look and bar: Valcon Customize (Meta+C), More, "Back to Valcon's own look", Reset. This also undoes your other changes to the look.
 - Settings for the whole computer in `/etc`: "Go back" in Security, Updates. It also takes back programs and updates since then, so use it only if nothing else helps.
 - Settings of an app: Valcon Backup can bring back its folder in `.config`, if you have a backup.
 
@@ -53,7 +53,7 @@ The public one, which websites see, is usually the router's. `curl https://ifcon
 ## How do I hide my IP address?
 Keywords: hide ip, change ip, mask ip, fake ip, other country, vpn, tor, private, anonymous browsing, websites see my address, conceal, free vpn
 With a VPN, or with the private browser. Websites then see another address, but neither makes you anonymous.
-- VPN: click the shield in the bar at the top. "Add a VPN…" takes the WireGuard or OpenVPN file of your provider. "Get a free VPN…" leads you through one from Proton, where you make an account. Then press "Turn on".
+- VPN: click the shield in the bar. "Add a VPN…" takes the WireGuard or OpenVPN file of your provider. "Get a free VPN…" leads you through one from Proton, where you make an account. Then press "Turn on".
 - Only for browsing: "Open private browser" in the same window goes through Tor. Your other programs don't.
 The VPN's owner sees your real address. Websites know you as soon as you sign in.
 
@@ -95,8 +95,8 @@ What opens when you click an email address: Valcon Settings (Meta+Shift+X), Syst
 
 ## Which browser does Valcon have, and can I change it?
 Keywords: default browser, change browser, standard browser, firefox, chrome, chromium, brave, edge, install browser, web browser, internet browser, internet explorer, open links with
-Firefox, in Debian's long-term version (ESR). Meta+B opens it. Others, such as Chrome or Brave, are in Valcon Store.
-To make another one the default, install it first. Then open Valcon Settings (Meta+Shift+X), System, Apps, and choose it under "Default programs", beside "Web browser". Links from other programs open there from then on. Meta+B still opens Firefox.
+Firefox, in Debian's long-term version (ESR). Meta+B opens the default browser. Others, such as Chrome or Brave, are in Valcon Store.
+To make another one the default, install it first. Then open Valcon Settings (Meta+Shift+X), System, Apps, and choose it under "Default programs", beside "Web browser". Links from other programs and Meta+B open it from then on. Accounts made before this change keep Meta+B on Firefox.
 Bookmarks and passwords don't move by themselves: use the import function of the new browser. Security mode protects only Firefox, not other browsers.
 
 ## My browser passwords are gone after a new installation
@@ -109,7 +109,7 @@ Without one of these, nobody can bring them back. Use "Forgot password" on each 
 
 ## How do I restart the computer or turn it off?
 Keywords: reboot, restart, shut down, shutdown, power off, turn off computer, log out, sign out, switch off, power button, where is shut down, start again
-Save your work, then open the Start menu with the Meta key (the Windows key). At its bottom are Lock, Log out, Sleep, Restart and Shut down. The power sign in the bar at the top leads there too. In a terminal: `systemctl reboot`, or `systemctl poweroff`.
+Save your work, then open the Start menu with the Meta key (the Windows key). At its bottom are Lock, Sleep, Restart and Shut down. To log out, click the power sign at the right end of the bar: it asks whether to log out, restart or shut down. In a terminal: `systemctl reboot`, or `systemctl poweroff`.
 If nothing reacts, wait a minute, then press Ctrl+Alt+F3, log in and type `systemctl reboot`. Only if that fails too, hold the power button until the computer is off. What you didn't save is lost then.
 
 ## What is the difference between sleep and hibernate?
@@ -208,9 +208,9 @@ Before you give up, try the keyboard language and Caps Lock, and look where you 
 
 ## How do I delete a vault?
 Keywords: delete vault, remove vault, erase vault, get rid of vault, old vault, destroy vault, delete vault without password, vault folder, empty vault
-Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first. Valcon Vault has no button for it, but a vault is a folder:
-- Lock the vault or close Valcon Vault.
-- In Valcon Files, open `Vaults` in your home folder and delete the folder with the vault's name. You don't need the password for this. Then empty the trash.
+Deleting a vault destroys all its notes, pictures and files for good, so save copies of what you still need first. - Open Valcon Vault and choose the vault. If it is open, lock it first.
+- Where it asks for the password, press "Delete", then "Move to the trash". You don't need the password for this.
+- Empty the trash. Until then the vault is still there, locked.
 A client's vault from Client mode is in `~/engagements/NAME/vaults`. Older copies can still be in your backups.
 To delete a single entry, open the vault and press the button with the tip "Delete this entry".
 
@@ -253,7 +253,7 @@ If Valcon replaced Windows, install Windows from Microsoft's stick. That deletes
 
 ## My backups take too much space. Can I delete old ones?
 Keywords: delete old backups, backup disk full, backup too big, clean up backups, free space on backup disk, remove backups, how many backups are kept, not enough space for backup, prune
-You can't delete single old backups in Valcon Backup, but it removes old ones by itself after each new one. It keeps all of the last 2 days, then one for each of 14 days, 8 weeks and 24 months. Only what changed takes new space.
+Yes. In Valcon Backup, press "Restore files", choose a backup in the list "Backups" and press "Delete backup". Files that are only in that backup are gone for good. Valcon also removes old ones by itself. It keeps all of the last 2 days, then one for each of 14 days, 8 weeks and 24 months. Only what changed takes new space.
 To need less, press "Leave out a folder", for example for games or videos. The space comes back slowly, as the older backups go.
 To start over, delete the folder "Valcon Backup" on the disk. That destroys every backup in it for good, those of other computers too. Then choose "More", "Use another disk or server", pick the disk, and make a new backup at once.
 
@@ -299,9 +299,9 @@ Keywords: exe, .exe, msi, install exe, open exe, run exe, windows program, windo
 Many run. Double-click the file, and Valcon Store shows the same app for Valcon first, if there is one. If you want the Windows version, press "Run it". The first time, that also gets Windows support, 113 MB.
 The program runs apart from your files: it sees only the folder `Windows` in your home folder. Drivers, the newest Microsoft Office and Adobe's programs don't work. Games are better started through Steam. Open only files from a maker that you trust.
 
-## How do I hide the dock automatically?
-Keywords: autohide, auto hide dock, hide taskbar, dock only when i need it, more room, dock hides itself, show dock on hover, make dock disappear
-Open Valcon Customize (Meta+C), Bars, and choose "Only at the edge" under "When the dock shows". Move the pointer to that edge of the screen, and the dock comes back.
+## How do I hide the bar automatically?
+Keywords: autohide, auto hide bar, hide dock, hide taskbar, bar only when i need it, more room, bar hides itself, show bar on hover, make bar disappear
+Open Valcon Customize (Meta+C), Bar, and choose "Only at the edge" under "When it shows". Move the pointer to that edge of the screen, and the bar comes back.
 
 ## Where does a Windows program save my files?
 Keywords: windows program saved my work, cant find the file, my documents of a windows program, open file shows nothing, program doesnt see my documents, exe files location

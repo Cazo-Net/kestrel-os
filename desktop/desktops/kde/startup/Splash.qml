@@ -5,12 +5,12 @@ import QtQuick.Window
 // The loading screen for KDE's own program. Valcon starts loading.c instead, which shows the same
 // without loading Qt Quick. This one is left for KDE's settings, and for a session where loading.c
 // can't work. It begins with the picture that the boot screen ends with, the falcon in full light, so
-// that both are one. The animation then goes on until the desktop is there, in the boot screen's own
-// pictures. generate.py draws the pictures and fills in the @values@.
+// that both are one. A gleam then passes over it in every round until the desktop is there, in the
+// boot screen's own pictures. generate.py draws the pictures and fills in the @values@.
 Rectangle {
     id: splash
     property int stage              // set by Plasma
-    property int number: @AWAKE@    // of the picture
+    property int number: @BEGIN@    // of the picture
     property real pace: 1           // time between two pictures on average, in pictures
     property int step: 1            // how many pictures the light moves on at once
     property real shown: 0          // when the last picture was on the display
@@ -42,7 +42,7 @@ Rectangle {
             splash.shown = now;
             if (Math.abs(splash.pace - splash.step) > .7) splash.step = Math.max(1, Math.round(splash.pace));
             splash.drawing = true;
-            splash.number = (splash.number + splash.step) % @ROUND@;
+            splash.number = @BEGIN@ + (splash.number - @BEGIN@ + splash.step) % @ROUND@;
         }
     }
 
@@ -59,7 +59,7 @@ Rectangle {
             y: @MARK_Y@
             cache: false
             onStatusChanged: if (status === Image.Error) clock.stop()  // the mark remains
-            source: StandardPaths.writableLocation(StandardPaths.RuntimeLocation) + "/valcon-startup/" + splash.number + ".png"
+            source: StandardPaths.writableLocation(StandardPaths.RuntimeLocation) + "/valcon-startup/" + Math.min(splash.number, @LAST@) + ".png"
         }
     }
 }

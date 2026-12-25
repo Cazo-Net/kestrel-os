@@ -46,6 +46,15 @@ change(home / "contents/ui/main.qml",
                 return;
             }
 """))
+# Icons and widgets have the whole screen down to the bar, see freeRoom in system/system.cpp.
+main = home / "contents/ui/main.qml"
+main.write_text(main.read_text().replace("root.availableScreenRect", "root.freeRoom"))
+change(main, (r"\nContainmentItem \{\n    id: root\n", """
+ContainmentItem {
+    id: root
+
+    readonly property rect freeRoom: System.Shell.freeRoom(availableScreenRect, screenGeometry)
+"""), (r"\n(?=import )", "\nimport com.cazonet.valcon.system as System\n"))
 # The right-click menu leads to Valcon Customize. What Plasma's own window sets for the desktop is one entry of it.
 change(home / "contents/ui/FolderViewLayer.qml",
        (r"(?=        for \(let i = 0, len = sharedActions.length)",
@@ -107,21 +116,30 @@ change(home / "contents/ui/FolderView.qml", (r"(?<=function linkHere\(sourceUrl\
 
 """),
        # The place of a drop counts from the whole desktop, and the icons use only a part of it.
-       (r"mapToItem\(gridView.contentItem, x, y\);(?=\n *var leftEdge)", "root.fullRepresentationItem.mapToItem(gridView.contentItem, x, y);"))
+       (r"mapToItem\(gridView.contentItem, x, y\);(?=\n *var leftEdge)", "root.fullRepresentationItem.mapToItem(gridView.contentItem, x, y);"),
+       # Plasma guesses where the pointer held the icon, and with icons at the right the icon then lands one place beside it.
+       # The middle of the icon goes as far as the pointer did. An icon that is new here comes under the pointer.
+       (r"itemX = dropPos\.x \+ [^\n]*\n *itemY = [^\n]*", """const held = listener.dragX === -1 ? null : gridView.itemAtIndex(from);
+                    const start = listener.mapToItem(gridView.contentItem, listener.dragX, listener.dragY);
+                    itemX = dropPos.x + (held ? held.x + held.width / 2 - start.x : 0);
+                    itemY = dropPos.y + (held ? held.y + held.height / 2 - start.y : 0);"""))
 # An application's icon is a link to its .desktop file. It needs no arrow and no slanted name.
-# The names get a thin dark edge, which is also there without 3D graphics. Plasma draws a box behind them then.
+# The names stand on a small plate of our own, which is also there without 3D graphics, and in the theme's color.
 change(home / "contents/ui/FolderItemDelegate.qml",
        ("font.italic: model.isLink", "font.italic: model.isLink && !main.application"),
        (r"source: model.decoration(?=\n)", "source: main.application || model.decoration"),
        (r"(?=    property Item label: )", "    readonly property string application: model.isLink ? System.Shell.applicationIcon(model.linkDestinationUrl) : \"\"\n"),
-       (r"PlasmaExtras.ShadowedLabel \{", "IconLabel {"), (r" *renderShadow: [^\n]*\n", ""),
+       (r"PlasmaExtras.ShadowedLabel \{", "IconLabel {"), (r'(?<=return )"white"(?=;)', "ink"), (r" *renderShadow: [^\n]*\n", ""),
        (r"\n(?=import )", "\nimport com.cazonet.valcon.system as System\n"))
+# The rows are as high as an icon with its name: Plasma counts lines lower than they are, and long names reached into the next icon.
+change(home / "contents/ui/FolderView.qml",
+       (r"\(Kirigami.Units.gridUnit \* Plasmoid.configuration.textLines\)", "Math.round(Kirigami.Units.gridUnit * 1.15) * Plasmoid.configuration.textLines"))
 shutil.move(ours / "IconLabel.qml", home / "contents/ui/IconLabel.qml")
 shutil.move(ours / "Home.qml", home / "contents/ui/Home.qml")
 shutil.move(ours / "ConfigHome.qml", home / "contents/ui/ConfigHome.qml")
 ours.rmdir()
 
-# The bar at the top has the clock, so the home screen starts with only the picture and the icons.
+# The bar has the clock, so the home screen starts with only the picture and the icons.
 parts = ("homeClock", "homeStrip", "homeSearch")
 entries = "".join(f'    <entry name="{entry}" type="Bool"><default>{str(entry not in parts).lower()}</default></entry>\n'
                   for entry in (*parts, "homeContinue", "homeFiles", "homeToday", "homeComputer"))

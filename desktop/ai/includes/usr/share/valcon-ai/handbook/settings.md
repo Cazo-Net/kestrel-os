@@ -2,7 +2,7 @@
 ## Find your way
 Press Meta+X for the quick panel: Wi-Fi, VPN, flight mode, night light, do not disturb, volume and brightness. Meta+Shift+X opens Valcon Settings with everything else.
 - Search first. Type what you want to change, such as "font" or "sleep". The search also finds advanced settings.
-- Advanced settings are hidden until you turn on Show advanced settings. The tables below name them separately.
+- Some settings are hidden until you turn on Advanced settings at the bottom left. The tables below name them separately.
 - It asks for your password before it changes something for the whole computer.
 - Every page has a name. `valcon-settings sound` in a terminal opens it.
 Some rows show only when your computer has the part, such as a battery or a touchpad.
@@ -15,9 +15,9 @@ Some rows show only when your computer has the part, such as a battery or a touc
 - Colors, wallpaper, terminal and lock screen: One click on a theme changes them together
 - Animations: Short movements when things open
 - Snap windows side by side: New windows fill the free space
-- Hide the bar at the top: It appears when the mouse reaches the edge
+- Hide the bar: It appears when the mouse reaches the edge
 - Large text: Makes everything easier to read
-- Place of the dock: Bottom, left or right
+- Place of the bar: Bottom, left or right
 - Performance mode: Fewer effects and less work in the background, for slower computers
 - Windows and workspaces: Gaps, the number of workspaces, and how windows are arranged
 - Terminal: Colors, font, transparency and prompt

@@ -11,7 +11,7 @@ class LitCard : public QQuickPaintedItem
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY changed)
-    /** How much of the lower right corner is cut off. 0 leaves it round. */
+    /** How much of the lower right corner was cut off before Plume. It changes nothing any more. */
     Q_PROPERTY(qreal cut MEMBER m_cut NOTIFY changed)
     /** Brighter by this much, as under the pointer */
     Q_PROPERTY(qreal lift MEMBER m_lift NOTIFY changed)

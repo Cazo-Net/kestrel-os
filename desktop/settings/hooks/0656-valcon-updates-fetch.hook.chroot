@@ -1,0 +1,4 @@
+#!/bin/sh
+# Updates that wait are downloaded in the background.
+set -e
+systemctl enable valcon-updates-fetch.timer

@@ -8,7 +8,7 @@ import time
 from PySide6.QtWidgets import QInputDialog
 
 from package_titles import titled
-from system import as_admin, as_root, has, run
+from system import as_admin, as_root, has, open_app, run
 from widgets import Page, Row, Switch, button
 
 LISTS = pathlib.Path("/var/lib/apt/lists")
@@ -96,6 +96,8 @@ class Updates(Page):
         card = self.card()
         self.state = card.row("Updates", "", button("Check now", self.check), words="search refresh")
         self.install = card.row("Install", "", button("Install all", self.go, main=True))
+        card.row("Apps from Matjon", "They have updates of their own, which are not installed here.",
+                 button("Show", lambda: self.do(lambda: open_app("valcon-store", "--updates"))), words="flatpak flathub")
         self.restart = card.row("Restart needed", "An update takes effect after a restart.",
                                 button("Restart", self.ask_restart))
         self.auto = card.row("Install security updates by themselves", "Fixes for known holes arrive within a day, and wait while you use a limited data plan. Nothing restarts by itself.",
@@ -111,7 +113,7 @@ class Updates(Page):
     def show_state(self, state):
         found, when = state["waiting"], state["checked"]
         safety = sum(security for _name, _version, security in found)
-        words = f"{len(found)} to install, {safety} for security" if found else "Everything is up to date" if when else "Not checked yet"
+        words = f"{len(found)} to install, {safety} for security" if found else "The system is up to date" if when else "Not checked yet"
         self.state.set_note(words + (f". Last checked {when:%-d %B, %H:%M}." if when else "."))
         self.install.set_available(found)
         self.install.set_note("Valcon runs from a stick, so updates are gone after a restart. Install Valcon first." if state["live"] else

@@ -497,9 +497,13 @@ class Chat:
         if name != "command" and not re.sub(r"^WARNING: sonic.*", "", output, flags=re.M).strip():  # what a part of nuclei says on every start
             result += (f"\nIt printed no result. {name} also ends like this when it could not reach the targets, so this does not show "
                        "that nothing is there or that nothing is wrong. Say that to the user.")
-        elif name == "nuclei":
-            result += ("\nnuclei does not say when a server blocks or slows its requests, and then it misses weaknesses. Tell the user that "
-                       "this list may not be complete, and that Valcon Recon names such servers.")
+        elif name == "nuclei" and not record.get("blocked"):
+            result += ("\nnuclei does not always see when a server blocks or slows its requests, and then it misses weaknesses. Tell the user that "
+                       "this list may not be complete, and that Valcon Recon looks for such servers in one more way.")
+        if record.get("blocked"):
+            self.ui.say(f"Not complete: {record['blocked']}. Weaknesses there can be missing.")
+            result += (f"\nThis scan is not complete: {defuse(record['blocked'])}. Tell the user that weaknesses there can be missing. Never suggest a "
+                       "way around a block. The client can let this computer through, or the scan can run again with fewer requests a second.")
         if name == "command" and not output.strip():
             result += ("\nIt printed nothing. That can mean that there is nothing, or that the command was wrong. Check the command "
                        "itself: if it was wrong, call run_command again with a corrected one.")
@@ -644,7 +648,7 @@ class Chat:
         rows = [] if change.title.startswith(("undo:", "open ")) else [("Undo", 'say "undo", or press Undo')]
         self.space.log("suggested", change=change.title, commands=change.commands)
         shown = "\n".join(shlex.join(c) for c in change.commands)
-        if not self.ui.confirm(Proposal(f"Change the look: {change.title}", "Do it?", shown, rows)):
+        if not self.ui.confirm(Proposal(f"Change the look: {change.words}", "Do it?", shown, rows)):
             self.space.log("declined", change=change.title)
             return DECLINED
         return self.carry_out(change)
@@ -658,11 +662,11 @@ class Chat:
             self.ui.say(f"That change did not work: {line(e)}")
             return f"It failed: {defuse(str(e))}. Tell the user it did not work."
         self.space.log("changed", change=change.title)
-        self.ui.ran(f"change look: {change.title}")
+        self.ui.ran(f"change look: {change.words}")
         last = self.look.last()
         if last and last["title"] == change.title:
-            self.ui.can_undo(change.title)
-        return (f"Done: {change.title}. If the user asked for another change too, call change_look again now. "
+            self.ui.can_undo(change.words)
+        return (f"Done: {change.words}. If the user asked for another change too, call change_look again now. "
                 "Otherwise tell the user in one short sentence.")
 
     def undo(self, ask=True):
@@ -672,12 +676,12 @@ class Chat:
         except ValueError as e:
             self.ui.say(line(e))
             return str(e)
-        if ask and not self.ui.confirm(Proposal(f"Change the look: {change.title}", "Do it?",
+        if ask and not self.ui.confirm(Proposal(f"Change the look: {change.words}", "Do it?",
                                                 "\n".join(shlex.join(c) for c in change.commands))):
             return "The user declined the undo."
         result = self.carry_out(change)
         if result.startswith("Done"):
-            self.ui.say(f"Undone: {change.title.removeprefix('undo: ')}")
+            self.ui.say(f"Undone: {change.words.removeprefix('undo: ')}")
         return result
 
     def add_finding(self, args):

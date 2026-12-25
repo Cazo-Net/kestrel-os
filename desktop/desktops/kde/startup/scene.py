@@ -1,10 +1,11 @@
-"""The startup's picture: the Valcon mark in the middle of a black screen, small and flat. While the
-computer works, bright points draw the falcon's outline, and light fills it from the feathers to the
-beak. Then it fades, and everything repeats after ROUND pictures.
+"""The startup's picture: the Valcon mark in the middle of a black screen, small and flat. Bright points
+draw the falcon's outline once, and light fills it from the feathers to the beak. From then on it stays
+lit until the desktop is there. While the computer works, a gleam passes over it in every round.
 
 Scene.mark is the falcon in full light. It stands still wherever the computer waits for the user.
-Scene.light(number) is one picture of the animation. The first one shows the falcon at rest, as the
-start menu does before the boot screen comes. Both are brightness from 0 to 1.
+Scene.light(number) is one picture of the animation. Number 0 shows the falcon at rest, as the start
+menu does before the boot screen comes. BEGIN is the first picture of a round. It looks like the mark,
+and so does LAST, which stays for the rest of the round. All are brightness from 0 to 1.
 """
 import pathlib
 import re
@@ -15,10 +16,11 @@ from PIL import Image, ImageDraw, ImageFilter
 WIDTH, HEIGHT = 400, 360       # of the picture; its middle is the middle of the screen
 MARK_Y, MARK_WIDTH = 110, 132  # of the mark's middle
 NAME_Y = 325                   # of the middle of the field for a passphrase, and of the login screen's
-PER_SECOND, ROUND = 50, 120
-AWAKE = 88                     # The picture that looks like the mark, just before the light fades.
+PER_SECOND = 50
+BEGIN, LAST, ROUND = 86, 146, 120  # A round has ROUND pictures. Those after LAST look like it, so they aren't drawn.
 FULL, REST = .60, .14          # Brightness: at the first a pixel has the accent color.
-DRAWN, FILLED, FADES = 1.05, 1.40, 1.85  # When the outline is complete, the light at the beak, and its end, in seconds
+DRAWN, FILLED = 1.05, 1.40     # When the outline is complete, and when the light is at the beak, in seconds
+GLEAM = .22                    # How much brighter the gleam is than the mark
 FINE = 4                       # Everything is drawn so many times as large, and then made smaller.
 
 
@@ -81,14 +83,20 @@ class Scene:
                 ImageDraw.Draw(big).line(list(line), 255, width, joint="curve")
         return big
 
+    def gleam(self, time):
+        """The lit mark with the gleam on its way from the feathers to the beak. At the times 0 and 1 it is outside."""
+        place = -.45 + 1.9 * smooth(time)
+        return self.mark * (1 + GLEAM / FULL * np.exp(-((self.way - place) / .16) ** 2))
+
     def light(self, number):
+        if number >= BEGIN:
+            return self.gleam((number - BEGIN) / (LAST - BEGIN))
         seconds = number / PER_SECOND
         drawn = smooth(seconds / DRAWN)
-        fade = 1 - smooth((seconds - FADES) / (ROUND / PER_SECOND - FADES))
         past = 1.4 * smooth((seconds - DRAWN + .1) / (FILLED - DRAWN + .1)) - .1 - self.way
         lit = np.clip(past / .05, 0, 1)
         glow = .4 * lit * np.exp(-np.maximum(past, 0) / .12)
-        picture = self.mark / FULL * (REST + (FULL - REST) * lit * fade + glow)
+        picture = self.mark / FULL * (REST + (FULL - REST) * lit + glow)
         if drawn > 0:
             # Half of its width is outside the falcon, so it goes once the light is there.
             stays = 1 - smooth((seconds - FILLED + .1) / .3)

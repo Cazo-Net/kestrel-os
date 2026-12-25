@@ -133,12 +133,11 @@ def entry(text, app):
 
 
 def short(text, all_names):
-    """apps.js: a made-up name is short enough to stand under an icon."""
+    """apps.js: every name is short enough to stand under an icon."""
     block = re.search(r"(?s)const names = \{.*?\n\};", text)
     lines = block[0]
     for key, app in all_names.items():
-        if app["word"]:
-            lines = re.sub(rf'(?m)^(\s*"valcon-{key}": )"[^"]*",$', lambda m: f'{m[1]}{json.dumps(app["name"])},', lines)
+        lines = re.sub(rf'(?m)^(\s*"valcon-{key}": )"[^"]*",$', lambda m: f'{m[1]}{json.dumps(app["name"])},', lines)
     return text[:block.start()] + lines + text[block.end():]
 
 

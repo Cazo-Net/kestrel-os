@@ -47,12 +47,13 @@ if __name__ == "__main__" and FIRST_START:
     wait_for_desktop()
 
 from PySide6.QtCore import QProcess, QRectF, QSize, QStandardPaths, Qt
-from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPalette, QPixmap
+from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPalette
 from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QDialog, QGridLayout, QLabel, QSizePolicy, QStackedWidget, QWidget
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_apps import ui
 from valcon_apps.ui import surface
+import miniature  # beside surface.py
 
 # valcon-desktop knows the themes and shortcuts, and changes them.
 TOOL = str(pathlib.Path(__file__).resolve().with_name("valcon-desktop"))
@@ -177,7 +178,7 @@ class Dots(QWidget):
 
 class Choice(QAbstractButton):
     """A theme to pick: its picture, its name, and a frame in the accent color when chosen."""
-    PICTURE, MARGIN = QSize(240, 135), 10
+    PICTURE, MARGIN = QSize(224, 126), 10
 
     def __init__(self, theme):
         super().__init__()
@@ -188,15 +189,13 @@ class Choice(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.preview, self.picture = theme["preview"], None
+        self.theme, self.picture = theme, None
 
     def showEvent(self, event):
-        """Load the picture when it is first seen. The tour opens with another page."""
+        """Draw the picture when it is first seen. The tour opens with another page."""
         super().showEvent(event)
         if self.picture is None:
-            ratio = self.devicePixelRatioF()
-            self.picture = QPixmap(self.preview).scaled(self.PICTURE * ratio, mode=Qt.TransformationMode.SmoothTransformation)
-            self.picture.setDevicePixelRatio(ratio)
+            self.picture = miniature.theme(self.theme, self.PICTURE, self.devicePixelRatioF())
 
     def sizeHint(self):
         return self.PICTURE + QSize(2 * self.MARGIN, 2 * self.MARGIN + self.fontMetrics().height() + 4)
@@ -291,22 +290,21 @@ class Tour(ui.ThemeWatch, QDialog):
         words.setFixedWidth(430)
         hero.setLayout(ui.box(words, 1, across=True, margins=(34, 24, 34, 24)))
         first = [card(icon, title, text) for icon, title, text in (
-            ("preferences-desktop-theme", "Your look", "Six themes, and every color is yours."),
+            ("preferences-desktop-theme", "Your look", "Pick a theme. Every color is yours."),
             ("preferences-desktop-keyboard", "Your keys", "The shortcuts worth learning first."),
-            ("valcon-recon", "Your tools", "What Valcon has, ready to open."))]
+            ("applications-utilities", "Your tools", "What Valcon has, ready to open."))]
         return ui.page(1, hero, self.grid(first, 3, gap=16), 1, margins=(24, 24, 24, 0), gap=16)
 
     def themes_page(self):
         group = QButtonGroup(self)
-        now, choices = desktop.current_theme(), []
+        now, choices = desktop.current_theme(), surface.Flow(Choice.PICTURE.width() + 2 * Choice.MARGIN)
         for name, theme in desktop.themes().items():
             choice = Choice(theme)
             choice.setChecked(name == now)
             choice.clicked.connect(lambda _checked, n=name: self.set_theme(n))
             group.addButton(choice)
-            choices.append(choice)
-        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.",
-                         self.grid(choices, 3))
+            choices.add(choice)
+        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.", choices)
 
     def shortcuts_page(self):
         keys = dict(desktop.shortcuts())
@@ -314,8 +312,8 @@ class Tour(ui.ThemeWatch, QDialog):
         cards = [ui.Card(ui.label(text, wrap=False), 1, *map(Key, combination.split(" or ")[0].split("+")),
                          across=True, margins=(16, 9, 12, 9), gap=4) for text, combination in rows]
         every = ui.button("See or change all shortcuts", lambda: self.start("valcon-customize", "shortcuts"))
-        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone, or click the falcon at the top left, "
-                         "for the Start menu with all apps.",
+        return self.page("Get around faster", "Meta is the Windows or Command key. Press it alone, or click the falcon at the left of the bar, "
+                         "for the Start menu with your apps, folders and settings.",
                          self.grid(cards, 2, down=True), ui.box(every, 1, across=True))
 
     def apps_page(self):
@@ -327,7 +325,7 @@ class Tour(ui.ThemeWatch, QDialog):
         return self.page("Meet your tools", "Open one now, or find them later in the Start menu.", self.grid(cards, 3))
 
     def ready_page(self):
-        notes = [card("security-high", "Test only with permission",
+        notes = [card("valcon-security", "Test only with permission",
                       "Scan or attack a system only when its owner has agreed in writing, and stay inside the agreed scope. "
                       "Without permission it is illegal in many countries."),
                  card("valcon-welcome", "Take the tour again", "Open the Start menu and type “tour”.")]

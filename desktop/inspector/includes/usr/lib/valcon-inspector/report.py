@@ -66,15 +66,15 @@ def as_text(report):
 
 
 STYLE = """
-body{font:15px/1.5 Inter,system-ui,sans-serif;color:#1a2230;max-width:52rem;margin:2rem auto;padding:0 1rem}
+body{font:15px/1.5 "Hanken Valcon",Inter,system-ui,sans-serif;color:#1f1c18;max-width:52rem;margin:2rem auto;padding:0 1rem}
 h1{font-size:1.5rem;overflow-wrap:anywhere}h2{font-size:1.1rem;margin-top:2rem}
-.sum{border-left:5px solid #64748b;background:#f1f4f8;padding:.8rem 1rem;font-weight:600}
-.high{border-color:#c62f2f}.medium{border-color:#c47a12}.note{border-color:#64748b}
-.f{border:1px solid #d5dbe4;border-left-width:5px;padding:.6rem 1rem;margin:.8rem 0;break-inside:avoid}
-.f h3{margin:.1rem 0;font-size:1rem}.l{font-size:.8rem;color:#4b5768}
+.sum{border-left:5px solid #857a6c;background:#f6f2ec;padding:.8rem 1rem;font-weight:600}
+.high{border-color:#c62f2f}.medium{border-color:#c47a12}.note{border-color:#857a6c}
+.f{border:1px solid #ddd5c9;border-left-width:5px;padding:.6rem 1rem;margin:.8rem 0;break-inside:avoid}
+.f h3{margin:.1rem 0;font-size:1rem}.l{font-size:.8rem;color:#5e554a}
 code{font:13px/1.5 'JetBrains Mono',monospace;overflow-wrap:anywhere;white-space:pre-wrap}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:.3rem .8rem .3rem 0;
-border-bottom:1px solid #e5e9ef;overflow-wrap:anywhere}th{width:13rem;font-weight:500;color:#4b5768}
+border-bottom:1px solid #e9e3d9;overflow-wrap:anywhere}th{width:13rem;font-weight:500;color:#5e554a}
 """
 
 

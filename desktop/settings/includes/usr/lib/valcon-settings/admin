@@ -5,7 +5,7 @@
   port allow|remove NUMBER[-NUMBER]/tcp|udp
   discovery on|off [PRINTER]...  find printers and scanners on the network; off keeps these printers
   printer add NAME ADDRESS|remove NAME|resume NAME
-  updates check|install|clean
+  updates check|install|clean|fetch    fetch: download what waits, quietly, for the timer valcon-updates-fetch
   auto-updates on|off        install Debian's security updates by themselves
   typing LANGUAGE            install what typing in this language needs
   name NAME                  rename the computer
@@ -38,6 +38,7 @@ PROXY = pathlib.Path("/etc/apt/apt.conf.d/98valcon-proxy")
 SCANNERS = pathlib.Path("/etc/sane.d/airscan.d")   # sane-airscan reads every .conf in it
 LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
+LIVE = pathlib.Path("/run/live/medium")
 JOURNAL = "/var/lib/dpkg/updates"
 OLD_NAMES = pathlib.Path("/usr/share/valcon-tools/packaging.list")   # the package valcon-tools brings it
 HOSTS = pathlib.Path("/etc/hosts")
@@ -46,6 +47,30 @@ LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
     "multi-user.target.wants/avahi-daemon.service", "sockets.target.wants/avahi-daemon.socket", "dbus-org.freedesktop.Avahi.service")]
 NAME = r"[A-Za-z0-9][A-Za-z0-9_.@()+-]{0,126}"   # of a printer in CUPS
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
+CHECK = "apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any"
+PAUSES = 5, 20, 60   # seconds before a download is tried again
+LOG, LOG_SIZE = pathlib.Path("/var/log/valcon/updates.log"), 200_000
+# Signs in apt's words that another try can help
+AGAIN = (r"Failed to fetch|Unable to fetch some archives|Some index files failed to download|Could not (resolve|connect)|Temporary failure|"
+         r"Connection (timed out|failed|reset)|Hash Sum mismatch|File has unexpected size|is not valid yet")
+# What apt says, and what the owner reads. The first sign that fits counts.
+WORDS = (
+    (r"No space left on device|You don't have enough free space|Not enough free space",
+     "The disk is too full for these updates. {changed} Free some space, for example under Storage, then try again."),
+    (r"NO_PUBKEY|BADSIG|EXPKEYSIG|is not signed|isn't signed|signatures? (were|was) invalid|couldn't be verified|could not be verified",
+     "The list of updates could not be checked as genuine, so Valcon installed nothing from it. {changed} Try again later."),
+    (r"is not valid yet",
+     "This computer's clock seems to be wrong, so the list of updates could not be checked. {changed} Set the date and time, then try again."),
+    (r"Could not resolve|Temporary failure (in name resolution|resolving)|Network is unreachable|No route to host",
+     "This computer has no connection to the internet right now. {changed} Valcon tries again the next time you look for updates."),
+    (r"Failed to fetch|Unable to fetch some archives|Some index files failed to download|Could not connect|Connection (timed out|failed|reset)|"
+     r"Hash Sum mismatch|File has unexpected size",
+     "The update server did not send everything, also after several tries. {changed} Try again later."),
+    (r"unmet dependencies|held broken packages",
+     "Some updates don't fit together yet. {changed} They usually do within a day, so try again tomorrow."),
+    (r"dpkg was interrupted|Sub-process /usr/bin/dpkg returned an error|Sub-process \S*dpkg\S* returned an error",
+     "One update could not be finished, also after a repair. {changed} The details are in the problem report under About."),
+)
 
 
 def run(*command, check=True):
@@ -205,14 +230,74 @@ def in_turn(*command):
     until = time.monotonic() + PATIENCE
     while (done := run(*command, check=False)).returncode:
         if not re.search("^E: (Could not get lock|Unable to acquire the dpkg frontend lock)", done.stderr, re.M):
-            # apt's last line only says that a download failed. The lines before it name the file and the reason.
-            if missing := re.findall(r"^E: Failed to fetch \S*/([^/?\s]+)\S*\s+(.+)", done.stderr, re.M):
-                more = f" {len(missing) - 1} more failed too." if len(missing) > 1 else ""
-                sys.exit(f"{urllib.parse.unquote(missing[0][0])} could not be downloaded: {missing[0][1].strip().rstrip('.')}.{more}")
-            sys.exit((done.stderr.strip() or done.stdout.strip() or f"{command[0]} failed").splitlines()[-1])
+            return done
         if time.monotonic() > until:
             sys.exit("Another program is still installing something, so nothing was changed. Try again later.")
         time.sleep(5)
+    return done
+
+
+def note(done):
+    """Keep what apt said for the problem report. The owner reads plain words instead."""
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        old = LOG.read_text(errors="replace")[-LOG_SIZE:] if LOG.exists() else ""
+        said = (done.stderr.strip() or done.stdout.strip() or "no words")[-8000:]
+        LOG.write_text(f"{old}{time.strftime('%Y-%m-%d %H:%M:%S %z')} {' '.join(done.args)} ended with {done.returncode}\n{said}\n\n")
+        LOG.chmod(0o644)     # the problem report reads it as the owner
+    except OSError:
+        pass     # a full disk must not hide the answer below
+
+
+def plain(done, changed="Nothing was changed."):
+    """What went wrong, in words for the owner. apt's own text stays in the problem report."""
+    said = done.stderr + done.stdout
+    for sign, words in WORDS:
+        if re.search(sign, said, re.I | re.M):
+            return words.format(changed=changed)
+    return f"The updates could not be installed this time. {changed} The details are in the problem report under About."
+
+
+def fetch(*command):
+    """Download with patience: a file that failed is asked for again, after a look at the server's newest list."""
+    for pause in (*PAUSES, None):
+        if not (done := in_turn(*command)).returncode:
+            return done
+        note(done)
+        # More tries help where the network or the server failed, not where the disk is full or a signature is wrong.
+        if pause is None or not re.search(AGAIN, done.stderr + done.stdout, re.I | re.M):
+            return done
+        time.sleep(pause)
+        if command != CHECK:
+            note_failed(in_turn(*CHECK))     # an old list names files that the server no longer has
+    return done
+
+
+def note_failed(done):
+    if done.returncode:
+        note(done)
+    return done
+
+
+def limited():
+    """Is this connection a limited data plan? NetworkManager says yes (1) or guesses yes (3)."""
+    said = run("busctl", "get-property", "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Metered",
+               check=False).stdout.split()
+    return said[1:] in (["1"], ["3"])
+
+
+def fetch_quietly():
+    """Download what waits, so that "Install all" needs no download. In the background: no waiting, no words, nothing installed."""
+    by_itself = 'Unattended-Upgrade "1"' in run("apt-config", "dump", "APT::Periodic::Unattended-Upgrade", check=False).stdout
+    if not by_itself or LIVE.is_dir() or limited():     # the owner's choice, a system that forgets, a connection that costs
+        return
+    upgrade = ("apt-get", "-q", "-y", "-d", "--with-new-pkgs", "upgrade")
+    for command in (CHECK, upgrade):
+        done = run(*command, check=False)
+        if done.returncode:
+            if not re.search("^E: (Could not get lock|Unable to acquire the dpkg frontend lock)", done.stderr, re.M):     # someone installs: next time
+                note(done)
+            return
 
 
 def old_names():
@@ -241,17 +326,31 @@ def old_names():
 
 def updates(what):
     if what == "check":
-        in_turn("apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any")
+        if (done := fetch(*CHECK)).returncode:
+            sys.exit(plain(done))
         return
     if what == "clean":
         run("apt-get", "clean")
         return
-    # Keep the owner's own changes to configuration files.
+    if what == "fetch":
+        return fetch_quietly()
+    upgrade = ("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",     # keep the owner's
+               "--with-new-pkgs", "upgrade")                                                                             # own changes to configuration files
     if any(name.isdigit() for name in os.listdir(JOURNAL)):     # an update was cut off, and apt does nothing before that is finished
         run("dpkg", "--force-confdef", "--force-confold", "--configure", "-a", check=False)
     try:
-        in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
-                "--with-new-pkgs", "upgrade")
+        note_failed(in_turn(*CHECK))     # the newest list first. Without a connection, the download below says so.
+        # Everything is downloaded before anything is installed, so a failed download leaves the system as it was.
+        if (done := fetch(*upgrade[:2], "-d", *upgrade[2:])).returncode:
+            sys.exit(plain(done))
+        if (done := in_turn(*upgrade)).returncode:
+            note(done)
+            # An install that stopped halfway: finish what is unpacked, get what is missing, then go on.
+            note_failed(run("dpkg", "--force-confdef", "--force-confold", "--configure", "-a", check=False))
+            note_failed(in_turn(*upgrade[:7], "--fix-broken", "install"))
+            if (done := in_turn(*upgrade)).returncode:
+                note(done)
+                sys.exit(plain(done, "Some updates may be installed already."))
         old_names()
     finally:     # also after an error: it removes old versions of Linux, which may have filled the disk
         if os.access(OLDER_LINUX, os.X_OK):
@@ -372,7 +471,7 @@ COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", None): d
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
             ("typing", 1): typing, ("vpn", 1): vpn, ("proxy", 1): proxy, ("reading", 1): reading, ("name", 1): rename, ("language", 1): language, ("controllers", 1): controllers}
 VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"), "printer": ("add", "remove", "resume"),
-          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING), "vpn": tuple(VPNS), "reading": READING, "language": tuple(locales()),
+          "updates": ("check", "install", "clean", "fetch"), "auto-updates": ("on", "off"), "typing": tuple(TYPING), "vpn": tuple(VPNS), "reading": READING, "language": tuple(locales()),
           "controllers": ("on", "off")}
 
 if __name__ == "__main__":

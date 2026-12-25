@@ -682,7 +682,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.restore_stop = button("Stop", lambda: self.job and self.job.repo and self.job.repo.stop())
         self.to_new = button("Restore to a new folder", lambda: self.bring_back(True), main=True)
         self.to_place = button("Put back in place", lambda: self.bring_back(False))
-        left = ui.page(label("Backups", "heading"), self.archives, box(button("Back", self.leave_restore, "go-previous"), 1, across=True), margins=12)
+        self.delete_button = button("Delete backup", self.delete_archive, "edit-delete")
+        left = ui.page(label("Backups", "heading"), self.archives,
+                       box(button("Back", self.leave_restore, "go-previous"), 1, self.delete_button, across=True), margins=12)
         right = ui.page(self.which, label("Choose files or folders, then say where they go.", muted=True), self.search, self.tree, self.restore_note, self.restore_progress,
                         box(self.restore_stop, 1, self.to_place, self.to_new, across=True), margins=12)
         split = QSplitter()
@@ -727,19 +729,55 @@ class Window(ui.ThemeWatch, QMainWindow):
                 with places.ready(target) as address:
                     return job.open(address, secret).archives()
 
-            def ended(found, error):
-                self.working("")
-                self.restore_note.setText("" if found else say(error) if error else "There is no backup yet.")
-                self.archives.blockSignals(True)
-                for a in found or []:
-                    self.archives.addItem(ui.row(date(a["time"], True), ui.plain(f"From {a['user']} on {a['host']}"), "history", a))
-                self.archives.blockSignals(False)
-                if found:
-                    self.archives.setCurrentRow(0)
-                    self.archives.setFocus()
-            self.start(work, ended)
+            self.start(work, self.show_archives)
             self.working("Looking for backups…")
         self.with_secret(go)
+
+    def show_archives(self, found, error):
+        self.working("")
+        self.restore_note.setText("" if found else say(error) if error else "There is no backup yet.")
+        self.archives.blockSignals(True)
+        self.archives.clear()
+        for a in found or []:
+            self.archives.addItem(ui.row(date(a["time"], True), ui.plain(f"From {a['user']} on {a['host']}"), "history", a))
+        self.archives.blockSignals(False)
+        if found:
+            self.archives.setCurrentRow(0)
+            self.archives.setFocus()
+
+    def delete_archive(self):
+        a = self.archive
+        if self.job or not a or not ui.ask(
+                self, f"Delete the backup of {date(a['time']).removeprefix('on ')}?",
+                ui.plain(f"It was made by {a['user']} on {a['host']}. Files that are only in this backup are gone for good. The other backups stay complete."),
+                "Delete backup", danger=True):
+            return
+        target, secret, own = self.config["target"], self.secret, f"valcon-{self.config['id']}-"
+
+        def work(job):
+            with places.ready(target) as address:
+                repo = job.open(address, secret)
+                repo.delete(a["name"])
+                left = repo.archives()
+                if a["name"].startswith(own):   # what the first page says about the newest backup, and when the next one is due
+                    mine = [b for b in left if b["name"].startswith(own)]
+                    if not mine or mine[0]["time"] < a["time"]:
+                        settings.update_state(last=datetime.datetime.fromisoformat(mine[0]["time"]).timestamp() if mine else 0)
+                with contextlib.suppress(borg.BorgError):   # the next backup tries it again
+                    repo.give_back()
+                return left
+
+        def ended(left, error):
+            if error:   # it is not known how far it came, so the list is read again
+                ui.tell(self, "The backup could not be deleted", say(error))
+                self.show_restore()
+                return
+            self.children, self.archive = {}, None
+            self.tree.clear()
+            self.which.setText("")
+            self.show_archives(left, None)
+        self.start(work, ended)
+        self.working("Deleting…")
 
     def open_archive(self, archive):
         if self.job:
@@ -848,6 +886,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         many = len(self.chosen())
         self.to_new.setText(f"Restore {many:n} items to a new folder" if many > 1 else "Restore to a new folder")
         self.to_new.setEnabled(ready)
+        self.delete_button.setEnabled(not self.job and bool(self.archive))
         self.to_place.setEnabled(ready)
 
     def bring_back(self, new_folder):

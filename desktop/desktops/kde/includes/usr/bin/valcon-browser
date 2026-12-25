@@ -1,0 +1,13 @@
+#!/usr/bin/python3
+"""Open the web browser that is set as default (Meta+B). Settings, System, Apps sets it."""
+import os
+
+from gi.repository import Gio, GLib
+
+browser = Gio.AppInfo.get_default_for_uri_scheme("https")
+try:
+    started = bool(browser and browser.launch())
+except GLib.Error:
+    started = False
+if not started:
+    os.execlp("firefox-esr", "firefox-esr")

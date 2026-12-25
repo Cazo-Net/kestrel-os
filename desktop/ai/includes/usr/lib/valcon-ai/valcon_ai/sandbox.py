@@ -58,12 +58,13 @@ def wrap(argv, work=None, cwd=None, show=None, hide=(), keep=None):
     return [*args, "--", *argv]
 
 
-def with_hosts(argv, hosts):
-    """Run a command as it is, but with another /etc/hosts."""
+def with_hosts(argv, hosts=None, empty=None):
+    """Run a command as it is, but with another /etc/hosts, or with a folder that seems empty."""
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise OSError("bubblewrap is not installed, so the scan cannot be held to the checked addresses")
-    return [bwrap, "--die-with-parent", "--dev-bind", "/", "/", "--ro-bind", str(hosts), os.path.realpath("/etc/hosts"), "--", *argv]
+    return [bwrap, "--die-with-parent", "--dev-bind", "/", "/", *(["--ro-bind", str(hosts), os.path.realpath("/etc/hosts")] if hosts else []),
+            *(["--tmpfs", str(empty)] if empty else []), "--", *argv]
 
 
 def stop(p):
