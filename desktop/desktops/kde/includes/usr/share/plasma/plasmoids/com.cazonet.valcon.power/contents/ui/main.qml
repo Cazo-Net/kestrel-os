@@ -31,7 +31,12 @@ PlasmoidItem {
         Keys.onReturnPressed: clicked(null)
         onClicked: session.requestLogoutPrompt()
 
-        System.Room {}
+        System.Room { id: piece }
+        Binding {
+            target: Plasmoid
+            property: "status"
+            value: piece.called ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
+        }
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height, 34)

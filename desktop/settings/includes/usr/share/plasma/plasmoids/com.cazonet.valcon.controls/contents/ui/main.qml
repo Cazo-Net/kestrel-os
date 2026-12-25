@@ -153,6 +153,7 @@ PlasmoidItem {
             power.hasInternalBatteries ? { name: batteryIcon(), words: "Battery" } : null
         ].filter(each => each)
         readonly property int size: Math.min(Kirigami.Units.iconSizes.smallMedium, (root.upright ? width : height))
+        readonly property int gap: Kirigami.Units.smallSpacing * 4     // between two icons, as in the tray beside it
         property bool wasOpen: false
 
         function batteryIcon() {
@@ -163,7 +164,7 @@ PlasmoidItem {
         Accessible.name: "Quick panel"
         Accessible.role: Accessible.Button
         hoverEnabled: true
-        implicitWidth: root.upright ? Kirigami.Units.iconSizes.smallMedium : row.implicitWidth + Kirigami.Units.smallSpacing * 2
+        implicitWidth: root.upright ? Kirigami.Units.iconSizes.smallMedium : row.implicitWidth + Kirigami.Units.smallSpacing
         implicitHeight: row.implicitHeight + Kirigami.Units.smallSpacing * 2
         Layout.minimumWidth: root.upright ? -1 : implicitWidth
         Layout.minimumHeight: root.upright ? implicitHeight : -1
@@ -177,8 +178,10 @@ PlasmoidItem {
         }
 
         Rectangle {
-            anchors.fill: parent
-            radius: 8
+            anchors.centerIn: parent
+            width: Math.min(parent.width, root.upright ? 46 : row.width + 12)
+            height: root.upright ? parent.height : Math.min(parent.height, 34)
+            radius: 9
             color: Kirigami.Theme.textColor
             opacity: root.expanded ? 0.14 : icons.containsMouse ? 0.08 : 0
         }
@@ -188,7 +191,7 @@ PlasmoidItem {
             // An upright bar has room for two side by side, in line with those of the system tray.
             columns: !root.upright ? icons.shown.length : icons.width < 3 * icons.size ? 1 : 2
             rowSpacing: Kirigami.Units.largeSpacing
-            columnSpacing: root.upright ? 0 : Kirigami.Units.largeSpacing
+            columnSpacing: root.upright ? 0 : icons.gap
             Repeater {
                 model: icons.shown
                 Item {

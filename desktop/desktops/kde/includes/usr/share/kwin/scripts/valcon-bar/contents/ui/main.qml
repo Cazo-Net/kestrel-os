@@ -1,38 +1,54 @@
 import QtQuick
 import org.kde.kwin
+import com.cazonet.valcon.system as System
 
-// Plasma hides the bar when the pointer leaves it. A quick pointer can touch the screen edge and
-// be gone before the bar shows, so that Plasma never sees it on the bar, and the bar would stay.
+// The bar has three pieces, and where it hides KWin lets only the piece at the pointer come out of the
+// edge. So this tells Plasma that the pointer has touched the edge, there or between the pieces. Then all
+// of them come, and go again when nobody uses them, see Room in system/system.cpp.
 //
-// - KWin looks for what is under the pointer when that moves or when the windows change, so a
-//   window of one pixel, outside the screen, makes it look as soon as the bar shows.
-// - A moment later, a bar that is still there without the pointer makes Plasma decide again.
-//   A bar that is in use, for example with its menu open, stays then.
+// A quick pointer can be gone before the bar shows, so that Plasma never sees it on the bar. KWin looks
+// for what is under the pointer when that moves or when the windows change, so a window of one pixel,
+// outside the screen, makes it look as soon as the bar shows.
 Item {
     id: root
 
-    property var shown: new Set()   // the bars that have just appeared
+    property var bars: new Set()
+    property var hiding: []      // the edges where a bar hides now
 
     function watch(window) {
         if (window.dock) {
             loading.call();
+            bars.add(window);
             window.hiddenChanged.connect(() => {
-                if (window.hidden) {
-                    shown.delete(window);
-                } else {
+                look();
+                if (!window.hidden) {
                     pixel.show();
                     pixel.hide();
-                    shown.add(window);
-                    moment.restart();
+                    if (window.output) System.Shell.tellTouch(window.output.name);
                 }
             });
+            look();
         }
     }
 
-    function hasPointer(window) {
-        const at = Workspace.cursorPos;
-        const area = window.frameGeometry;
-        return at.x >= area.x && at.x < area.x + area.width && at.y >= area.y && at.y < area.y + area.height;
+    // A piece in a corner stands at two edges, and the bar at the one that all pieces have in common.
+    function look() {
+        const found = new Set();
+        for (const output of Workspace.screens) {
+            const pieces = Array.from(bars).filter(bar => bar.output === output);
+            if (pieces.some(bar => bar.hidden)) {
+                const screen = output.geometry;
+                const at = {
+                    [ScreenEdgeHandler.BottomEdge]: bar => bar.y + bar.height >= screen.y + screen.height,
+                    [ScreenEdgeHandler.LeftEdge]: bar => bar.x <= screen.x,
+                    [ScreenEdgeHandler.RightEdge]: bar => bar.x + bar.width >= screen.x + screen.width,
+                    [ScreenEdgeHandler.TopEdge]: bar => bar.y <= screen.y,
+                };
+                const edge = Object.keys(at).find(edge => pieces.every(bar => at[edge](bar.frameGeometry)));
+                if (edge) found.add(Number(edge));
+            }
+        }
+        hiding = Array.from(found);
     }
 
     Component.onCompleted: Workspace.windows.forEach(watch)
@@ -43,7 +59,18 @@ Item {
             root.watch(window);
         }
         function onWindowRemoved(window) {
-            root.shown.delete(window);
+            if (root.bars.delete(window)) {
+                root.look();
+            }
+        }
+    }
+
+    Instantiator {
+        model: root.hiding
+        delegate: ScreenEdgeHandler {
+            required property int modelData
+            edge: modelData
+            onActivated: System.Shell.tellTouch(Workspace.screenAt(Workspace.cursorPos).name)
         }
     }
 
@@ -57,17 +84,6 @@ Item {
         flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
     }
 
-    Timer {
-        id: moment
-        interval: 1200   // longer than Plasma takes to hide a bar that the pointer has left
-        onTriggered: {
-            if (!Array.from(root.shown).every(root.hasPointer)) {
-                plasma.call();
-            }
-            root.shown.clear();
-        }
-    }
-
     // The loading screen after login stays until all bars are there, see startup/loading.c.
     // Nobody has this name later.
     DBusCall {
@@ -77,21 +93,5 @@ Item {
         dbusInterface: "org.kde.KSplash"
         method: "setStage"
         arguments: ["bar"]
-    }
-
-    // Plasma decides again whether a bar hides when its way of hiding changes.
-    DBusCall {
-        id: plasma
-        service: "org.kde.plasmashell"
-        path: "/PlasmaShell"
-        dbusInterface: "org.kde.PlasmaShell"
-        method: "evaluateScript"
-        arguments: [`for (const bar of panels()) {
-            const hiding = bar.hiding;
-            if (hiding == "autohide" || hiding == "dodgewindows") {
-                bar.hiding = "windowsgobelow";
-                bar.hiding = hiding;
-            }
-        }`]
     }
 }

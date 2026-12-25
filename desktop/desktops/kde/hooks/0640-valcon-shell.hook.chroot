@@ -3,6 +3,7 @@
 the package does not undo it: dpkg puts its new version beside ours, as FILE.distrib."""
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -47,14 +48,45 @@ replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", la
 replace(shell / "views/Panel.qml", lambda text: text.replace(
     "readonly property bool screenCovered: touchingWindow &&", "readonly property bool screenCovered: !floating && touchingWindow &&"))
 
-# Everything that opens from a bar stands a little away from it, with four round corners.
-# Plasma does that only for a bar that itself floats.
+# Everything that opens from a bar stands as far from it as the bar does from the edge, with four round corners.
+# Plasma does that only for a bar that itself floats. While it is open, its icon gets a quiet card instead of a
+# box with a bright line. Valcon's own icons draw that themselves.
 FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"
-replace(shell / "applet/CompactApplet.qml", lambda text: text.replace(FLOATS, "Kirigami.Units.largeSpacing"))
 
-# In a bar at the bottom the status icons stand in one row, like everything else there.
-replace(plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui/main.qml", lambda text: text.replace(
-    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "Kirigami.Units.largeSpacing"))
+
+def quiet(text):
+    new, found = re.subn(r"\n( *)prefix: \{\n.*?\n\1\}", r'\n\1prefix: "hover"', text.replace('"widgets/tabbar"', '"widgets/viewitem"'), count=1, flags=re.S)
+    assert found
+    return new
+
+
+replace(shell / "applet/CompactApplet.qml", lambda text: quiet(text).replace(FLOATS, "12").replace(
+    "visible: opacity > 0\n", 'visible: opacity > 0 && !Plasmoid.pluginName.startsWith("com.cazonet.")\n'))
+
+# In a bar at the bottom the status icons stand in one row, like everything else there. The arrow for the hidden
+# ones shows only when one of them belongs to a program: Plasma's own come out by themselves when they have something
+# to say, and the quick panel has the rest.
+tray = plasma / "plasmoids/org.kde.plasma.private.systemtray/contents/ui"
+replace(tray / "main.qml", lambda text: text.replace(
+    "rowsOrColumns: autoSize ? 1 :", "rowsOrColumns: autoSize || !root.vertical ? 1 :").replace(FLOATS, "12").replace(
+    "visible: root.hiddenLayout.itemCount > 0", "visible: programs.count > 0").replace("""    Instantiator {
+        id: hiddenInstantiator
+""", """    KItemModels.KSortFilterProxyModel {
+        id: programs
+        sourceModel: hiddenModel
+        filterRoleName: "itemType"
+        filterString: "StatusNotifier"
+    }
+
+    Instantiator {
+        id: hiddenInstantiator
+"""))
+replace(tray / "CurrentItemHighLight.qml", lambda text: quiet(text).replace("        highlightedItem = nextItem;\n", """        if (location === PlasmaCore.Types.TopEdge || location === PlasmaCore.Types.BottomEdge) {
+            y += Math.max(0, height - 34) / 2;
+            height = Math.min(height, 34);
+        }
+        highlightedItem = nextItem;
+"""))
 
 # No news is a quiet bell, not a large green tick.
 replace(notices / "FullRepresentation.qml", lambda text: text.replace(

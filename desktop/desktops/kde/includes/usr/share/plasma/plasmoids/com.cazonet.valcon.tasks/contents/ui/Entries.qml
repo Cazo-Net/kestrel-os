@@ -17,15 +17,17 @@ ListView {
     readonly property int extent: vertical ? height : width
     readonly property int full: Math.min(56, vertical ? width : height)
     readonly property int least: 40
+    // Until the next piece of the bar, without the end of this one
+    readonly property int most: Math.max(3 * (least + spacing), room.space - 20)
     // Entries get smaller when there are many, and below a point the list scrolls.
     readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / Math.max(1, count)) - spacing))
 
-    Layout.minimumHeight: vertical ? 4 * (least + spacing) : -1
-    Layout.preferredHeight: vertical ? Math.max(1, count) * (full + spacing) - spacing : -1
+    Layout.minimumHeight: vertical ? Math.min(3 * (least + spacing), Layout.preferredHeight) : -1
+    Layout.preferredHeight: vertical ? Math.min(most, Math.max(1, count) * (full + spacing) - spacing) : -1
     Layout.maximumHeight: Layout.preferredHeight
     Layout.fillHeight: vertical
-    Layout.minimumWidth: vertical ? -1 : 4 * (least + spacing)
-    Layout.preferredWidth: vertical ? -1 : Math.max(1, count) * (full + spacing) - spacing
+    Layout.minimumWidth: vertical ? -1 : Math.min(3 * (least + spacing), Layout.preferredWidth)
+    Layout.preferredWidth: vertical ? -1 : Math.min(most, Math.max(1, count) * (full + spacing) - spacing)
     Layout.maximumWidth: Layout.preferredWidth
     Layout.fillWidth: !vertical
 
@@ -46,6 +48,7 @@ ListView {
         }
     }
 
+    System.Room { id: room; parent: entries; gap: 12 }      // as in plasma-style/generate.py
     TaskManager.VirtualDesktopInfo { id: desks }
     TaskManager.ActivityInfo { id: activities }
     Actions { id: actions }
@@ -73,11 +76,11 @@ ListView {
             tasks.launcherList = Plasmoid.configuration.launchers;
         }
     }
-    // The hidden bar comes out when a window wants attention.
+    // The hidden bar comes out when a window wants attention, and with its other pieces.
     Binding {
         target: Plasmoid
         property: "status"
-        value: tasks.anyTaskDemandsAttention ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.PassiveStatus
+        value: tasks.anyTaskDemandsAttention || room.called ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.PassiveStatus
     }
 
     model: tasks
