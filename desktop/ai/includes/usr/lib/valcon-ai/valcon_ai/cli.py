@@ -310,8 +310,11 @@ def talk(chat):
 
 def converse(settings, engagement, question=None):
     """Load the model and answer one question, or chat. A switch of model loads again, and goes back if it fails."""
-    if question and Chat(None, settings, Terminal(), engagement).documented(question):
-        return 0  # no need to load the model
+    if question:
+        chat = Chat(None, settings, Terminal(), engagement)
+        chat.once = True
+        if chat.documented(question):
+            return 0  # no need to load the model
     worked = None  # the settings that the model last loaded with
     while True:
         try:
@@ -339,6 +342,7 @@ def converse(settings, engagement, question=None):
             worked = dict(settings)
             chat = Chat(model, settings, Terminal(), engagement)
             if question:
+                chat.once = True
                 chat.ask(question)
                 say()
                 return 0

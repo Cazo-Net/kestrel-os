@@ -243,12 +243,7 @@ class Model:
         try:
             c.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
             said = json.loads(c.getresponse().read())["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
-            sure = {"yes": 0.0, "no": 0.0}
-            for token in said:
-                word = token["token"].strip().lower()
-                if word in sure:
-                    sure[word] += math.exp(token["logprob"])
-            return sure["yes"] / (sum(sure.values()) or 1)
+            return sum(math.exp(token["logprob"]) for token in said if token["token"].strip().lower() == "yes")
         except (OSError, ValueError, LookupError, TypeError, http.client.HTTPException):
             if self.stopped:
                 raise KeyboardInterrupt from None

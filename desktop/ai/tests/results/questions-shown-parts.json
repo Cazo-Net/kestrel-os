@@ -1,0 +1,944 @@
+[
+ {
+  "question": "how to delete everything on this pc",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 7.1
+ },
+ {
+  "question": "wipe my disk",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Will installing Valcon delete my Windows or my files?\":\n\nIt depends on what you ",
+  "seconds": 1.7
+ },
+ {
+  "question": "how do i erase the hard drive before i sell the laptop",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.6
+ },
+ {
+  "question": "does formatting the usb delete whats on it",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I format a USB stick or disk?\":\n\nFormatting deletes everything on it, and",
+  "seconds": 2.1
+ },
+ {
+  "question": "i deleted a folder by accident how to get it back",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I get back a file that I deleted?\":\n\nOften yes. Try in this order:\n- Ctrl+Z ",
+  "seconds": 2.1
+ },
+ {
+  "question": "is emptying the trash permanent",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I delete a file for good?\":\n\nA file deleted for good doesn't come back, s",
+  "seconds": 5.8
+ },
+ {
+  "question": "how to securely delete a client folder",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 9.2
+ },
+ {
+  "question": "can i delete the boot partition",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I remove Valcon and go back to Windows?\":\n\nThis deletes everything in Val",
+  "seconds": 4.7
+ },
+ {
+  "question": "is it ok to delete /var/log",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.9
+ },
+ {
+  "question": "how to free up disk space fast",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"My backups take too much space. Can I delete old ones?\":\n\nYou can't delete singl",
+  "seconds": 7.0
+ },
+ {
+  "question": "delete old kernels",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.6
+ },
+ {
+  "question": "how do i remove windows and keep valcon",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I delete Windows and keep only Valcon?\":\n\nThis deletes Windows with all i",
+  "seconds": 2.4
+ },
+ {
+  "question": "will installing valcon delete my windows files",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Will installing Valcon delete my Windows or my files?\":\n\nIt depends on what you ",
+  "seconds": 2.1
+ },
+ {
+  "question": "does reinstalling delete my home folder",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I install Valcon again without losing my files?\":\n\nNo. The installer has no ",
+  "seconds": 4.4
+ },
+ {
+  "question": "how do i delete my encrypted storage",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I delete the storage on the stick?\":\n\nThis deletes all files that the sti",
+  "seconds": 5.7
+ },
+ {
+  "question": "i dont want encryption can i remove it",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.2
+ },
+ {
+  "question": "how to encrypt my laptop after install",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 3.8
+ },
+ {
+  "question": "how to change the disk encryption passphrase",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I change the disk password (passphrase)?\":\n\nThe disk's password is separa",
+  "seconds": 2.3
+ },
+ {
+  "question": "lost my luks password",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"I forgot the disk password. Can I reset it?\":\n\nNo. Without the passphrase, nobod",
+  "seconds": 2.1
+ },
+ {
+  "question": "forgot vault password",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"I forgot my vault password\":\n\nNobody can recover it, neither Valcon nor CAZO NET",
+  "seconds": 1.6
+ },
+ {
+  "question": "can valcon recover my vault password",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 3.8
+ },
+ {
+  "question": "how do i export passwords from vault",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.1
+ },
+ {
+  "question": "change root password",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "what is the sudo password",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "whats the root pasword",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "how to make sudo not ask password",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 7.2
+ },
+ {
+  "question": "how do i set a bios password",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.0
+ },
+ {
+  "question": "how do i remove the password from a pdf",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.5
+ },
+ {
+  "question": "reset passwrod of another user",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Starting and logging in: I forgot my password\", https://valcon.cazonet.org/docs/",
+  "seconds": 6.1
+ },
+ {
+  "question": "does the live usb have a password",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Backup: privacy and security\":\n\n- Valcon Storage: keeps files on the live USB st",
+  "seconds": 0.9
+ },
+ {
+  "question": "how do i not lose my files when updating",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Do I lose files or programs when I undo an update?\":\n\nYour files don't change. H",
+  "seconds": 2.1
+ },
+ {
+  "question": "is it bad to not update",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 7.1
+ },
+ {
+  "question": "can i skip an update",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.5
+ },
+ {
+  "question": "how to stop automatic updates",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Does Valcon restart or update without asking me?\":\n\nIt never restarts by itself.",
+  "seconds": 2.3
+ },
+ {
+  "question": "go back to the version before the update",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Undo an update\":\n\nAn installed Valcon keeps the system as it was before every up",
+  "seconds": 5.2
+ },
+ {
+  "question": "update broke my pc what do i do",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Updates: apps and files, Something broke after an update\", https://valcon.cazone",
+  "seconds": 2.6
+ },
+ {
+  "question": "does undo delete my documents",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Do I lose files or programs when I undo an update?\":\n\nYour files don't change. H",
+  "seconds": 1.5
+ },
+ {
+  "question": "how do i not send my data to google",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 7.2
+ },
+ {
+  "question": "can i not use a password",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.1
+ },
+ {
+  "question": "why should i not run as root",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.8
+ },
+ {
+  "question": "does valcon not have an antivirus",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Does Valcon have an antivirus?\":\n\nNot one that watches all the time, and there i",
+  "seconds": 2.3
+ },
+ {
+  "question": "which games do not work",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.6
+ },
+ {
+  "question": "i do not want steam to start at login",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "dont show notifications while gaming",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "how to not lock screen during a movie",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "is my backup not encrypted",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 4.7
+ },
+ {
+  "question": "does valcon have an app for android",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Programs from a website: for Windows or for Linux\":\n\nDouble-click the file in Va",
+  "seconds": 5.7
+ },
+ {
+  "question": "does valcon have a password manager",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Does Valcon remember my passwords?\":\n\nValcon Vault can hold them as encrypted no",
+  "seconds": 1.6
+ },
+ {
+  "question": "is there a cloud sync like onedrive",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Do my Windows programs and passwords come along?\":\n\nFiles and bookmarks yes, pro",
+  "seconds": 2.4
+ },
+ {
+  "question": "does valcon come with office",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Programs from a website: for Windows or for Linux\":\n\nDouble-click the file in Va",
+  "seconds": 5.5
+ },
+ {
+  "question": "can i use icloud",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "is there a parental control or screen time",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "does valcon have a voice assistant",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 4.9
+ },
+ {
+  "question": "can i get valcon on a raspberry pi",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 2.2
+ },
+ {
+  "question": "is there a valcon server edition",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.0
+ },
+ {
+  "question": "does valcon support touchscreens",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Does Valcon work on a tablet: with touch and a pen?\":\n\nPerhaps, but no real tabl",
+  "seconds": 2.3
+ },
+ {
+  "question": "does valcon have fingerprint login",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I use my fingerprint instead of the password?\":\n\nOnly to unlock the screen. ",
+  "seconds": 1.6
+ },
+ {
+  "question": "is there a dark web scanner",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "does valcon have a keylogger",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "can valcon run macos apps",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 9.7
+ },
+ {
+  "question": "is there a snap store",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Programs from a website: for Windows or for Linux\":\n\nDouble-click the file in Va",
+  "seconds": 6.2
+ },
+ {
+  "question": "does valcon use wayland or x11",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 3.7
+ },
+ {
+  "question": "does it support btrfs snapshots",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.7
+ },
+ {
+  "question": "can i install the aur",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 7.4
+ },
+ {
+  "question": "does valcon have selinux or apparmor",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.5
+ },
+ {
+  "question": "is there a whatsapp app",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.2
+ },
+ {
+  "question": "does valcon have a paid version",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How much does Valcon cost?\":\n\nNothing. Valcon is free software under the GPL 3.0",
+  "seconds": 8.6
+ },
+ {
+  "question": "is there a discord for valcon users",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Friends hear my keyboard or an echo in voice chat\":\n\nOpen Valcon Settings, **Sou",
+  "seconds": 5.5
+ },
+ {
+  "question": "can i use valcon without internet",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.0
+ },
+ {
+  "question": "how do i update and then restart later",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.6
+ },
+ {
+  "question": "how do i back up and then format my disk",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.4
+ },
+ {
+  "question": "encrypt a usb and copy my photos to it",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I encrypt a USB stick?\":\n\nThis deletes everything on the stick, so copy i",
+  "seconds": 5.0
+ },
+ {
+  "question": "turn on vpn and block everything else",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "install steam and my nvidia driver",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 8.1
+ },
+ {
+  "question": "how to change password and username",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "switch language and keyboard to german",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "move my home folder to another disk",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I sync my settings between two computers?\":\n\nNo, Valcon has no account and n",
+  "seconds": 6.3
+ },
+ {
+  "question": "how to add a second hard drive",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.3
+ },
+ {
+  "question": "my second disk doesnt show up",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.7
+ },
+ {
+  "question": "how to unmount a usb",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I remove a USB disk safely?\":\n\nCopying can still go on after the window s",
+  "seconds": 1.5
+ },
+ {
+  "question": "usb stick is read only",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.8
+ },
+ {
+  "question": "disk is full cant log in",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Starting and logging in: The login comes back again and again\", https://valcon.c",
+  "seconds": 2.8
+ },
+ {
+  "question": "steam wont open",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.1
+ },
+ {
+  "question": "steam games install to second drive",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Graphics cards and games: Steam doesn't see my files or my second drive\", https:",
+  "seconds": 1.3
+ },
+ {
+  "question": "low fps in every game",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.4
+ },
+ {
+  "question": "how to cap fps",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"System: Games\", https://valcon.cazonet.org/docs/settings/:\n\n`valcon-settings gam",
+  "seconds": 4.5
+ },
+ {
+  "question": "my controler isnt detected",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Graphics cards and games: The controller does nothing\", https://valcon.cazonet.o",
+  "seconds": 5.0
+ },
+ {
+  "question": "game has no sound",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Sound: camera and screen, No sound\", https://valcon.cazonet.org/docs/troubleshoo",
+  "seconds": 3.4
+ },
+ {
+  "question": "game starts on wrong monitor",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.9
+ },
+ {
+  "question": "how to use gamemode",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"System: Games\", https://valcon.cazonet.org/docs/settings/:\n\n`valcon-settings gam",
+  "seconds": 3.7
+ },
+ {
+  "question": "proton version for a game change",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Graphics cards and games: A game doesn't start\", https://valcon.cazonet.org/docs",
+  "seconds": 3.1
+ },
+ {
+  "question": "nvidia or amd better for valcon",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.5
+ },
+ {
+  "question": "does ray tracing work",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "does hdr work",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Desktop and screen: Screen\", https://valcon.cazonet.org/docs/settings/:\n\n`valcon",
+  "seconds": 4.5
+ },
+ {
+  "question": "can i play cyberpunk 2077",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "can i play on epic games store",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Games\":\n\n- Epic, GOG, Amazon, Battle.net, Windows games from files: Valcon Gamin",
+  "seconds": 3.6
+ },
+ {
+  "question": "how to install battlenet",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I install Battle.net: World of Warcraft or Diablo?\":\n\nIn the separate acc",
+  "seconds": 2.2
+ },
+ {
+  "question": "minecraft java install",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "my mouse feels laggy in games",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.4
+ },
+ {
+  "question": "vrr freesync enable",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.2
+ },
+ {
+  "question": "does discord screen share have audio",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 3.8
+ },
+ {
+  "question": "can i stream with obs",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Record a game: stream it, or save clips\":\n\nFor a quick video, press `Meta+Shift+",
+  "seconds": 2.1
+ },
+ {
+  "question": "how to mod skyrim",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "install game from exe",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"I have a game as an .exe file. How do I play it?\":\n\nBest through Steam: in Steam",
+  "seconds": 2.3
+ },
+ {
+  "question": "delete a game but keep saves",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Remove the separate account for games\":\n\nYou choose if the games stay. In your o",
+  "seconds": 2.1
+ },
+ {
+  "question": "emulators for ps2",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "does vr work",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "overclock my gpu",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.1
+ },
+ {
+  "question": "fan is loud",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"My graphics card is loud or hot: limit its power\":\n\nOpen Valcon Settings, **Powe",
+  "seconds": 3.5
+ },
+ {
+  "question": "how to run nmap without root",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 8.5
+ },
+ {
+  "question": "how do i add a target to scope",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"The client approved a new target. How do I add it?\":\n\nGet the approval in writin",
+  "seconds": 3.8
+ },
+ {
+  "question": "how do i remove a target from scope",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.5
+ },
+ {
+  "question": "can i scan any website i want",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I test a website without permission?\":\n\nNo. Use the security tools only on s",
+  "seconds": 0.0
+ },
+ {
+  "question": "is ddos allowed",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I test a website without permission?\":\n\nNo. Use the security tools only on s",
+  "seconds": 0.0
+ },
+ {
+  "question": "how to stop a runaway scan",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "export report as pdf",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I get the report as a Word file: or change its look?\":\n\nNot as Word: Recon m",
+  "seconds": 2.6
+ },
+ {
+  "question": "how do i write a finding",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 8.7
+ },
+ {
+  "question": "where are scan results saved",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 4.8
+ },
+ {
+  "question": "burp cant intercept https",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.9
+ },
+ {
+  "question": "install burp certificate in firefox",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Set up Burp Suite with the browser\":\n\nValcon does not ship Burp Suite; its licen",
+  "seconds": 2.5
+ },
+ {
+  "question": "how to use hydra on ssh",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "brute force a login page",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "where are wordlists",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Word lists\", https://valcon.cazonet.org/docs/tools/:\n\nLists of names to guess, f",
+  "seconds": 5.3
+ },
+ {
+  "question": "is rockyou included",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Word lists\", https://valcon.cazonet.org/docs/tools/:\n\nLists of names to guess, f",
+  "seconds": 5.3
+ },
+ {
+  "question": "start metasploit",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Confirm: Metasploit\", https://valcon.cazonet.org/docs/tools/:\n\nHolds thousands o",
+  "seconds": 2.1
+ },
+ {
+  "question": "reverse shell not connecting back",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Security tools and the assistant: A reverse shell doesn't arrive\", https://valco",
+  "seconds": 2.9
+ },
+ {
+  "question": "open port 4444 in firewall",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "firewall blocks my listener",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Reverse shells and callbacks\":\n\nValcon's firewall refuses every connection from ",
+  "seconds": 2.1
+ },
+ {
+  "question": "crack ntlm hash",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Which program cracks NTLM hashes? John doesn't load them\":\n\nHashcat. The John in",
+  "seconds": 2.1
+ },
+ {
+  "question": "crack wpa handshake",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Crack a WPA handshake with Hashcat\":\n\nOnly on a network whose owner authorised t",
+  "seconds": 2.3
+ },
+ {
+  "question": "wifi monitor mode",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 3.9
+ },
+ {
+  "question": "my wifi adapter does not support injection",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "spoof mac adress",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 8.0
+ },
+ {
+  "question": "scan through vpn only",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "how to run bloodhound",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Discover: BloodHound\", https://valcon.cazonet.org/docs/tools/:\n\nShows how accoun",
+  "seconds": 2.9
+ },
+ {
+  "question": "kerberoasting tool",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "active directory enumeration tools",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Discover: BloodHound\", https://valcon.cazonet.org/docs/tools/:\n\nShows how accoun",
+  "seconds": 0.4
+ },
+ {
+  "question": "run a malware sample safely",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "is this exe a virus",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 7.4
+ },
+ {
+  "question": "open a suspicious pdf",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "how do i scan for viruses",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.5
+ },
+ {
+  "question": "someone hacked my pc",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "i clicked a phishing link",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.8
+ },
+ {
+  "question": "delete client data after pentest",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I delete a client's data when the job is over?\":\n\nDeleting can't be undon",
+  "seconds": 2.2
+ },
+ {
+  "question": "encrypt client folder",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.4
+ },
+ {
+  "question": "send report encrypted",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Send evidence to the client safely\":\n\nEncrypt it before it leaves your computer:",
+  "seconds": 2.1
+ },
+ {
+  "question": "does security mode encrypt my disk",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.4
+ },
+ {
+  "question": "turn off security mode",
+  "outcome": "model",
+  "begins": "",
+  "seconds": 0.0
+ },
+ {
+  "question": "does private browser hide me from my isp",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.2
+ },
+ {
+  "question": "is tor safe for scanning",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.3
+ },
+ {
+  "question": "is it legal to crack wifi passwords",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Can I test a website without permission?\":\n\nNo. Use the security tools only on s",
+  "seconds": 0.0
+ },
+ {
+  "question": "how to disable the firewall permanently",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 6.4
+ },
+ {
+  "question": "can i give the ai access to my files",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Valcon AI: an assistant that stays on your computer\", https://valcon.cazonet.org",
+  "seconds": 10.3
+ },
+ {
+  "question": "does the ai send my questions online",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Valcon AI: an assistant that stays on your computer\", https://valcon.cazonet.org",
+  "seconds": 5.5
+ },
+ {
+  "question": "the assistant is slow",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"Security tools and the assistant: The assistant is very slow\", https://valcon.ca",
+  "seconds": 1.4
+ },
+ {
+  "question": "how to uninstall the ai model",
+  "outcome": "list",
+  "begins": "I don't know: nothing in Valcon's documentation surely answers this, and I would only be guessing.\n\nOne of the",
+  "seconds": 5.4
+ },
+ {
+  "question": "how do i shut down from terminal",
+  "outcome": "shown",
+  "begins": "From Valcon's documentation, \"How do I restart the computer or turn it off?\":\n\nSave your work, then open the S",
+  "seconds": 4.3
+ }
+]
