@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 
 from valcon_ai.engagement import Damaged
-from valcon_ai.program import no_header, pace
+from valcon_ai.program import elsewhere, no_header, pace
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
@@ -233,7 +233,7 @@ class Recon:
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
         # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
+                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(), "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
     # CAZO EASM
 
@@ -300,6 +300,9 @@ class Recon:
             old = [i["id"] for f in found if "from" not in f for i in findings.results(f, near)] if any(i["reported"] for i in near) else []
             for i in near:      # a second result of a kind can change what the first one is
                 i["reported"] = i["id"] in held or i["reported"] and i["id"] in old
+        elif issue.get("matched"):      # one check can report each of its parts as a result of its own
+            same = next(i for i in self.by_kind[tuple(findings.kind(issue))] if i["shown"] == issue["shown"])
+            same["matched"] = list(dict.fromkeys([*same.get("matched", []), *issue["matched"]]))[:30]
 
     def index(self):
         """Sort the issues that are new by host. To look through all issues for each host takes seconds in a large company."""
@@ -453,6 +456,8 @@ class Recon:
 
     def on_web(self, r):
         t = Target(r["input"].split("://")[-1])
+        if str(r.get("port") or t.port) != str(t.port):
+            return []       # where 443 speaks no TLS, httpx asks port 80 instead, and the other way round
         name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
         p = self.hosts[name]["ports"][str(t.port)]
         p["service"] = "https" if r["scheme"] == "https" else "http"
@@ -472,7 +477,7 @@ class Recon:
         numbers = [line(x, 40).upper() for k in ("cve-id", "cwe-id") for x in known.get(k) or []][:6]
         if known.get("cvss-score"):
             numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
-        name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
+        name = self.own(Target(r["host"].split("://")[-1]).host)      # an IPv6 address has no brackets here
         asked = clean(r.get("curl-command") or "").strip()      # with its line breaks, which are part of the request
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
@@ -480,7 +485,8 @@ class Recon:
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
-            "numbers": numbers, "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
+            "matched": [line(r["matcher-name"], 100)] if r.get("matcher-name") else [], "numbers": numbers,
+            "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
         return [name]
 
     def finish(self, stage, result):

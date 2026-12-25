@@ -7,7 +7,7 @@ dnsmasq, iproute2, openssl and bubblewrap:
     docker run --rm --privileged --network none -v "$PWD/../../..:/src:ro" IMAGE /src/desktop/ai/tests/scans_test.py [TOOL ...]
 
 Each tool runs without options, with each option, with each pair of options and with each kind of target, with and without
-the rules of a bug bounty program. The servers note every request and connection. It takes about 15 minutes. Exit status
+the rules of a bug bounty program. The servers note every request and connection. It takes about 25 minutes. Exit status
 is 0 when every check passes. Where the kernel has no IPv6, those targets are left out. Subfinder needs the internet, so
 only its options are tried.
 """
@@ -191,14 +191,14 @@ def fastest():
     return max((sum(t <= u < t + 1 for u in times[i:i + 1000]) for i, t in enumerate(times)), default=0)
 
 
-def scan(e, name, targets, options=(), rules=None, shows="", pins=None, allowed=(SITE,)):
+def scan(e, name, targets, options=(), rules=None, shows="", pins=None, allowed=(SITE,), limit=60):
     """Build and run one scan, and check what it did. Returns its output."""
     title = f"{name} {' '.join(targets[:3])} {' '.join(options)}{' in a program' if rules else ''}{' with pins' if pins else ''}"
     number = e.next_run()
     argv, targets = tools.build(name, targets, options, e.scope, e.list_file(number), 200, rules)
     for seen in (contacts, requests, asked):
         seen.clear()
-    record = e.run(number, argv, targets, LONG.get(name, 60), pins)
+    record = e.run(number, argv, targets, LONG.get(name, limit), pins)
     output, wrong = e.output(number), []
     stopped = record["result"] == "timed out" and name in LONG
     if record["result"] != "exit 0" and not stopped:
@@ -283,8 +283,14 @@ def held(e):
     scan(e, "httpx", names, ["ports=80"], pins={n: [OTHER] for n in names}, allowed=(OTHER,))
 
 
+def long(e):
+    """The addresses still hold when a scan runs for more than 5 minutes."""
+    names = [f"n{n}.many.lab.test" for n in range(420)]
+    scan(e, "httpx", names, ["ports=80"], program.Rules("", 2), pins={n: [OTHER] for n in names}, allowed=(OTHER,), limit=900)
+
+
 def main():
-    chosen = sys.argv[1:] or [*tools.TOOLS, "next", "pins", "speed"]
+    chosen = sys.argv[1:] or [*tools.TOOLS, "next", "pins", "long", "speed"]
     start()
     e = Engagement.create("/home/tester/lab", "Lab", "PO-1", ["lab.test", "*.lab.test", "10.77.0.0/24", "fd77::/64"], [])
     rules = program.Rules(HEADER, RATE)
@@ -297,6 +303,8 @@ def main():
         next_tool(e)
     if "pins" in chosen:
         held(e)
+    if "long" in chosen:
+        long(e)
     if "speed" in chosen:      # enough to do to go faster than the limit, if a tool can
         scan(e, "httpx", [f"n{n}.many.lab.test" for n in range(120)], [], rules)
         scan(e, "katana", ["http://lab.test/many"], [], rules)

@@ -264,6 +264,8 @@ def build(name, targets, options, scope, list_file, rate, rules=None):
         at = argv.index("-rl")
         argv[at:at + 2] = program.pace(rate)
         argv[argv.index("-etags") + 1] += ",default-login,brute-force,bruteforce"  # programs forbid guessing passwords, and it can lock accounts
+    if name == "nuclei":
+        argv += program.elsewhere()
     if header and tool.web:
         if name == "nuclei":
             argv += program.no_header()

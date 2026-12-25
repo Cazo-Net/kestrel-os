@@ -90,7 +90,7 @@ class Space(Engagement):
         if key and (Path.home() / key).is_file():
             args += ["--ro-bind", str(Path.home() / key), f"{HOME}/{key}"]
         for name, value in (("PATH", PATH), ("HOME", HOME), ("TERM", "dumb"), ("LC_ALL", "C.UTF-8"),
-                            ("HF_LOAD_ALL", "true")):    # or the scanners read only 4096 names of the hosts file, and ask DNS for the rest:
+                            ("HF_MAX_HOSTS", "10000000")):    # or the scanners read only 4096 names of the hosts file, and ask DNS for the rest. HF_LOAD_ALL would let the names expire after 5 minutes:
             args += ["--setenv", name, value]
         return [*args, "--chdir", "/tmp", "--", *argv]
 

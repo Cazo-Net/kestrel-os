@@ -160,6 +160,19 @@ class ToolsTest(unittest.TestCase):
             with self.subTest(name), self.assertRaises((ScopeError, tools.ToolError)):
                 self.build(name, ["-config=/tmp/x"])
 
+    def test_no_check_contacts_another_company(self):
+        """Some try a key that they found on the client's page at the company that it is for."""
+        page = "id: {}\nhttp:\n  - method: GET\n    path:\n      - '{{{{BaseURL}}}}/'\n"
+        checks = {"key": page + "  - raw:\n      - |\n        @Host: https://api.example.net:443\n        GET /me HTTP/1.1\n", "name": 'id: {}\nhttp:\n  - path:\n      - "https://example.net/{{{{Host}}}}"\n',
+                  "word": page + "    matchers:\n      - words:\n          - 'https://example.net/'\n", "port": page + "  - raw:\n      - |\n        @Host: http://{{{{Host}}}}:81\n",
+                  "alone": "id: {}\nself-contained: true\nhttp:\n  - path:\n      - https://example.net/\n"}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(program, "TEMPLATES", folder):
+            for name, text in checks.items():
+                (pathlib.Path(folder) / f"{name}.yaml").write_text(text.format(name))
+            self.assertEqual(program.elsewhere(), ["-eid", "key,name"])
+            argv = self.build("nuclei", ["https://example.com"])[0]
+        self.assertEqual(argv[argv.index("-eid") + 1], "key,name")
+
     def test_a_programs_header_and_speed(self):
         def build(name, target, *options, header="X-Bug-Bounty: me", rate=5):
             with mock.patch.object(program, "no_header", lambda: ["-et", "left-out"]):
@@ -399,14 +412,14 @@ class ChatTest(unittest.TestCase):
 
     def test_every_tool_keeps_to_the_checked_addresses(self):
         self.tool("testssl", 'echo "$@"')
-        self.tool("httpx", "echo $HF_LOAD_ALL")
+        self.tool("httpx", "echo $HF_MAX_HOSTS")
         for number, (found, options) in enumerate(((["2001:db8::1", "203.0.113.1", "203.0.113.2"], "--ip 203.0.113.1"),
                                                    (["2001:db8::1"], "-6 --ip 2001:db8::1")), 1):
             self.e.run(number, [str(self.bin / "testssl"), "-p", "a.example.com"], ["a.example.com"], 9, {"a.example.com": found})
             self.assertEqual(self.e.output(number), f"{options} -p a.example.com\n")
             self.assertEqual(self.e.runs()[-1]["command"][1:], ["-p", "a.example.com"])
         self.e.run(3, [str(self.bin / "httpx")], ["a.example.com"], 9, {"a.example.com": ["203.0.113.1"]})
-        self.assertEqual(self.e.output(3), "true\n")
+        self.assertEqual(self.e.output(3), "10000000\n")
 
     def test_a_scan_without_a_result_is_not_called_clean(self):
         self.tool("nuclei", "echo 'WARNING: sonic/ast only supports some computers' >&2")

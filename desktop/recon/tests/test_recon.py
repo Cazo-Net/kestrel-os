@@ -138,6 +138,17 @@ class Scope(Base):
             self.assertEqual(r.feed(PORTS, json.dumps({"host": host, "ip": host, "port": 80})), [])
         self.assertEqual(r.counts()["ports"], 0)
 
+    def test_issues_of_an_ipv6_address_are_kept(self):
+        self.targets = ["2001:db8::/126", "198.51.100.1"]
+        self.space = self.make("six")
+        r = self.scan({})
+        r.approve(set(r.hosts), "quick", "100")
+        for address in ("2001:db8::1", "198.51.100.1"):
+            r.feed(PORTS, json.dumps({"ip": address, "port": 80}))
+        for host in ("2001:db8::1", "[2001:db8::1]:80", "http://[2001:db8::1]:80", "198.51.100.1", "198.51.100.1:80", "2001:db9::1"):     # nuclei writes the first
+            r.feed(CHECKS, json.dumps({"template-id": "env-file", "host": host, "port": "80", "matched-at": f"{host} .env", "info": {"name": "Exposed file", "severity": "high"}}))
+        self.assertEqual([i["host"] for i in r.issues], ["2001:db8::1"] * 3 + ["198.51.100.1"] * 2)
+
     def test_odd_output_does_no_harm(self):
         r = self.scan()
         for stage in core.STAGES:
@@ -164,10 +175,12 @@ class Scope(Base):
         r = self.with_issue()
         for depth in core.DEPTHS:
             r.depth = depth
-            argv, _ = r.command(CHECKS)
+            with mock.patch.object(core, "elsewhere", lambda: ["-eid", "others"]):
+                argv, _ = r.command(CHECKS)
             self.assertEqual(argv[argv.index("-etags") + 1], core.NEVER)
             for flag in ("-ni", "-dr"):
                 self.assertIn(flag, argv)
+            self.assertEqual(argv[argv.index("-eid") + 1], "others")       # checks that contact another company
 
     def test_names_that_share_an_address_share_its_ports(self):
         r = self.scan({"www.example.com": ["93.184.216.34"], "cdn.example.com": ["93.184.216.34"], "x.example.com": ["93.184.216.35"]})
@@ -188,6 +201,15 @@ class Scope(Base):
         argv, targets = r.command(SERVICES)
         self.assertEqual((argv, targets), (["fingerprintx", "-l", core.TARGETS, "--json"], ["www.example.com:22"]))
         self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "https://www.example.com:443", "www.example.com:22"])
+
+    def test_the_answer_of_another_port_is_not_taken_for_this_one(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        for port in (80, 443):
+            r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": port}))
+            r.feed(WEB, json.dumps({"input": f"www.example.com:{port}", "port": "80", "url": "http://www.example.com:80", "scheme": "http", "status_code": 200, "title": "Home"}))
+        self.assertEqual(r.command(SERVICES)[1], ["www.example.com:443"])      # httpx asks port 80 when 443 speaks no TLS, such as SSH
+        self.assertEqual(r.command(CHECKS)[1], ["http://www.example.com:80", "www.example.com:443"])
 
     def test_a_web_server_that_httpx_missed_is_still_checked(self):
         r = self.scan()
@@ -266,6 +288,17 @@ class Results(Base):
         r = self.with_issue()
         r.feed(CHECKS, self.space.output(r.numbers["checks"]))
         self.assertEqual(len(r.issues), 1)
+
+    def test_every_part_of_a_check_that_matched_is_kept(self):
+        r = self.with_issue()
+        found = {"template-id": "headers", "host": "www.example.com", "port": "443", "matched-at": "https://www.example.com", "info": {"name": "Missing headers", "severity": "info"}}
+        for name in ("x-frame-options", "content-security-policy", "x-frame-options"):
+            r.feed(CHECKS, json.dumps(found | {"matcher-name": name}))
+        self.assertEqual([i["check"] for i in r.issues], ["env-file", "headers"])       # one weakness, not one for each header
+        self.assertEqual(r.issues[1]["matched"], ["x-frame-options", "content-security-policy"])
+        self.assertEqual(r.issues[1]["shown"], [])      # this tells it apart in the next scan, so it stays
+        self.assertEqual(drafts.from_issue(r.issues[1]).evidence, "x-frame-options\ncontent-security-policy")
+        self.assertIn("Shown: content-security-policy", explain.question(r.issues[1], "https"))
 
     def test_an_earlier_scan_is_kept(self):
         r = self.with_issue()
@@ -1400,11 +1433,11 @@ class Large(Screen):
         for i in range(count):
             r.add_host(f"h{i}.example.com").update(state="live", chosen=True, addresses=[f"2606:2800::{i + 1:x}", f"9.0.{i // 250}.{i % 250 + 1}"])
         _, targets = r.command(PORTS)
-        record = self.space.run(1, ["sh", "-c", f"cat /etc/hosts {spaces.TARGETS}; echo $HF_LOAD_ALL"], targets, 60)
+        record = self.space.run(1, ["sh", "-c", f"cat /etc/hosts {spaces.TARGETS}; echo $HF_MAX_HOSTS"], targets, 60)
         self.assertEqual((record["result"], record["targets"]), ("exit 0", targets))
         seen = self.space.output(1).splitlines()
         self.assertEqual(seen[2:2 * count + 2], [f"{a} {n}" for n in targets for a in r.hosts[n]["addresses"]])
-        self.assertEqual(seen[2 * count + 2:], [*targets, "true"])       # or they read only 4096 names, and ask DNS for the rest
+        self.assertEqual(seen[2 * count + 2:], [*targets, "10000000"])       # or they read only 4096 names, and ask DNS for the rest
 
     def test_naabu_gets_addresses(self):
         """It asks DNS also about names in the hosts file, and scans what it answers too."""
