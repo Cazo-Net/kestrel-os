@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableView, QVBoxLayout, QWidget)
 
-from valcon_ai.engagement import HOME, Damaged, create
+from valcon_ai.engagement import HOME, LOW, Damaged, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
@@ -26,12 +26,14 @@ from . import drafts, explain, findings, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
-from .recon import AGAIN, CAZO, FIRST, LISTS, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name, usual
-from .space import FIELDS, Busy, Space
+from .recon import AGAIN, CAZO, CUT, FIRST, LISTS, LOOK, REFUSED, SECOND, STAGES, Recon, sort_name, usual
+from .space import FIELDS, Busy, Space, ways
 
 HOURS = 8   # the longest that one tool may run
 LONGEST = 10_000_000    # bytes of one line of a tool's output. A longer one is not a result
+MOST = 2 << 30      # bytes of all its output. A hostile web server can make one check print a megabyte, and there are thousands of checks
 PART = 1 << 16      # bytes of a tool's output that are read at once
+KEEP = 60           # seconds until the results of a running tool are saved again
 MOMENT = .1         # seconds that the window may spend on them before it looks after the user again
 ICONS = {"ports": "plug-connected", "services": "message-circle", "web": "world", "checks": "shield-check"}
 LOGO = "/usr/share/icons/hicolor/scalable/apps/valcon-recon.svg"
@@ -153,7 +155,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.explainer.more.connect(self.on_words)
         self.explainer.ended.connect(self.on_words_end)
         self.reader = QTimer(self, interval=250)
+        self.reader.timeout.connect(self.watch)
         self.reader.timeout.connect(self.read)
+        self.reader.timeout.connect(self.keep)
+        self.awake, self.kept = self.asleep(), time.monotonic()
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
         self.pages.addWidget(self.make_start())
@@ -268,6 +273,9 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def leave(self):
         if self.space:
+            if self.recon.unsaved:      # there may be room on the disk by now
+                with contextlib.suppress(OSError):
+                    self.recon.save()
             self.space.close()
             self.space = None
             self.typing, self.unsaved, self.restored = None, {}, set()
@@ -422,7 +430,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.recon.finish(stage, result)
         except OSError as e:
             self.queue = []
-            self.tell("The results could not be saved", f"{clean(e.strerror or str(e))}. They stay on the screen until you close this window.")
+            self.tell("The results could not be saved", f"{clean(e.strerror or str(e))}. They stay on the screen. Recon tries again when you close this window or scan again, so make sure first that it can write there.")
 
     def follow(self, stages):
         self.queue, self.stopped = list(stages), False
@@ -471,12 +479,50 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.problem(e)
             self.refresh()
             return
+        with contextlib.suppress(OSError):      # finish() says it
+            self.recon.save(stage)
+        self.awake, self.kept = self.asleep(), time.monotonic()
         self.source, self.rest, self.offset = self.space.runs_dir / f"{number:03d}-{argv[0]}.txt", b"", 0
         self.runner = Runner(self.space, number, argv, targets)
         self.runner.ended.connect(self.on_ended)
         self.runner.start()
         self.reader.start()
         self.refresh()
+
+    @staticmethod
+    def asleep():
+        """How many seconds this computer has slept since it started."""
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+
+    def watch(self):
+        """Notice what a tool doesn't tell: that it could not reach anything for a while. And end it with the approval, also after a sleep."""
+        r, scope = self.recon, self.space.scope
+        if scope.end and datetime.date.today() > scope.end and not self.stopped:
+            self.start_or_stop()
+            self.stopped = f"the approval ended on {scope.end}"
+        with contextlib.suppress(OSError):
+            if not self.stopped and self.source.stat().st_size > MOST:
+                self.start_or_stop()
+                self.stopped = "it was stopped, because its output would fill the disk. A host may send too much on purpose"
+        if r.trouble or self.stage is CAZO:
+            return
+        now = ways(r.ways)
+        if self.asleep() - self.awake > 2:
+            r.trouble = "this computer slept during it"
+        elif any(old and old != now[a] for a, old in r.ways.items()) or r.ways and not any(now.values()):
+            r.trouble = "this computer's network connection was lost or changed"
+        else:
+            with contextlib.suppress(OSError):
+                if shutil.disk_usage(self.space.runs_dir).free < LOW:
+                    r.trouble = "the disk was full"
+
+    def keep(self):
+        """Save what the running tool has found so far, for the case that Recon crashes or the user logs out."""
+        now = time.monotonic()
+        if now - self.kept > KEEP:
+            with contextlib.suppress(OSError):
+                self.recon.save(self.stage)
+            self.kept = now
 
     def read(self, last=False):
         """Take in what the running tool has printed since the last look, but no longer than a moment. Returns if that was all."""
@@ -495,7 +541,8 @@ class Window(ui.ThemeWatch, QMainWindow):
                         self.changed = bool(self.recon.feed(self.stage, text.decode(errors="replace"))) or self.changed
                     if time.monotonic() > end:
                         break
-        except FileNotFoundError:
+        except OSError:
+            self.recon.lost += last     # nothing was read, so it can't be called done
             return True
         if last and not new and self.rest:
             self.changed = bool(self.recon.feed(self.stage, self.rest.decode(errors="replace"))) or self.changed
@@ -510,12 +557,13 @@ class Window(ui.ThemeWatch, QMainWindow):
     def on_ended(self, record):
         if not self.runner:
             return      # the window was closed
+        self.watch()
         self.reader.stop()
         self.runner.wait()
         if not self.read(last=True):
             QTimer.singleShot(0, lambda: self.on_ended(record))
             return
-        result = "stopped" if self.stopped else "done" if record["result"] == "exit 0" else record["result"]
+        result = self.stopped if isinstance(self.stopped, str) else "stopped" if self.stopped else "done" if record["result"] == "exit 0" else record["result"]
         if result.startswith("exit "):
             result = self.reason() or result
         self.runner = None
@@ -1058,7 +1106,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def waiting(self):
         """Whether the scan waits for the tester's approval."""
-        return not self.runner and self.recon.done.get("dns") not in (None, "stopped") and "ports" not in self.recon.done
+        return not self.runner and self.recon.done.get("dns") not in (None, "stopped", CUT) and "ports" not in self.recon.done
 
     def pick(self, name):
         self.map.selected = name
@@ -1077,7 +1125,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             return
         h = r.hosts[name]
         self.add(label(name, "heading", True))
-        self.add(label(STATES[h["state"]] if h["state"] != "live" or h["chosen"] else "Left out by you", "muted"))
+        self.add(label(STATES[h["state"]] if h["state"] != "live" or h["chosen"] else "This computer has no way to its address" if h.get("far") else "Left out by you", "muted"))
         if self.waiting():
             self.add(button("Back to the approval", lambda: self.pick("")))
         facts = []
