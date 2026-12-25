@@ -157,6 +157,10 @@ class Row(surface.Row):
         self.title_text, self.advanced = title, advanced
         self.available = True
         self.flash = 0
+        # An Arabic network's name would otherwise stand at the far end of the row, away from what is said about it.
+        side = Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft
+        for label in (self.title, self.note):
+            label.setAlignment(side | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter)
 
     def set_available(self, available):
         """Hide a control that this computer has no hardware for."""
