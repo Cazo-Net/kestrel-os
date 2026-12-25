@@ -103,6 +103,7 @@ class Printers(unittest.TestCase):
         self.assertEqual(len(made), 1)
         self.assertIn("-p Acme_Office -v ipps://192.0.2.9:8443/ipp/print -m everywhere", made[0])
         self.assertLess(did.index("lpadmin -x Acme_Office"), did.index(made[0]))
+        self.assertIn("lpadmin -d Acme_Office", did)
         self.assertLess(did.index(made[0]), did.index("systemctl disable avahi-daemon.socket avahi-daemon.service"))
         self.assertIn("Gone did not answer", said.call_args.args[0])
 

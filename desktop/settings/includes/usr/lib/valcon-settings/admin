@@ -62,7 +62,11 @@ def port(change, number):
 def queue(name, uri):
     """Give a printer that needs no driver a lasting queue. CUPS would leave a passing one of that name as it is, so that goes first."""
     run("lpadmin", "-x", name, check=False)
-    return run("lpadmin", "-p", name, "-v", uri, "-m", "everywhere", "-o", "printer-is-shared=false", "-D", name.replace("_", " "), "-E", check=False)
+    made = run("lpadmin", "-p", name, "-v", uri, "-m", "everywhere", "-o", "printer-is-shared=false", "-D", name.replace("_", " "), "-E", check=False)
+    # Without a printer to use by default, Firefox offers only to save a PDF at first.
+    if not made.returncode and "destination: " not in run("lpstat", "-d", check=False).stdout:
+        run("lpadmin", "-d", name, check=False)
+    return made
 
 
 def printer(change, name="", uri=""):
