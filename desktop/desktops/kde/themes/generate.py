@@ -20,7 +20,9 @@ from PIL import Image
 from drawing import HEIGHT, WIDTH, falcon_color, mix, rgb, svg
 
 HERE = pathlib.Path(__file__).resolve().parent
-FALCON = "".join(f"<path{path}/>" for path in re.findall(r' d="[^"]*"', (HERE.parents[2] / "art/logo.svg").read_text()))
+# The image build copies this folder next to art.
+LOGO = next(folder / "art/logo.svg" for folder in HERE.parents if (folder / "art/logo.svg").is_file())
+FALCON = "".join(f"<path{path}/>" for path in re.findall(r' d="[^"]*"', LOGO.read_text()))
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
 
 
