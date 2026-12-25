@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -890,13 +891,18 @@ class TestWindow(unittest.TestCase):
     def rows(self):
         return self.page.findChildren(hub.Row)
 
+    def pick(self, path):
+        """Pick a file or a folder in the hub, and wait until the hub has read it."""
+        self.w.pick(path)
+        self.until(lambda: not self.w.looking, 30)
+
     def test_hub_starts_what_is_picked(self):
         """A program that is picked starts without a question, after Windows support if that is missing, and its line says what its start says."""
         key, started = window.windows_file.key, []
         with self.hub(started, "add", "slowshort"):
             one, two = self.program("Hub/One/Thing.exe"), self.program("Hub/Two/Other.exe")
-            self.w.pick(one)
-            self.w.pick(two)
+            self.pick(one)
+            self.pick(two)
             row = self.page.rows["windows", key(one)]
             self.assertEqual((self.page.tab, row.name, row.words), ("Hub", "Thing", "Getting Windows support, 113 MB. This is needed only once."))
             self.assertEqual(self.pills()[:4], ["Choose a file", "Choose a folder", "Stop", "Stop"])
@@ -913,7 +919,7 @@ class TestWindow(unittest.TestCase):
             started.clear()
             three = self.program("Hub/Three/Third.exe")
             (pathlib.Path(three).parent / "Third_Data").mkdir()   # what it needs beside it comes along
-            self.w.pick(three)
+            self.pick(three)
             self.assertEqual((self.log()[1:], started[0][1][-5:]), ([], ["open", "--key", key(three), "--with-folder", three]))
             row = self.page.rows["windows", key(three)]
             self.assertEqual((row.name, row.words, row.part), ("Third", "Getting ready.", None))
@@ -931,52 +937,52 @@ class TestWindow(unittest.TestCase):
             # What ran before opens as it did. What an installer has added opens itself, and not the installer once more.
             app = self.known("windows", key(three), worked=True, name="Third", folder=str(pathlib.Path(three).parent))
             started.clear()
-            self.w.pick(three)
+            self.pick(three)
             self.assertEqual(started[0][1][-4:], ["open", "--key", key(three), three])
             app.save(programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}], product=window.windows_file.product(three))
             started.clear()
-            self.w.pick(three)
+            self.pick(three)
             self.assertEqual((started[0][1][-3:], self.page.rows["windows", app.key].name), (["start", app.key, "0"], "Good <b>App</b>"))
             # A newer installer of it updates it, and keeps its settings.
             newer = self.program("Hub/Three/Third-2.0.exe")
             started.clear()
-            self.w.pick(newer)
+            self.pick(newer)
             self.assertEqual(started[0][1][-6:], ["open", "--key", key(newer), "--update", app.key, newer])
             # A program for Linux in one file runs apart from the user's files, until the user said otherwise.
             tool = self.program("Hub/Tool-x86_64.AppImage", APPIMAGE)
             mine = window.for_linux.key_of(tool)
             started.clear()
-            self.w.pick(tool)
+            self.pick(tool)
             self.assertEqual((started[0][1][-5:], self.page.rows["linux", mine].name), (["open", "--key", mine, "--apart", tool], "Tool"))
             self.known("linux", mine, worked=True, name="Tool", everything=True)
             started.clear()
-            self.w.pick(tool)
+            self.pick(tool)
             self.assertEqual(started[0][1][-5:], ["open", "--key", mine, "--with-my-files", tool])
 
     def test_hub_asks_where_someone_has_to_decide(self):
         """What the store has itself, what is protected against cheating, and what is no program: the hub starts none of it by itself."""
         started = []
         with self.hub(started), mock.patch.object(window.support, "ready", READY):
-            self.w.pick(self.program("Hub/ChatSetup-x64.exe"))   # the store has this app
+            self.pick(self.program("Hub/ChatSetup-x64.exe"))   # the store has this app
             self.assertEqual((self.page.tab, list(self.cards()), started), ("search", ["Chat"], []))
             self.assertIn("Run the Windows version", self.pills())
-            self.w.pick(self.program("Hub/GIMP-3.0-x86_64.AppImage", APPIMAGE))
+            self.pick(self.program("Hub/GIMP-3.0-x86_64.AppImage", APPIMAGE))
             self.assertEqual((self.page.tab, list(self.cards()), started), ("search", ["GIMP"], []))
             alone = self.program("Downloads/Thing.exe")   # it needs what lies beside it, among all kinds of files
             (pathlib.Path(alone).parent / "Thing_Data").mkdir()
-            self.w.pick(alone)
+            self.pick(alone)
             self.assertIn("Move both into a folder of their own first", self.page.words)
-            self.w.pick(self.program("Hub/tool.deb", b"!<arch>\ndebian-binary   "))   # a package wants the password
+            self.pick(self.program("Hub/tool.deb", b"!<arch>\ndebian-binary   "))   # a package wants the password
             self.assertEqual((self.page.tab, started), ("search", []))
             gaming = pathlib.Path(home.name) / "gaming"
             gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"This game\", \"text\": \"It needs Windows.\"}'\n")
             gaming.chmod(0o755)
             with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]):
-                self.w.pick(self.program("Hub/Shooter/Shooter.exe"))
+                self.pick(self.program("Hub/Shooter/Shooter.exe"))
                 self.assertEqual((self.pills(), started), (["See how to play it", "Inspect this file"], []))
             notes = self.program("Hub/notes.txt", b"words")
             self.w.show_tab("Hub")
-            self.w.pick(notes)
+            self.pick(notes)
             self.assertEqual((self.page.tab, self.w.notice.words, self.w.notice.pill.text(), started), ("Hub", "This is not a program", "Open it", []))
             self.w.notice.pill.click()
             self.assertEqual(started, [("/usr/bin/valcon-open", [notes])])
@@ -985,7 +991,7 @@ class TestWindow(unittest.TestCase):
             (client / "work").mkdir(parents=True)
             (client / "scope.toml").write_text("")
             started.clear()
-            self.w.pick(self.program("engagements/acme/work/Thing.exe"))
+            self.pick(self.program("engagements/acme/work/Thing.exe"))
             self.assertEqual((started, self.w.notice.words), ([("/usr/bin/valcon-client", [str(client)])], "It belongs to the client acme"))
 
     def test_hub_shows_what_did_not_run(self):
@@ -1002,6 +1008,7 @@ class TestWindow(unittest.TestCase):
                 ("Tool", "This program can't run here. The file has changed. [31m Open it again.", ["Forget"]),   # the newest first
                 ("Faulty <b>thing</b> did not start", "It needs msvcp140.dll, which is not here.", ["Try again", "Forget"])])
             self.rows()[1].pills[0].click()
+            self.until(lambda: started)
             self.assertEqual(started[0][1][-4:], ["open", "--key", key(file), file])
             # This time it runs: its start is seen, and what was said the last time goes when the program says that it is open.
             note = progress.Progress("windows", bad.key, "Faulty thing")
@@ -1056,26 +1063,66 @@ class TestWindow(unittest.TestCase):
             for helper in ("UnityCrashHandler64.exe", "unins000.exe", "redist/vc_redist.x64.exe", "readme.txt"):
                 self.program(f"Hub/Game/{helper}")
             os.symlink(folder.parent, folder / "link")   # no link is followed
-            self.w.pick(str(folder))
+            self.pick(str(folder))
             self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(game), game]])
             editor = self.program("Hub/Game/Editor.exe")
             started.clear()
-            self.w.pick(str(folder))
+            self.pick(str(folder))
             self.assertEqual((self.page.tab, [(row.name, [pill.text() for pill in row.pills]) for row in self.rows()], started),
                              ("choice", [("Editor.exe", ["Open"]), ("Thing.exe", ["Open"])], []))
             self.rows()[0].pills[0].click()
+            self.until(lambda: started)
             self.assertEqual((self.page.tab, [words[1][-4:] for words in started]), ("Hub", [["open", "--key", key(editor), editor]]))
             deep = self.program("Hub/Deep/bin/x64/Thing.exe")   # as far as this, and no further
             self.program("Hub/Deep/bin/x64/more/Other.exe")
             started.clear()
-            self.w.pick(str(pathlib.Path(home.name) / "Hub/Deep"))
+            self.pick(str(pathlib.Path(home.name) / "Hub/Deep"))
             self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(deep), deep]])
             self.program("Hub/Only/unins000.exe")   # a folder with nothing but a helper: then that is what was meant
             self.program("Hub/Empty/readme.txt")
             started.clear()
-            self.w.pick(str(pathlib.Path(home.name) / "Hub/Only"))
-            self.w.pick(str(pathlib.Path(home.name) / "Hub/Empty"))
+            self.pick(str(pathlib.Path(home.name) / "Hub/Only"))
+            self.pick(str(pathlib.Path(home.name) / "Hub/Empty"))
             self.assertEqual((len(started), self.w.notice.words), (1, "No program in this folder"))
+
+    def test_hub_reads_a_file_apart_from_the_window(self):
+        """All of a picked file is read before it starts. The window does not wait for that: it says that it is looking, and the user can drop it."""
+        import hashlib
+        key, started, go, read = window.windows_file.key, [], threading.Event(), []
+        digest, of_file = hashlib.file_digest, window.for_windows.of_file
+
+        def counted(file, *how):
+            read.append(threading.current_thread() is threading.main_thread())
+            return digest(file, *how)
+
+        def slow(path, *how, **more):
+            if threading.current_thread() is not threading.main_thread():
+                go.wait(30)
+            return of_file(path, *how, **more)
+        with self.hub(started), mock.patch.object(window.support, "ready", READY), mock.patch.object(hashlib, "file_digest", counted):
+            small = self.program("Hub/Read/Small.exe")
+            self.w.show_tab("Discover")
+            self.pick(small)
+            self.assertEqual((read, started[0][1][-4:], self.page.tab), ([False], ["open", "--key", key(small), small], "Hub"))   # read once, and not by the window
+            self.assertEqual([row.words for row in self.rows()], ["Getting ready."])   # a file that is read at once has no line about that
+            started.clear()
+            with mock.patch.object(window.for_windows, "of_file", slow):
+                large = self.program("Hub/Read/Large.exe")
+                self.w.show_tab("Discover")
+                before = threading.active_count()
+                self.w.pick(large)
+                self.w.pick(large)   # a second click while it is being read
+                self.assertEqual((list(self.w.looking), threading.active_count() - before, started), ([large], 1, []))
+                self.until(lambda: self.page.tab == "Hub" and ("file", large) in self.page.rows)   # after a moment the hub says so
+                row = self.page.rows["file", large]
+                self.assertEqual((row.name, row.words, [pill.text() for pill in row.pills]), ("Large.exe", "Looking at it.", ["Stop"]))
+                row.pills[0].click()
+                self.assertEqual((self.w.looking, ("file", large) in self.page.rows), ({}, False))
+                go.set()
+                pause(300)
+                self.assertEqual((started, self.page.tab), ([], "Hub"))   # what was dropped does not start when its reading ends
+                self.pick(large)
+                self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(large), large]])
 
     def test_hub_takes_a_drop(self):
         """A file that is dropped anywhere on the window is picked. Several at once are not."""

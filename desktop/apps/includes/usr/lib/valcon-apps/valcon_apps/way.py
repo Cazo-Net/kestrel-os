@@ -57,6 +57,25 @@ def at_once(path):
     return None
 
 
+def run_here(command):
+    """Run one of Valcon's own commands in this process, as if it had been started by itself. It ends there, and does not come back.
+
+    Whoever asks at_once() has loaded what looks at programs, and for most of them has read the whole file for its key. Another start of
+    Python would load and read all of it once more, and for a large program the second reading is what a person waits for.
+    """
+    import sys
+    sys.argv = [f"/usr/bin/{command[0]}", *command[1:]]
+    try:
+        with open("/proc/self/comm", "w") as name:   # what a list of processes shows: the command that this is from now on
+            name.write(command[0])
+    except OSError:
+        pass
+    with open(sys.argv[0], encoding="utf-8") as file:
+        code = compile(file.read(), sys.argv[0], "exec")
+    exec(code, {"__name__": "__main__", "__file__": sys.argv[0]})
+    sys.exit(0)
+
+
 def guarded(path, gaming=GAMING):
     """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
     import json   # here, because only a program for Windows comes this far

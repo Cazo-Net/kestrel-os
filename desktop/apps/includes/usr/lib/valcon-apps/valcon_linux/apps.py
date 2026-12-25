@@ -13,7 +13,6 @@ import re
 import shutil
 import signal
 import socket
-import stat
 import subprocess
 import sys
 import tempfile
@@ -116,11 +115,7 @@ def apps(failed=False):
 
 def key_of(path):
     """All of the file counts: another program may begin in the same way, and it must not open in place of this one."""
-    import hashlib   # here, because it takes 4 ms, and an app that starts from the Start menu needs no key
-    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
-        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-            raise OSError("not a file")
-        return hashlib.file_digest(file, "sha256").hexdigest()[:24]
+    return look.key(path)
 
 
 def of_file(path):

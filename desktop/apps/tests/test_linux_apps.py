@@ -244,7 +244,9 @@ class TestWay(Base):
         (work.parent / "scope.toml").touch()
         (work / "a").write_bytes(appimage())
         self.assertIn("only in the client's workspace", run("--explain", work / "a").stdout)
-        started = "import os, runpy, sys; os.execv = lambda *a: sys.exit(repr(a)); sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        # Where the commands hand over: to another program, or to another command of Valcon's in the same process.
+        started = ("import os, runpy, sys; sys.path.insert(0, '/usr/lib/valcon-apps'); from valcon_apps import way; os.execv = lambda *a: sys.exit(repr(a)); "
+                   "way.run_here = lambda words: sys.exit(repr((f'/usr/bin/{words[0]}', words))); sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
         for program in (command, command.with_name("valcon-store")):
             said = subprocess.run([sys.executable, "-I", "-c", started, program, work / "a"], capture_output=True, text=True).stderr
             self.assertEqual(said.strip(), repr(("/usr/bin/valcon-client", ["valcon-client", str(work.parent)])))

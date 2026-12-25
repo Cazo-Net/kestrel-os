@@ -2,7 +2,7 @@
 import os
 import struct
 
-from valcon_windows.look import read
+from valcon_windows.look import key, read   # key: of the whole file, and each file is read only once for it in a process
 
 ELF, X86_64 = b"\x7fELF", 62
 LARGEST = 64 << 20   # of the facts about a package: a small download can unpack to gigabytes

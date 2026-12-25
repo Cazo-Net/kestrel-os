@@ -23,8 +23,8 @@ def read(path, size):
 
 def key(path):
     """The same program is known again after it was moved or renamed. All of the file counts, or another one that begins like it would open in its place."""
-    about = os.stat(path)
-    return whole(os.path.abspath(path), about.st_dev, about.st_ino, about.st_size, about.st_mtime_ns, about.st_ctime_ns)
+    about = os.stat(path)   # a file that was read in this process and has not changed since is not read once more, by whichever path it is named
+    return whole(os.path.realpath(path), about.st_dev, about.st_ino, about.st_size, about.st_mtime_ns, about.st_ctime_ns)
 
 
 @functools.lru_cache(20)

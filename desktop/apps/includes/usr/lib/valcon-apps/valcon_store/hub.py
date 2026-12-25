@@ -4,12 +4,14 @@ what is missing, opens it, and shows here what it is doing. It asks only where a
 Nothing here runs a program itself. The hub starts valcon-windows and valcon-linux-app as the rest of the store does, and shows what their
 starts say about themselves (valcon_apps/progress.py). Names of files and programs come from outside, so all of them are shown as plain text.
 """
+import contextlib
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QRectF, Qt, QTimer
+from PySide6.QtCore import QObject, QProcess, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
@@ -26,6 +28,7 @@ from . import look, windows
 
 PATIENCE = 20     # seconds that a start may take to say its first step
 EAGER = 5         # seconds after a pick in which the hub looks four times a second, so that the first step shows at once
+SOON = .2         # seconds after which the hub says that it is still reading a picked file; nobody notices less
 ENDINGS = (".exe", ".msi", ".appimage")   # what counts as a program when a folder is picked
 OTHERS = (".deb", ".flatpakref", ".rpm", ".snap", ".apk", ".dmg", ".pkg", ".msix", ".appx")   # further files that the store has something to say about
 DEEP, MOST, SHOWN = 2, 3000, 8   # how far into a picked folder the hub looks, how many entries it reads there, and how many programs it offers
@@ -176,14 +179,22 @@ class Row(QWidget):
         p.fillRect(QRectF(0, self.height() - 1, self.width(), 1), look.clear(look.TEXT, .09))
 
 
+class Reader(QObject):
+    """Tells the window that a picked file has been read. That happens apart from the window: all of a file is read for its key, and with a
+    large program the window would stand still for seconds."""
+    done = Signal(str, object)
+
+
 class Hub:
     """The part of the store's window that is the hub. The window is made of it and of Qt's own."""
 
     def hub_start(self):
         """Once, when the window is made."""
         # What was picked here and has not ended: (side, key) -> its name, when it was started, if its start was seen, and the command while it
-        # waits for Windows support.
-        self.picked, self.eager = {}, 0
+        # waits for Windows support. looking: the picked files that are still being read, and since when.
+        self.picked, self.looking, self.eager = {}, {}, 0
+        self.reader = Reader(self)
+        self.reader.done.connect(self.hub_looked)
         self.setAcceptDrops(True)
         self.hub_timer = QTimer(self, interval=1000)
         self.hub_timer.timeout.connect(self.hub_refresh)
@@ -233,6 +244,8 @@ class Hub:
             self.grid(page, shops)
 
     def hub_icon(self, side, key):
+        if side == "file":   # it is still being read, and nothing is known of it but its name
+            return icon_of("windows" if key.lower().endswith((".exe", ".msi")) else "linux")
         try:
             app = (for_windows if side == "windows" else for_linux).App(key)
             return icon_of(side, str(app.icon(app.first) if side == "windows" else app.icon))
@@ -258,6 +271,9 @@ class Hub:
                 del self.picked[side, key]
             else:
                 rows.append((side, key, start["name"], "Getting ready.", None))
+        for path, since in self.looking.items():
+            if time.monotonic() - since >= SOON:
+                rows.append(("file", path, os.path.basename(path), "Looking at it.", None))
         return rows
 
     @staticmethod
@@ -335,10 +351,11 @@ class Hub:
         entry = found if kind == "known" else {}
         return kind, [o for o in self.own() if o["key"] == entry.get("own")] + self.catalog.by_keys(entry.get("use", []) if entry else found)
 
-    def plan(self, path):
+    def plan(self, path, guard=None):
         """What to do with a picked file. ("run", side, key, name, words) starts it without a question, and ("client", folder) opens a client's
         workspace. ("ask",) is for all that a person has to decide or do first, which the page for an opened file puts into words: the store has
-        the app itself, a package wants the password, a game is protected against cheating, files that it needs lie where it may not look."""
+        the app itself, a package wants the password, a game is protected against cheating, files that it needs lie where it may not look.
+        guard: what Valcon Gaming said about it, if it was asked already."""
         if (ways_to_run.look(path) or path.lower().endswith(ENDINGS)) and (of := ways_to_run.client(path)):
             return "client", of
         if facts := linux_file.look(path):
@@ -362,7 +379,7 @@ class Hub:
         if app.known.get("worked"):
             return ("run", "windows", app.key, name, ["open", "--key", key, path]) if for_windows.opens_at_once(path) else ("ask",)
         kind, apps = self.native(path)
-        if kind == "known" or kind == "same" and apps or app.known.get("missing") or self.guarded(path):
+        if kind == "known" or kind == "same" and apps or app.known.get("missing") or (self.guarded(path) if guard is None else guard):
             return ("ask",)
         if old:   # a newer installer of an app that is here: it keeps its settings
             return "run", "windows", old.key, old.name, ["open", "--key", key, "--update", old.key, path]
@@ -376,11 +393,40 @@ class Hub:
         path = os.path.abspath(path)
         if os.path.isdir(path):
             self.pick_folder(path)
+        elif path not in self.looking:   # a second click while it is being read changes nothing
+            self.looking[path] = time.monotonic()
+            threading.Thread(target=self.hub_read, args=(path,), daemon=True).start()
+            QTimer.singleShot(int(SOON * 1000) + 20, lambda: path in self.looking and self.hub_front())
+
+    def hub_read(self, path):
+        """In a thread of its own: what takes time with a large file or with a game. All of the file is read for its key, and Valcon Gaming is
+        asked about a program for Windows that never ran here. The key is kept (windows_file.key), so plan() finds it without reading again."""
+        guard = None
+        try:
+            if (ways_to_run.look(path) or path.lower().endswith(ENDINGS)) and ways_to_run.client(path):
+                pass   # it opens in the client's workspace, and nothing of it is read here
+            elif linux_file.look(path).get("run") == "appimage":
+                for_linux.key_of(path)
+            elif (facts := windows_file.look(path)) and "stop" not in facts:
+                known = for_windows.of_file(path).known
+                if not (known.get("programs") or known.get("worked")):
+                    guard = self.guarded(path)
+        except (Problem, OSError, ValueError):
+            pass
+        finally:   # whatever went wrong: the window hears that the reading is over, and says it in its own words
+            with contextlib.suppress(RuntimeError):   # the window was closed meanwhile
+                self.reader.done.emit(path, guard)
+
+    def hub_looked(self, path, guard):
+        """Back in the window: the picked file is read, and what to do with it takes no time now."""
+        if self.looking.pop(path, None) is None:   # the user stopped it meanwhile
             return
         try:
-            plan = self.plan(path)
+            plan = self.plan(path, guard)
         except (Problem, OSError, ValueError):
             plan = ("ask",)
+        if plan[0] != "run":
+            self.hub_refresh()   # the line that said "Looking at it" goes; a start brings its own
         if plan[0] == "client":
             self.open_client(plan[1])
         elif plan[0] == "run":
@@ -395,9 +441,7 @@ class Hub:
         """Start what was picked, and show it in the hub. A program for Windows waits until the store has fetched what runs it."""
         waits = side == "windows" and not support.ready()
         self.picked[side, key] = {"name": ui.plain(name, 60), "when": time.monotonic(), "wall": time.time(), "seen": False, "waits": list(words) if waits else None}
-        self.eager = time.monotonic() + EAGER
-        if self.place() != "Hub":
-            self.show_tab("Hub")
+        self.hub_front()
         if waits:
             job = next((job for job in (self.job, *self.queue) if job and job.kind == "windows"), None)
             if job is None:
@@ -408,6 +452,13 @@ class Hub:
                 job.then = lambda job: (before and before(job), self.hub_supported(job))
         else:
             self.hub_launch(side, words)
+        self.hub_front()
+
+    def hub_front(self):
+        """Bring the hub to the front and up to date, and let it look often for a while: something has just begun."""
+        self.eager = time.monotonic() + EAGER
+        if self.place() != "Hub":
+            self.show_tab("Hub")
         self.hub_watch()
         self.hub_refresh()
 
@@ -477,6 +528,10 @@ class Hub:
         if page is not None and (row := getattr(page, "rows", {}).get((side, key))):
             name = row.name
             row.pills[0].say("Stopping", enabled=False)
+        if side == "file":   # it is only being read, and what the reading finds is not used
+            self.looking.pop(key, None)
+            self.hub_refresh()
+            return
         if self.picked.get((side, key), {}).get("waits"):   # nothing of it runs yet, and nothing will
             del self.picked[side, key]
             self.hub_refresh()

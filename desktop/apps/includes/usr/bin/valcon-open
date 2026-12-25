@@ -35,8 +35,8 @@ def main(words):
         program = way.look(path) or path.lower().endswith((".exe", ".msi"))
         if program and (of := way.client(path)):
             command = ["valcon-client", str(of)]
-        elif program:
-            command = way.at_once(path) or ["valcon-store", path]
+        elif program:   # what ran here before opens at once, and the store has the rest: in this process, so that nothing is loaded or read twice
+            way.run_here(way.at_once(path) or ["valcon-store", path])
         elif way.is_ours(path):
             from valcon_linux.apps import tell
             tell("This file can't be opened", f"{os.path.basename(path)[:80]} is damaged, or not what its name says. Download it again.")
