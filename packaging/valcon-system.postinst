@@ -4,7 +4,7 @@ set -e
 
 # The image compiles Valcon's Python files without a check of their age, so an old compiled file would
 # go on running in the place of the new source.
-dpkg -L valcon-system | sed -n 's|^\(/usr/lib/valcon.*\)/[^/]*\.py$|\1|p' | sort -u | while read -r folder; do
+dpkg -L valcon-system | sed -n 's|^\(/usr/[a-z]*/valcon.*\)/[^/]*\.py$|\1|p' | sort -u | while read -r folder; do
 	python3 -m compileall -q -f -l --invalidation-mode unchecked-hash "$folder"
 done
 
