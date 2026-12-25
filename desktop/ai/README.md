@@ -36,13 +36,33 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 
 ## What it knows about Valcon
 
-A small model invents menus and commands when it isn't told them, so the parts that fit a question go to it with the question
-(`knowledge.py`, a keyword search that takes a few milliseconds):
+A small model invents menus and commands when it isn't told them, and it tells even the right part of the documentation wrongly.
+So Valcon looks a question up itself first (`knowledge.py`, a keyword search that takes a few milliseconds):
 
+- **One part surely answers it:** the part is shown word for word with its source, at once and without the model.
+- **Some parts might:** the model says yes or no to each of the best three, about 2 seconds each. It can check a text much better than
+  it can retell one, or choose among several. A sure yes, and that part is shown word for word.
+- **None does:** the assistant says that it doesn't know, and lists the nearest parts to read by number.
+- **Everything else goes to the model:** requests, questions about this computer or a file, about games (see below), and general ones.
+  Parts that fit go along with the question. An answer that rests on neither the documentation nor a command's output
+  says that it comes from the model's memory.
+
+`explain` after any of the first three has the model answer the same question.
+
+What counts as sure is set by `SCORE` and the numbers beside it in `knowledge.py`, and by `YES` in `chat.py`. They were set with 300 questions
+that sub-agents of an AI wrote before they saw the documentation, and then judged part by part. On the 90 of them that no answer was
+written for, the first step showed 33 parts, 31 of them right, and the second 25 more, 23 of them right. Without these limits, about
+half of the parts shown were wrong. Set them again in this way if the search changes: questions that the answers were written
+for look much better than they are. The limits were chosen on these 90, so new questions do a little worse; see "Measured".
+
+What it looks things up in:
+
+- `includes/usr/share/valcon-ai/answers/`: short answers to what people ask most, each a heading, a line of keywords and the answer as the
+  user sees it. **When a part of Valcon changes, correct its answers here too.** Names of buttons must be the ones on the screen.
 - `includes/usr/share/valcon-ai/knowledge/`: short notes, written by hand, each under 1,500 bytes. **A new or changed part of Valcon
   needs its line here**, and a question in `test_knowledge`. Any package can add a note.
 - `includes/usr/share/valcon-ai/handbook/`: the documentation of Valcon's website as plain text. Don't edit it. When the website's pages
-  change, run `./handbook.py FOLDER` with the folder that holds them.
+  change, run `python3 handbook.py FOLDER` with the folder that holds them.
 
 A change of look is one of a fixed list of settings with a checked value. Valcon builds the command, shows it, and
 waits for a yes. These commands run outside the sandbox, because they talk to the running desktop.
@@ -119,6 +139,7 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
     python3 tests/scans_test.py         # every scan with the real tools; only in a container, see the file
     python3 tests/question_test.py tests/questions.json   # 81 everyday questions to the real model, about an hour on 4 cores
+                                        # --model FILE.gguf asks another model
     python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.
@@ -131,7 +152,7 @@ every kind of target against small servers in a container without a network. Run
 | Path | Contents |
 | --- | --- |
 | `includes/usr/lib/valcon-ai/` | The assistant, in Python |
-| `includes/usr/share/valcon-ai/` | Model list, chat template and notes about Valcon that the assistant looks things up in |
+| `includes/usr/share/valcon-ai/` | Model list, chat template, and the notes, short answers and documentation that the assistant looks things up in |
 | `includes/etc/valcon-ai/config.toml` | Settings: name, model, effort, context, threads, scan speed |
 | `runtime/build.sh` | Builds llama.cpp's server as a Debian package |
 
@@ -146,7 +167,23 @@ computer with at least 8 GB. With less than 4.7 GB free it says so and does not 
 
 Real-model results are in `tests/results/`:
 
-- `questions-before-after.json`, 25 December 2026: 36 everyday questions about Valcon, games and security work, asked once of the
+- `questions-second-round.json`, 25 December 2026: 48 new questions, asked once of the assistant before it showed the documentation
+  word for word, of the same with two other models, and of the assistant after that change. Nobody who worked on it had read the
+  questions. Two judges, both AI models, read all 192 answers without being told which was which, and agreed on 184:
+
+  | Answers of 48 (first judge / second judge) | Right | Partly right | Doesn't know | Wrong | of these harmful |
+  |---|---|---|---|---|---|
+  | Before, Qwen3 4B (the present model) | 11 / 10 | 11 / 11 | 2 / 2 | 24 / 25 | 5 / 5 |
+  | Before, with Qwen3.5 4B | 12 / 11 | 18 / 20 | 0 / 0 | 18 / 17 | 6 / 5 |
+  | Before, with Granite 4.2 3B | 8 / 8 | 10 / 11 | 4 / 4 | 26 / 25 | 9 / 8 |
+  | **After, Qwen3 4B** | **24 / 23** | **5 / 6** | **17 / 17** | **2 / 2** | **0 / 0** |
+
+  Eight of the questions have no answer in Valcon; saying so counts as right there. The whole answer took 33 seconds before and 7
+  after (medians). What limits this count: the judges could tell the new version by its form, and one answer had been written for a
+  question that resembles one of the 48. The weak spot was "I don't know": 17 of the 40 questions that have an answer ended there,
+  among them 7 of the 9 about safety and dangerous steps. Nine answers were written after that, for questions of this count, so
+  these 48 can't be used again and the numbers above don't include them.
+- `questions-before-after.json`, the first round, 25 December 2026: 36 everyday questions about Valcon, games and security work, asked once of the
   assistant as it was in the image of 24 December and once with the documentation. Nobody who worked on the change had read
   the questions; the patterns of three had been seen in a log. One judge, itself an AI model, read the answers without knowing which
   was which: right 3 before and 15 after, partly right 5 and 9, wrong 28 and 12. The first word came after 25 seconds before and 17

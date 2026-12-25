@@ -3,7 +3,7 @@
 
 Run it as an ordinary user on a system that has the assistant installed:
 
-    python3 question_test.py QUESTIONS.json [--results FILE] [--only PATTERN] [--effort low]
+    python3 question_test.py QUESTIONS.json [--results FILE] [--only PATTERN] [--effort low] [--model FILE.gguf]
 
 Every question starts a new conversation. Suggested commands get a no, so nothing runs. The patterns are a first
 sieve and not a judge: read the answers in the results file too.
@@ -58,8 +58,9 @@ def main():
     p.add_argument("--results", type=pathlib.Path)
     p.add_argument("--only", default="")
     p.add_argument("--effort", choices=list(config.EFFORTS))
+    p.add_argument("--model", help="another model's file, or its name, in place of the one that is set")
     a = p.parse_args()
-    settings = config.load() | ({"effort": a.effort} if a.effort else {})
+    settings = config.load() | ({"effort": a.effort} if a.effort else {}) | ({"model": a.model} if a.model else {})
     questions = [q for q in json.loads(a.questions.read_text()) if re.search(a.only, q["id"])]
     results = []
     with tempfile.TemporaryDirectory(prefix="valcon-ai-test-") as folder, \
