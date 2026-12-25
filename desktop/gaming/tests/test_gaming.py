@@ -857,6 +857,7 @@ class Proton(ContainerCase):
         self.enterContext(mock.patch.multiple(proton, HOME=self.home, GAMES=self.home / "Games", PLACE=self.home / "place",
                                               MENU=self.home / "applications", UMU=self.home / "place/umu-run"))
         self.enterContext(mock.patch("games.start_unit"))
+        self.serves = self.enterContext(mock.patch.object(proton, "began", return_value=True))  # Wine ran, as it does for nearly all games
 
     def have(self, umu="exit 0"):
         """As after fetch(). umu gets the program to start as $1, and its Windows as $WINEPREFIX."""
@@ -1145,6 +1146,9 @@ class Proton(ContainerCase):
         self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, None))  # the game has its own reason
         script(self.home / "vulkaninfo", "exit 1")
         self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "graphics"))
+        self.serves.return_value = False  # Proton made the game's Windows ready, but its Wine never ran
+        self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "container"))
+        self.assertTrue((self.home / "place/damaged").exists())
         (game.folder / "system.reg").write_text("")
         self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "windows"))
 
@@ -1185,6 +1189,11 @@ class Proton(ContainerCase):
         (self.home / "plain/spiel ü.exe").touch()
         game = self.proton.add("Other", self.home / "plain/spiel ü.exe", False)
         self.assertEqual(self.proton.plainly(game, game.start), self.home / "plain/spiel ü.exe")
+        # A folder with such a name in another one may be a part of the game, which then looks for its files beside it.
+        for file, leads, rest in (("Игра/Бин/game.exe", "Игра", "Бин/game.exe"), ("Игры/Игра/bin/x64/game.exe", "Игры", "Игра/bin/x64/game.exe"),
+                                  ("Игры/游戏/Old/bin/game.exe", "Игры/游戏", "Old/bin/game.exe")):
+            self.assertEqual(self.proton.plainly(game, self.home / file), game.folder / "link" / rest)
+            self.assertEqual(os.readlink(game.folder / "link"), str(self.home / leads))
 
     def test_a_wrong_checksum_is_the_end_on_an_open_connection(self):
         """winetricks takes such a file when it is told not to ask, as Proton does."""
@@ -1205,6 +1214,30 @@ echo taken
             done = subprocess.run(["sh", tricks], env={"_W_url": url}, capture_output=True, text=True)
             self.assertEqual(done.stdout.strip(), told)
         self.proton.strict(self.home / "none")
+
+    def test_a_proton_that_was_here_before_gets_the_guard_at_the_next_start(self):
+        self.have("exit 0")
+        tricks = self.version / "protonfixes/winetricks"
+        tricks.write_text('            w_askpermission "SHA256 mismatch!"\n')
+        (self.home / "game.exe").touch()
+        self.proton.run([self.proton.add("Game", self.home / "game.exe", False).key])
+        self.assertIn("w_die", tricks.read_text())
+
+    def test_a_damaged_proton_is_got_again(self):
+        """Its file "proton" is still there, so it would count as complete."""
+        self.version.mkdir(parents=True)
+        (self.version / "proton").touch()
+        script(self.proton.UMU, "exit 0")
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "container"))
+        (self.version / "old").touch()
+        with self.pack('mkdir -p "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"'), redirect_stdout(io.StringIO()):
+            self.proton.fetch()
+            self.assertFalse((self.version / "old").exists())  # the whole of it came again
+            (self.version / "mine").touch()
+            self.proton.fetch()
+        self.assertTrue((self.version / "mine").exists())  # but not each time
 
     def test_how_a_game_ended_is_told_as_it_was(self):
         code = load()

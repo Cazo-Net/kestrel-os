@@ -177,12 +177,12 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
   Linux, the window says that instead. See [bridges.py](includes/usr/lib/valcon-gaming/bridges.py).
 - **A bad connection doesn't hold games up.** umu and Proton look for news at every start, and with a connection that doesn't answer that took
   up to a minute. Valcon makes them give up after seconds, and lets them look for a newer container from Valve once the present one is a month old.
-- **If a game could not start, the window says why**: a full disk, files of another account, a damaged container or small Windows, a VPN that
+- **If a game could not start, the window says why**: a full disk, files of another account, a damaged Proton, container or small Windows, a VPN that
   closes the network, or graphics without Vulkan. umu itself reports success then.
 - **Folders with Arabic, Chinese or other letters** get a link with a plain name in the game's own folder in `~/Games`, and the game starts through
   it. Many older games stop when they can't read the name of their folder.
 - **Parts of Windows with a wrong checksum** are refused if they came over an open connection. For about 200 games, Proton gets such parts from
-  their makers with winetricks, and by itself it would take them anyway.
+  their makers with winetricks, and by itself it would take them anyway. A Proton that was fetched earlier gets this guard at the next start.
 
 This is no copy of Windows, and games are not sandboxed in it: they can do what the gaming account can.
 

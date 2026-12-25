@@ -79,6 +79,7 @@ QUICK = {"UMU_HTTP_TIMEOUT": "2", "UMU_HTTP_RETRIES": "0", "PROTONFIXES_DISABLE_
 MONTH = 30 * 24 * 60 * 60
 since = None  # when a program of the game that runs was first seen
 trouble = None  # why the last game could not start, see why()
+served = False  # if Wine has run for the game at all: its server stays for some seconds after the last program
 
 
 def versions():
@@ -119,6 +120,8 @@ def fetch():
         with span(0, .02):
             download(*STARTER, new / "umu.tar")
         unpack(new / "umu.tar", new)
+        if (PLACE / "damaged").exists():  # nothing says which of its 25,000 files is the damaged one
+            shutil.rmtree(PLACE / VERSION, ignore_errors=True)
         if not (PLACE / VERSION / "proton").exists():
             with span(.02, .7):
                 download(*PROTON, new / "proton.tar.gz")
@@ -126,7 +129,6 @@ def fetch():
             unpack(new / "proton.tar.gz", new)
             shutil.rmtree(PLACE / VERSION, ignore_errors=True)
             (new / VERSION).rename(PLACE / VERSION)
-        strict(PLACE / VERSION / "protonfixes/winetricks")
         # umu gets Valve's container the first time it starts, and checks it. Without its mark it checks one that is here too, and gets it
         # again if it is damaged.
         tell(.8, "Getting Valve's container")
@@ -137,6 +139,7 @@ def fetch():
         if failed or not (new / "windows/system.reg").exists():
             raise Problem("Valve's container did not arrive. Check your connection and try again.")
         (new / "umu/umu-run").replace(UMU)
+    (PLACE / "damaged").unlink(missing_ok=True)
     for folder in versions()[1:]:
         shutil.rmtree(folder)
     say(f"\n{NAME} are ready.")
@@ -151,7 +154,7 @@ def strict(tricks):
     """For some games, Proton gets parts of Windows with winetricks, and tells it not to ask. Then it also takes a file with a wrong checksum.
     Some come over a connection that anyone on the way can change, so for those a wrong checksum has to be the end. Files from Microsoft's
     own protected addresses change now and then, and stay as they are."""
-    with contextlib.suppress(FileNotFoundError):
+    with contextlib.suppress(OSError):
         old, asks = tricks.read_text(), '            w_askpermission "SHA256 mismatch!'
         ends = '            case "${_W_url}" in https://*) ;; *) w_die "SHA256 mismatch! ${_W_url}" ;; esac\n'
         if ends not in old:
@@ -160,11 +163,16 @@ def strict(tricks):
 
 def plainly(game, file):
     """The way to a game's file in letters that every Windows program understands. Many older games stop when a folder has a name such as
-    ألعاب or 游戏, so they get a link to it. It leads to the last such folder, because games also look for files above their own."""
+    ألعاب or 游戏, so they get a link to the nearest such folder."""
     file = pathlib.Path(file)
     odd = next((folder for folder in file.parents if not folder.name.isascii()), None)
     if not odd or file.is_relative_to(game.folder):
         return file
+    # Games also look for files above their program. If its own folder has such a name and lies in another one, as in Игра/Бин, that one
+    # may belong to the game too. Then the link leads there, so that the way up stays, even if it doesn't help a game that reads no such names.
+    if odd == next((folder for folder in file.parents if not INSIDE.fullmatch(folder.name)), None):
+        while not odd.parent.name.isascii():
+            odd = odd.parent
     link = game.folder / "link"
     with contextlib.suppress(OSError):  # the disk is full, or can't have links
         link.unlink(missing_ok=True)
@@ -348,8 +356,13 @@ def below(number):
     return found - {number}
 
 
+def began():
+    return bool(servers())
+
+
 def look():
-    global since
+    global since, served
+    served = served or began()
     if since is None and showing():
         since = time.monotonic()
 
@@ -432,6 +445,8 @@ def why(folder, before, code):
         return "container"
     if code and not whole(folder):
         return "windows"
+    if code and not served:  # Proton made its Windows ready, but its Wine could not even begin: one of its own files is gone or broken
+        return "container"
     if code:
         with contextlib.suppress(OSError, subprocess.TimeoutExpired):
             if subprocess.run(["vulkaninfo", "--summary"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode:
@@ -452,8 +467,8 @@ def show(file, told):
 
 def run(links):
     """Play a game, or install it if that was not done yet or is asked for "again", and wait until it ends."""
-    global since, trouble
-    since = trouble = None
+    global since, trouble, served
+    since, trouble, served = None, None, False
     if running():
         return 0  # the window says so
     game = next((game for game in games() if game.key in links[:1]), None)
@@ -472,10 +487,14 @@ def run(links):
     set_up(game)
     if closed.exists():
         return 0
+    strict(versions()[0] / "protonfixes/winetricks")  # here, because Proton may have come before Valcon did this
     start, before = plainly(game, file), prepared(game.folder)
     code = look_after(subprocess.Popen(fastest(str(UMU), str(start)), cwd=start.parent,
                                        env=show(file, {**environment(game.folder, *fixes(game.name)), "PWD": str(start.parent)})), servers, look)
     trouble = None if closed.exists() else why(game.folder, before, code)
+    with contextlib.suppress(OSError):
+        # Proton or Valve's container may be the reason. Then fetch() gets both again
+        (PLACE / "damaged").touch() if trouble == "container" else (PLACE / "damaged").unlink(missing_ok=True)
     if trouble and not (installs and trouble == "graphics"):
         return code or 1
     if installs:
