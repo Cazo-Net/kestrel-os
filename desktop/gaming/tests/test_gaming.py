@@ -1232,6 +1232,9 @@ echo taken
         game = self.proton.add("Game", self.home / "game.exe", False)
         self.assertEqual((self.proton.run([game.key]), self.proton.trouble), (1, "container"))
         (self.version / "old").touch()
+        with mock.patch.object(self.proton, "download", side_effect=load().Problem("No connection.")), redirect_stdout(io.StringIO()):
+            self.assertRaises(load().Problem, self.proton.fetch)
+        self.assertTrue((self.version / "old").exists() and self.proton.ready())  # what was here stays until the new one has come
         with self.pack('mkdir -p "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"'), redirect_stdout(io.StringIO()):
             self.proton.fetch()
             self.assertFalse((self.version / "old").exists())  # the whole of it came again
