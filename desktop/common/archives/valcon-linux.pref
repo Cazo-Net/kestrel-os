@@ -1,5 +1,7 @@
 # The newest Linux, the firmware of the devices and the drivers of the graphics cards come from Debian's backports.
+# thermald knows new processors only in its new versions, and ddcutil before 2.2.1 can crash the brightness control
+# when a docking station is unplugged.
 # Everything else stays with Debian 13. What these need comes along by itself.
-Package: linux-image-amd64 linux-headers-amd64 linux-base firmware-* libgl1-mesa-dri:any libglx-mesa0:any libegl-mesa0:any libgbm1:any mesa-libgallium:any mesa-va-drivers:any mesa-vulkan-drivers:any
+Package: thermald ddcutil libddcutil5 linux-image-amd64 linux-headers-amd64 linux-base firmware-* libgl1-mesa-dri:any libglx-mesa0:any libegl-mesa0:any libgbm1:any mesa-libgallium:any mesa-va-drivers:any mesa-vulkan-drivers:any
 Pin: release n=trixie-backports
 Pin-Priority: 500

@@ -52,6 +52,7 @@ KERNEL = {
     "kernel/perf_event_paranoid": "3",      # no performance events for users
     "kernel/io_uring_disabled": "2",        # often used to attack the kernel
     "dev/tty/ldisc_autoload": "0",          # don't load old terminal drivers on request
+    "kernel/split_lock_mitigate": "1",      # hold back programs that slow down the whole computer; games want it off
 }
 FIREFOX = pathlib.Path("/usr/lib/firefox-esr/firefox-esr")
 FIREFOX_MENU = pathlib.Path("/usr/share/applications/firefox-esr.desktop")

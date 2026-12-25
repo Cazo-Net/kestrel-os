@@ -206,6 +206,19 @@ class TestJudge(Case):
             self.assertEqual((self.judge("Valorant").answer, self.judge("Valorant").ways), ("no", [["windows", "Restart into Windows"]]))
         self.assertEqual(self.judge("Escape from Tarkov").answer, "unknown")
 
+    def test_a_game_that_runs_only_in_the_copy_from_steam(self):
+        self.assertEqual([key for key, _ in self.judge("Dead By Daylight").ways], ["steam"])
+        game = can_run.by_name("dead by daylight")
+        mine = can_run.judge(can_run.Found(game, game.name, game.guards, owned="epic"))  # then a player's note says what to expect
+        self.assertEqual([key for key, _ in mine.ways], ["heroic"])
+        self.assertEqual([key for key, _ in self.judge("Fall Guys: Ultimate Knockout").ways], ["steam", "heroic"])
+
+    def test_no_note_leads_into_trouble(self):
+        notes = [note for game in can_run.known()[0] for note in game.notes]
+        self.assertTrue(notes)
+        self.assertFalse([note for note in notes if "Posing" in note or "SteamDeck=" in note or "OWN RISK" in note.upper()])
+        self.assertFalse([game.name for game in can_run.known()[0] if game.notes and game.status not in ("runs", "locked")])
+
     def test_every_game_gets_an_answer(self):
         for game in can_run.known()[0]:
             verdict = can_run.judge(can_run.Found(game, game.name, game.guards))
@@ -280,6 +293,14 @@ class TestWindow(Case):
         end = time.monotonic() + 15
         while text not in self.reads():
             self.assertLess(time.monotonic(), end, self.reads())
+
+    def test_the_window_shows_what_players_say(self):
+        self.open()
+        self.window.field.setText("dead by day")
+        self.press("More about Dead By Daylight")
+        self.assertIn("What players say about it", self.reads())
+        self.assertIn("Epic Games Store is broken on Linux. Steam Recommended. Some of it may be old.", self.reads())
+        self.shot("players")
 
     def test_looking_up_a_game(self):
         self.open()

@@ -1343,10 +1343,12 @@ void Window::open(const KFileItemList &items)
 
 static bool forTheStore(const QString &type)
 {
-	if (!QMimeDatabase().mimeTypeForName(type).inherits(QStringLiteral("application/x-ms-dos-executable")))
+	const KService::Ptr with = KApplicationTrader::preferredService(type);	// for .exe not if it is Wine, which runs the program
+	if (!with)
 		return false;
-	const KService::Ptr with = KApplicationTrader::preferredService(type);	// not if it is Wine, which runs the program
-	return with && with->desktopEntryName() == QLatin1String("valcon-store");
+	if (with->desktopEntryName() == QLatin1String("valcon-open"))	// a program downloaded for Linux, which may not be marked as one
+		return true;
+	return with->desktopEntryName() == QLatin1String("valcon-store") && QMimeDatabase().mimeTypeForName(type).inherits(QStringLiteral("application/x-ms-dos-executable"));
 }
 
 void Window::openHere(const KFileItemList &items)
@@ -1362,7 +1364,7 @@ void Window::openHere(const KFileItemList &items)
 	}
 	if (files.size() == 1) {
 		const KFileItem item = files.first();
-		// KIO asks whether to execute a program for Windows. The store only looks for the same app for Valcon
+		// KIO asks whether to execute a program. The store first looks for the same app and shows the ways to run the file
 		if (forTheStore(item.mimetype())) {
 			m_with->runPreferredApplications(files);
 			return;

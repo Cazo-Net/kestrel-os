@@ -25,6 +25,9 @@ SECRETS = [("a cookie", re.compile(r"^\s*(?:set-)?cookie\s*:\s*\S", re.I | re.M)
            ("a token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
            ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{10,}")),
            ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"))]
+# A setting with a password or key, as in a file that a server gave away. A value of stars is covered already.
+VALUE = re.compile(r"""(\b[\w-]*(?:passw(?:or)?d|passwd|secret|token|api_?key|app_?key|private_?key)[\w-]*["']?\s*[:=]\s*["']?)([^\s"'*,;&]{4,})""", re.I)
+SECRETS.append(("a password or key", VALUE))
 
 
 @dataclass
@@ -95,9 +98,18 @@ def delete(folder, d):
 def from_issue(i):
     """A report that begins with what a scan reported. It still lacks what only the hunter can say."""
     steps = f"1. Open {i['at']}\n2. "
-    shown = "\n".join(i["shown"])
+    shown = mask("\n".join(i["shown"]))
     return Draft(title=line(f"{i['title']} on {i['host']}", 200), target=i["at"], severity=i["severity"] if i["severity"] in SEVERITIES else "",
                  summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
+
+
+def mask(text):
+    """Stars in place of the passwords and keys that a server gave away. A report travels, and they may still work."""
+    text = VALUE.sub(r"\1********", text)
+    for what, look in SECRETS:
+        if what != "a cookie" and look is not VALUE:      # a cookie's name says something, so the tester covers that by hand
+            text = look.sub("********", text)
+    return text
 
 
 def pictures(folder):
@@ -197,6 +209,8 @@ def whole(d, key=""):
     parts = [("Summary", d.summary), ("Where", f"`{d.target.strip().replace('`', '%60')}`" if d.target.strip() else ""), ("Steps to reproduce", d.steps), ("Evidence", fence(d.evidence))]
     if key != "hackerone":
         parts.insert(3, ("Impact", d.impact))
+    if not key:     # a platform has a field for it, an email doesn't
+        parts.insert(1, ("Severity", d.severity.capitalize()))
     return "\n\n".join(f"## {name}\n\n{text.strip()}" for name, text in parts if text.strip())
 
 
