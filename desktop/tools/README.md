@@ -60,9 +60,18 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
 
 ## Good to know
 
+- **First steps.** `valcon-tools NAME` says what a tool is for and shows a few commands from
+  [`examples.list`](examples.list). A tool's window from the Start menu opens with the same.
 - **Nuclei** uses the packaged checks. `/usr/bin/nuclei` says how to use newer ones. To find
   hidden callbacks, Nuclei can use public servers (`oast.*`), which then see your client's host
   names. That is off here; `NUCLEI_CALLBACKS=1 nuclei ...` turns it on.
+- **Names stay private.** Naabu, dnsx, httpx, Katana and Nuclei would ask public DNS servers about
+  every target. Valcon's commands give them this computer's own servers ([`own-dns.sh`](own-dns.sh)),
+  so internal names are found and don't leak. `-r` names other servers, which can be faster for
+  guessing thousands of names with dnsx. The programs themselves are in `/usr/lib/valcon/`. Amass
+  still asks public servers.
+- **Browser options.** `httpx -screenshot`, `katana -headless` and `nuclei -headless` use Valcon's
+  Chromium. The programs alone would download a browser of their own.
 - **Amass** can leave a name out of a scan. In 18 runs against a small made-up company, 4 missed
   one of the names, and a second scan found it in 2 of the 3 cases where we tried that. Use
   Subfinder as well. `amass enum` prints only the domain; `amass subs -names -ip -d DOMAIN`
@@ -92,8 +101,13 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
   client once installed, like Burp Suite.
 - **NetExec** is free and open (BSD-2-Clause), but it bundles third-party Windows helpers
   (Microsoft's ProcDump among them) whose licences do not let Valcon redistribute them. So it is
-  not built into the image. "Get NetExec" (`valcon-get-netexec`) installs it with `pipx` from its
-  own source (`nxc`).
+  not built into the image. "Get NetExec" (`valcon-get-netexec`) installs it from its own
+  source (`nxc`), for all users. Everything it downloads is pinned: the libraries by the checksums
+  in `netexec/`, NetExec itself and two libraries by their commit. For a new version, change the
+  commits in the script and make the two files again: `requirements.lock` with `uv export --frozen
+  --no-dev --no-emit-project` in NetExec's source, without the lines for Windows, `netifaces` and
+  the two from GitHub; `build.lock` with `uv pip compile --generate-hashes` for `poetry-core`,
+  `poetry-dynamic-versioning`, `setuptools` and `wheel`.
 - **Maltego** is not included, because its licence does not allow others to distribute it. The
   menu entry opens the official download page.
 

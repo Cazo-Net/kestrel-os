@@ -2,18 +2,26 @@
 import contextlib
 import pathlib
 import re
+import sys
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout
 
 import surface
+from icons import BY_TITLE
 from system import Failed, as_admin, open_app, run
-from widgets import Page, button
+from widgets import Page, Row, button
+
+sys.path.append("/usr/share/valcon")     # the check of the hardware, which the installer shows too
 
 SITE = "https://valcon.cazonet.org"
 SOURCE = "https://github.com/Cazo-Net/valcon-os"
 
 REPORT = "One text file with this computer's parts, crashes and errors. Names, addresses and clients are taken out, and nothing is sent."
+
+FOUND = {"works": "Works", "partly": "Works partly", "fails": "Doesn't work", "unsure": "Can't tell"}
+DRAWINGS = BY_TITLE | {"Sound": "volume", "Camera": "video", "Sleep": "moon", "Touchpad": "hand-finger", "Network cable": "plug-connected",
+                       "Starting up": "power", "Other devices": "device-usb"}
 
 
 def first(path):
@@ -51,6 +59,15 @@ def system():
     return [("Built on", f"Debian {debian}"), ("Desktop", f"KDE Plasma {plasma[1]}" if plasma else ""), ("Kernel", f"Linux {first('/proc/sys/kernel/osrelease')}")]
 
 
+def works():
+    """What works on this computer: a sentence, and [(part, one of FOUND, text)] with the problems first. Needs no password."""
+    import hardware   # only when somebody asks, so that the window opens without it
+    from pages.updates import live
+    installed = not live()
+    rows = hardware.check(hardware.Computer(installed=installed))
+    return hardware.verdict(rows, installed), rows
+
+
 class About(Page):
     name, title, icon, again = "about", "About Valcon", "help-about-symbolic", 0
     also = ("info", "hostname", "version")
@@ -73,6 +90,9 @@ class About(Page):
         card.row("Copy these details", "To send them to someone who helps you.", button("Copy", self.copy), words="support clipboard")
         card.row("Every part of this computer", "Disks, memory, USB, graphics, sound and network, in full.",
                  button("Open", lambda: self.do(lambda: open_app("kinfocenter"))), words="hardware usb pci devices details info center")
+        self.check = card.row("Check this computer's parts", "What works with Valcon and what doesn't. Nothing is changed or sent.",
+                              button("Check", self.check_parts), words="hardware test driver wifi sound camera bluetooth touchpad compatible")
+        self.checked = self.card("What works")
 
         card = self.card("Something is wrong?")
         self.report = card.row("Problem report", REPORT, button("Make a report", self.make_report), words="bug crash error log support help diagnose")
@@ -132,6 +152,17 @@ class About(Page):
             as_admin("name", name)
         self.host.control.clearFocus()
         self.do(change)
+
+    def check_parts(self):
+        def done(result):
+            said, rows = result
+            self.check.control.setEnabled(True)
+            self.check.set_note(f"{said}. Nothing was changed or sent.")
+            self.checked.replace_rows([Row(name, note, surface.words(FOUND[state], .92, 600, "loud" if state in ("fails", "partly") else "quiet"),
+                                           icon=DRAWINGS.get(name, "database" if name.startswith("Disk") else "info-circle")) for name, state, note in rows])
+        self.check.control.setEnabled(False)
+        self.check.set_note("Looking at every part. This can take a moment.")
+        self.do(works, done)
 
     def make_report(self):
         def make():

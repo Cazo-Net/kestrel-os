@@ -91,10 +91,13 @@ def join(name, password=None, hidden=False):
 
 
 def known(state):
-    """{network: uuid} of the saved Wi-Fi networks. The one in use can be saved under another name than its own."""
+    """{network: uuid} of the saved Wi-Fi networks. One in use can be saved under another name than its own, which is only
+    certain while a single network and a single connection are left over: there can be two adapters, or a hotspot."""
     mine = [row for row in state["saved"] if row["kind"] == "802-11-wireless"]
-    active = next((row["uuid"] for row in mine if row["active"] == "yes"), None)
-    return {row["name"]: row["uuid"] for row in mine} | {n["name"]: active for n in state["range"] if n["used"] and active}
+    active = {row["name"]: row["uuid"] for row in mine if row["active"] == "yes"}
+    used = [n["name"] for n in state["range"] if n["used"]]
+    unnamed, left = [n for n in used if n not in active], [uuid for name, uuid in active.items() if name not in used]
+    return {row["name"]: row["uuid"] for row in mine} | active | (dict(zip(unnamed, left)) if len(unnamed) == len(left) == 1 else {})
 
 
 def rejoin(name, uuid):

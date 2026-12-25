@@ -188,6 +188,15 @@ class Wifi(unittest.TestCase):
                  "saved": [{"name": "Upstairs", "uuid": "u-1", "kind": "802-11-wireless", "active": "yes"}]}
         self.assertEqual(network.known(state), {"Upstairs": "u-1", "Home": "u-1"})
 
+    def test_with_two_adapters_each_network_has_its_own_connection(self):
+        def state(used, *active):
+            return {"range": [{"name": name, "used": True, "signal": 80, "security": "WPA2"} for name in used],
+                    "saved": [{"name": name, "uuid": f"u-{name}", "kind": "802-11-wireless", "active": "yes"} for name in active]}
+        self.assertEqual(network.known(state(["Home", "Lab"], "Home", "Lab")), {"Home": "u-Home", "Lab": "u-Lab"})
+        self.assertEqual(network.known(state(["Lab"], "Hotspot", "Lab"))["Lab"], "u-Lab")
+        self.assertEqual(network.known(state(["Home", "Lab"], "Home", "Upstairs"))["Lab"], "u-Upstairs")
+        self.assertNotIn("Lab", network.known(state(["Lab"], "Hotspot", "Upstairs")), "either of them could be it")
+
     def test_an_old_password_says_what_to_do(self):
         with mock.patch.object(network, "run", side_effect=Failed("Error: Connection activation failed: Secrets were required, but not provided")):
             with self.assertRaisesRegex(Failed, "saved password for Home .* Forget"):

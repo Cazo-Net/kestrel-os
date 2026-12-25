@@ -1,13 +1,14 @@
 #!/bin/sh
 # Before the computer hibernates, put away the disks that another system, or another computer, may
 # write to in the meantime: Windows partitions, the start partition, USB sticks. A system that wakes
-# up still believes what it knew about them, and would damage them.
+# up still believes what it knew about them, and would damage them. Hybrid sleep, which an almost empty
+# battery starts, writes the memory to the disk too.
 case $1/${SYSTEMD_SLEEP_ACTION:-$2} in
-	pre/*hibernate)
+	pre/*hibernate | pre/hybrid-sleep)
 		sync
 		findmnt -rno TARGET -t vfat,exfat,ntfs3,ntfs,fuseblk | while read -r place; do
 			umount "$(printf '%b' "$place")"
 		done ;;
-	post/*hibernate) [ ! -d /boot/efi ] || systemctl --no-block start boot-efi.mount ;;
+	post/*hibernate | post/hybrid-sleep) [ ! -d /boot/efi ] || systemctl --no-block start boot-efi.mount ;;
 esac
 exit 0

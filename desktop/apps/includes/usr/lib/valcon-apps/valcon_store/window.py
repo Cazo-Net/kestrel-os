@@ -301,6 +301,8 @@ class Window(QMainWindow):
             pixmap = QPixmap(path) if path.startswith("/") and os.path.exists(path) else QPixmap()
             if pixmap.isNull():
                 name = "utilities-terminal" if app["kind"] == "package" else app["name"].lower()
+                if app["kind"] == "package" and QIcon.hasThemeIcon(f"valcon-tool-{app['name']}"):
+                    name = f"valcon-tool-{app['name']}"     # a security tool: Debian has no icon for it, Valcon's theme does
                 pixmap = QIcon.fromTheme(name, QIcon.fromTheme("application-x-executable")).pixmap(128, 128)
             self.icons[path] = pixmap
         return self.icons[path]

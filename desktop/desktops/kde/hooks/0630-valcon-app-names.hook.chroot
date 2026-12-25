@@ -48,3 +48,8 @@ for ident in HIDDEN:
     if source.exists():
         (target / source.name).write_text(source.read_text().replace("[Desktop Entry]\n", "[Desktop Entry]\nNoDisplay=true\n", 1))
         print(f"{ident} is not in the launcher")
+
+# KDE's System Settings asks for the icon of settings in general, which is Valcon's. It has one of its own.
+source = pathlib.Path("/usr/share/applications/systemsettings.desktop")
+if source.exists():
+    (target / source.name).write_text(re.sub(r"(?m)^Icon=preferences-system$", "Icon=systemsettings", source.read_text()))

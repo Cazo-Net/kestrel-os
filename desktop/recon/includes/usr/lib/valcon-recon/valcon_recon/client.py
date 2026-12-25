@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QSocketNotifier, Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileDialog, QFormLayout, QLineEdit, QMainWindow, QStackedWidget
 
 from valcon_ai.cli import HOME, create
@@ -25,12 +26,18 @@ SEALED = (("briefcase", "Only this client's files", "Programs in the sealed work
           ("files", "The files stay", "They are kept when you close it. Only disk encryption protects them on this computer."))
 
 
+def own_icon(name, line):
+    """A program's own icon, by its name in the theme or its file. A line icon where there is none."""
+    icon = QIcon(name) if name.startswith("/") else QIcon.fromTheme(name)
+    return line if icon.isNull() else icon
+
+
 def testers():
     """Programs for testing web applications by hand that are on this computer. They run in the sealed workspace."""
     if Path("/usr/bin/zaproxy").exists():
-        yield "zap", "ZAP", "bolt"
-    if burp():
-        yield "burp", "Burp Suite", "bug"
+        yield "zap", "ZAP", own_icon("valcon-tool-zaproxy", "bolt")
+    if found := burp():
+        yield "burp", "Burp Suite", own_icon(str(found[2] or ""), "bug")
     if Path("/usr/bin/caido").exists():
         yield "caido", "Caido", "shield"
 
