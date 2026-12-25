@@ -511,6 +511,8 @@ class Window(QMainWindow):
         elif needs:
             note = f"{thing.capitalize()}s like this need {'one of these apps. Install one' if len(apps) > 1 else 'this app. Install it'}, then open the {thing} again." if apps else \
                 FETCHING if self.fetching else "This needs an app that isn't in the list yet. Connect to the internet and open it again."
+            if path.startswith("mailto:"):
+                note += " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps."
         elif not apps:
             note = "This program is for Windows, and the store knows no app that fits. Try its name in the search above."
         elif kind == "same":
