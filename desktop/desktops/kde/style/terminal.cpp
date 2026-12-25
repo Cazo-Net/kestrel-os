@@ -130,7 +130,8 @@ protected:
         const Colors colors(this);
         const Sizes sizes(titleFont());
         QPainter p(this);
-        if (framed(window())) {     // it covers the window's upper corners, and so draws the line around them again
+        // Without a tool bar above, it covers the window's upper corners, and so draws the line around them again.
+        if (framed(window()) && mapTo(window(), QPoint()).y() <= Frame::Line) {
             const QRectF frame = QRectF(rect()).adjusted(-Frame::Line, -Frame::Line, Frame::Line, 2 * Frame::Foot);
             p.setRenderHint(QPainter::Antialiasing);
             p.fillPath(Frame::shape(frame, true), colors.sheet);
@@ -638,7 +639,9 @@ void Terminal::drawTab(const QStyleOptionTab *tab, QPainter *painter, const QWid
     }
     const QFont font = tabFont(bar, open);
     const qreal end = tab->rightButtonSize.isEmpty() ? rect.width() - sizes.edge * .7 : closeButton(tab, bar).left() - rect.left() - sizes.gap * .5;
-    const QString name = QFontMetricsF(font).elidedText(tab->text, Qt::ElideMiddle, end - start, Qt::TextShowMnemonic);
+    // Konsole itself takes away the start of a long name and puts dots there. One place with dots is enough.
+    const bool cut = tab->text.startsWith(QLatin1String("...")) || tab->text.startsWith(QChar(0x2026));
+    const QString name = QFontMetricsF(font).elidedText(tab->text, cut ? Qt::ElideLeft : Qt::ElideMiddle, end - start, Qt::TextShowMnemonic);
     if (open && static_cast<const QTabBar *>(bar)->count() > 1) {
         mark(painter, start + QFontMetricsF(font).size(Qt::TextShowMnemonic, name).width() / 2, rect.height() - 5, colors);
     }
@@ -670,5 +673,17 @@ void Terminal::drawClose(const QStyleOption *option, QPainter *painter, const QW
     Frame::beginSign(painter, QRectF(option->rect).center(), sizes, color);
     painter->drawLine(QPointF(-4, -4), QPointF(4, 4));
     painter->drawLine(QPointF(-4, 4), QPointF(4, -4));
+    painter->restore();
+}
+
+void Terminal::drawScroll(const QStyleOptionToolButton *option, QPainter *painter, const QWidget *button)
+{
+    const Colors colors(button);
+    const bool enabled = option->state & QStyle::State_Enabled, over = enabled && option->state & QStyle::State_MouseOver;
+    const int side = option->arrowType == Qt::LeftArrow ? -1 : 1;
+    painter->fillRect(option->rect, colors.sheet);   // a tab may lie below
+    Frame::beginSign(painter, QRectF(option->rect).center(), Sizes(button->parentWidget()->font()),
+                     over ? colors.text : enabled ? colors.quiet : mix(colors.sheet, colors.text, .25));
+    painter->drawPolyline(QPolygonF{QPointF(-4 * side, -7), QPointF(4 * side, 0), QPointF(-4 * side, 7)});
     painter->restore();
 }

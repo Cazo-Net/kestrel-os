@@ -345,6 +345,12 @@ public:
             return part(painter, option->rect, Shape::lit(option->rect, look.layer(look.dark ? .05 : .01), look.layer(.025)), look.layer(.12), MenuRound, MenuCut);
         case PE_FrameTabBarBase:
             return Terminal::owns(widget) ? void() : tabBarBase(option, painter, look);
+        case PE_IndicatorTabTear:
+        case PE_IndicatorTabTearRight:
+            if (Terminal::owns(widget)) {
+                return;   // the arrows show that there are more tabs
+            }
+            break;
         case PE_IndicatorTabClose:
             if (widget && Terminal::owns(widget->parentWidget())) {
                 return Terminal::drawClose(option, painter, widget);
@@ -500,6 +506,8 @@ public:
                 plain.state |= State_AutoRaise;
                 plain.activeSubControls = SC_None;
                 return QProxyStyle::drawComplexControl(control, &plain, painter, widget);
+            } else if (tool && Terminal::owns(widget->parentWidget())) {
+                return Terminal::drawScroll(tool, painter, widget);
             }
             break;
         case CC_GroupBox:

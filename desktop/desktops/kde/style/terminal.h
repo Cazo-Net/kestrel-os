@@ -7,6 +7,7 @@
 class QPainter;
 class QStyleOption;
 class QStyleOptionTab;
+class QStyleOptionToolButton;
 class QTabBar;
 class QWidget;
 
@@ -22,4 +23,6 @@ QRect tabWidgetPart(QStyle::SubElement part, const QStyleOption *option, const Q
 QRect closeButton(const QStyleOptionTab *tab, const QWidget *bar);
 void drawTab(const QStyleOptionTab *tab, QPainter *painter, const QWidget *bar);
 void drawClose(const QStyleOption *option, QPainter *painter, const QWidget *button);
+// One of the two buttons that show more tabs, where they do not fit
+void drawScroll(const QStyleOptionToolButton *option, QPainter *painter, const QWidget *button);
 }
