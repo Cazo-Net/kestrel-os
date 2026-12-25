@@ -14,6 +14,8 @@
 set -eu
 
 snapshot=20261220T000000Z
+# The time of the files in the packages. That of the changelog below came later than the first builds.
+export SOURCE_DATE_EPOCH=1798000000
 
 here=$(realpath "$(dirname "$0")")
 out=$1
