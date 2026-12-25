@@ -60,6 +60,10 @@ replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", la
 replace(shell / "views/Panel.qml", lambda text: text.replace(
     "readonly property bool screenCovered: touchingWindow &&", "readonly property bool screenCovered: !floating && touchingWindow &&"))
 
+# In Arabic and Hebrew too the falcon stands at the left end of the bar: Plasma would turn each piece around
+# but leave it at its side, and the falcon would be beside the clock.
+replace(plasma / "plasmoids/org.kde.panel/contents/ui/main.qml", lambda text: text.replace("Qt.application.layoutDirection", "Qt.LeftToRight"))
+
 # Everything that opens from a bar stands as far from it as the bar does from the edge, with four round corners.
 # Plasma does that only for a bar that itself floats. While it is open, its icon gets a quiet card instead of a
 # box with a bright line. Valcon's own icons draw that themselves.
