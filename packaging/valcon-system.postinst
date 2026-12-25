@@ -39,6 +39,9 @@ fi
 
 # Systems from before 25 December 2026: a shorter minimize motion with 3D. The image's kwinrc is in no package.
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
+# The same file: closing a menu gives the keyboard back to the window in use, also on another screen.
+[ ! -f /etc/xdg/kwinrc ] || grep -q '^SeparateScreenFocus=' /etc/xdg/kwinrc ||
+	sed -i 's/^ElectricBorderPushbackPixels=0$/&\nSeparateScreenFocus=false/' /etc/xdg/kwinrc
 
 # Systems from before 26 December 2026: where the firmware and drivers for laptops come from. Only where the image's
 # file is unchanged, and so only once. The firmware itself comes with the next update. The second number is
