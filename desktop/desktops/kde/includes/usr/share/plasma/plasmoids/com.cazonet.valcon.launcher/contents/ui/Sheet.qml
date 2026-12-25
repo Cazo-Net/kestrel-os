@@ -30,7 +30,7 @@ FocusScope {
     readonly property int margin: 14
     readonly property int beside: 196      // for the groups
     readonly property int gap: 12          // around the card, as around the bar
-    readonly property int high: margin + 8 * 60 + 58 + foot.height + 2 * gap
+    readonly property int high: margin + Math.max(8 * 60 + 58, who.height + places.height + margin) + foot.height + 2 * gap
     readonly property int columns: Math.max(2, Math.floor(pages.width / 124))
     readonly property color line: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.14)
     // Where the bar is: the card comes from there.
@@ -393,6 +393,7 @@ FocusScope {
                 }
             }
             Column {
+                id: places
                 anchors { top: who.bottom; left: who.left; right: who.right }
                 Folder { text: i18n("Documents"); line: "file-text"; place: StandardPaths.DocumentsLocation }
                 Folder { text: i18n("Downloads"); line: "download"; place: StandardPaths.DownloadLocation }

@@ -27,6 +27,9 @@ MouseArea {
     // Most of the world puts the day before the month.
     readonly property string dayFormat: /^[^d]*M/.test(Qt.locale().dateFormat(Locale.ShortFormat)) ? "ddd, MMM d" : "ddd d MMM"
 
+    // Large letters only as far as the bar has room for them.
+    readonly property real size: Math.min(Kirigami.Theme.defaultFont.pointSize, vertical ? width / 4 : height / (height < 40 ? 2 : 4.2))
+
     property bool wasExpanded
 
     Layout.minimumHeight: vertical ? content.implicitHeight + 32 : -1
@@ -82,7 +85,7 @@ MouseArea {
                 + main.now.toLocaleTimeString(Qt.locale(), main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
             font {
                 family: Kirigami.Theme.defaultFont.family
-                pointSize: Kirigami.Theme.defaultFont.pointSize
+                pointSize: main.size
                 weight: Font.Medium
             }
         }
@@ -93,12 +96,12 @@ MouseArea {
             spacing: 1
             Line {
                 text: Qt.formatTime(main.now, main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
-                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.18; weight: Font.DemiBold }
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 1.18; weight: Font.DemiBold }
             }
             Line {
                 text: Qt.formatDate(main.now, "dddd d MMMM")
                 color: Kirigami.Theme.disabledTextColor
-                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 0.88 }
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 0.88 }
             }
         }
     }
@@ -111,14 +114,14 @@ MouseArea {
                 Line {
                     required property string modelData
                     text: Qt.formatTime(main.now, modelData).replace(/\s*[^\d:]+$/, "")
-                    font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.4; weight: Font.Medium }
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 1.4; weight: Font.Medium }
                 }
             }
             Line {
                 text: (main.twelve ? main.now.toLocaleTimeString(Qt.locale(), "AP") + "\n" : "") + main.now.toLocaleDateString(Qt.locale(), "d MMM")
                 horizontalAlignment: Text.AlignHCenter
                 color: Kirigami.Theme.disabledTextColor
-                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85 }
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 0.85 }
             }
         }
     }
