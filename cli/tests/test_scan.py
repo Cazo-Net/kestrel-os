@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from fake_server import KEY, FakeServer
 
-PROGRAM = HERE.parent / "valcon"
+PROGRAM = HERE.parent / "scan"
 loader = importlib.machinery.SourceFileLoader("valcon", str(PROGRAM))
 valcon = importlib.util.module_from_spec(importlib.util.spec_from_loader("valcon", loader))
 loader.exec_module(valcon)
