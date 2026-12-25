@@ -4,7 +4,7 @@ import json
 import pathlib
 import shutil
 
-from system import as_admin, as_root, has, open_app, run
+from system import Failed, as_admin, as_root, has, open_app, run
 from pages.updates import day
 from widgets import Page, Row, button, in_background
 
@@ -31,7 +31,7 @@ def places():
     found = []
     tree = json.loads(run("lsblk", "--json", "--bytes", "-o", "NAME,PATH,LABEL,MOUNTPOINTS,FSTYPE,RM,HOTPLUG,MODEL"))["blockdevices"]
 
-    def walk(devices, model, removable):
+    def walk(devices, model, removable, disk="", locked=""):
         for device in devices:
             name, gone = device.get("model") or model, removable or device["rm"] or device["hotplug"]
             # An installed Valcon has its disk in several places, and lsblk lists them in any order. "/" comes first here.
@@ -41,13 +41,32 @@ def places():
                 use = shutil.disk_usage(where[0]) if where else None
             if use:
                 found.append({"path": device["path"], "where": where[0], "name": device["label"] or ("System" if where[0] == "/" else name or where[0]),
-                              "total": use.total, "free": use.free, "removable": bool(gone)})
-            walk(device.get("children") or [], name, gone)
+                              "total": use.total, "free": use.free, "removable": bool(gone),
+                              "disk": disk or device["path"], "locked": locked})
+            walk(device.get("children") or [], name, gone, disk or device["path"], device["path"] if device.get("fstype") == "crypto_LUKS" else "")
     walk(tree, "", False)
     if not any(place["where"] == "/" for place in found):   # the live system keeps its changes in memory
         use = shutil.disk_usage("/")
-        found.insert(0, {"path": "", "where": "/", "name": "System, in memory", "total": use.total, "free": use.free, "removable": False})
+        found.insert(0, {"path": "", "where": "/", "name": "System, in memory", "total": use.total, "free": use.free, "removable": False, "disk": "", "locked": ""})
     return found
+
+
+def eject(place):
+    """Close a stick or a disk the way Valcon Files does: write everything, lock it if it is encrypted, and switch it off."""
+    try:
+        run("udisksctl", "unmount", "-b", place["path"], timeout=600)      # a slow stick may have much to write
+    except Failed as error:
+        raise Failed(f"A file on “{place['name']}” is still open. Close it and try again." if "busy" in str(error) else str(error)) from None
+    if place["locked"]:
+        run("udisksctl", "lock", "-b", place["locked"])
+    if any(other["disk"] == place["disk"] for other in places()):
+        return f"“{place['name']}” is closed. Another part of the same disk is still open."
+    udisks, block = "org.freedesktop.UDisks2", "/org/freedesktop/UDisks2/block_devices/" + place["disk"].removeprefix("/dev/")
+    with contextlib.suppress(Failed, ValueError, KeyError):        # not every stick can be switched off, and it is safe already
+        drive = json.loads(run("busctl", "--json=short", "get-property", udisks, block, f"{udisks}.Block", "Drive"))["data"]
+        fixed = json.loads(run("busctl", "--json=short", "get-property", udisks, drive, f"{udisks}.Drive", "MediaRemovable"))["data"] is False
+        run("busctl", "call", udisks, drive, f"{udisks}.Drive", "PowerOff" if fixed else "Eject", "a{sv}", "0")
+    return f"You can take out “{place['name']}” now."
 
 
 def disk_check():
@@ -132,7 +151,7 @@ class Storage(Page):
             row.lines.addWidget(bar)
             row.line.addWidget(button("Show files", lambda p=place: self.do(lambda: open_app("valcon-files", p["where"]))))
             if place["removable"]:
-                row.line.addWidget(button("Eject", lambda p=place: self.do(lambda: run("udisksctl", "unmount", "-b", p["path"]))))
+                row.line.addWidget(button("Eject", lambda p=place: self.do(lambda: eject(p), self.say, wait="Writing what is left …")))
             rows.append(row)
         self.disks.replace_rows(rows)
         for row, size in ((self.trash, state["trash"]), (self.packages, state["packages"])):

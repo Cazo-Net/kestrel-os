@@ -461,6 +461,7 @@ void Start::build()
 	fill();
 
 	QList<QUrl> recent = KRecentDocument::recentUrls();
+	std::reverse(recent.begin(), recent.end());	// KDE's list begins with the oldest
 	recent.removeIf([](const QUrl &url) {
 		return !url.isLocalFile();
 	});

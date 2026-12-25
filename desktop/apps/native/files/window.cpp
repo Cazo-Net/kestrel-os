@@ -3,6 +3,7 @@
 #include "details.h"
 #include "facts.h"
 #include "look.h"
+#include "network.h"
 #include "places.h"
 #include "quick.h"
 #include "settings.h"
@@ -38,9 +39,14 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
@@ -49,6 +55,7 @@
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QProcess>
+#include <QPushButton>
 #include <QLineEdit>
 #include <QSlider>
 #include <QStackedWidget>
@@ -57,10 +64,15 @@
 #include <QToolButton>
 #include <QWindow>
 
+#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
+
 using namespace std::chrono_literals;
 using Ask = KIO::AskUserActionInterface;
 
 static const int WIDE = 900, MIDDLE = 620;	// from these widths on there is room for the details, and for the places
+static const int MANY_COPIED = 1000;
 static const int MANY = 8;	// so many files open at once without a question
 static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
@@ -176,7 +188,7 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 	});
 	connect(m_model, &KFilePlacesModel::teardownDone, this, [this](const QModelIndex &index, Solid::ErrorType error) {
 		if (error == Solid::NoError && index.isValid() && m_model->groupType(index) == KFilePlacesModel::RemovableDevicesType)
-			pane()->notice()->say(QStringLiteral("You can take out “%1” now.").arg(m_model->text(index)), false);
+			pane()->notice()->say(QStringLiteral("You can take out “%1” now.").arg(Look::plain(m_ejected.isEmpty() ? m_model->text(index) : m_ejected, 60)), false);
 	});
 	m_soon.setSingleShot(true);
 	connect(&m_soon, &QTimer::timeout, this, &Window::count);
@@ -357,7 +369,8 @@ void Window::buildBars()
 	connect(m_places, &Places::urlsDropped, this, [this](const QUrl &folder, QDropEvent *event) {
 		drop(event, folder);
 	});
-	connect(m_places, &Places::leaving, this, [this](const QUrl &disk) {
+	connect(m_places, &Places::leaving, this, [this](const QUrl &disk, const QString &name) {
+		m_ejected = name;	// that of an encrypted disk is not known any more once it is locked
 		const QUrl home = QUrl::fromLocalFile(QDir::homePath());
 		eachPane([&](Pane *p) {
 			if (disk.isParentOf(p->folder()) || disk.matches(p->folder(), QUrl::StripTrailingSlash))
@@ -474,6 +487,9 @@ void Window::buildActions()
 		m_where->setCurrentIndex(0);
 		m_address->setUrlEditable(true);
 		m_address->setFocus();
+	});
+	add(s("connect"), s("Connect to a network folder …"), s("folder-remote"), {}, [this] {
+		connectFolder();
 	});
 	add(s("find"), s("Search"), s("edit-find"), {key("Ctrl+F")}, [this] {
 		if (pane()->isFinding() && !pane()->isSearch() && pane()->field()->hasFocus()) {
@@ -646,7 +662,7 @@ void Window::buildActions()
 		changed();
 	});
 	hidden->setCheckable(true);
-	QAction *pictures = add(s("pictures"), s("Show what is in pictures and PDFs"), s("view-preview"), none, [this] {
+	QAction *pictures = add(s("pictures"), s("Show what is in the files"), s("view-preview"), none, [this] {
 		const bool show = !pane()->view()->showsPictures();
 		eachPane([show](Pane *p) {
 			p->view()->setShowPictures(show);
@@ -741,7 +757,7 @@ void Window::buildMenu()
 	order->addSeparator();
 	order->addAction(act("reverse"));
 	m_menu->addSeparator();
-	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "reload", "terminal-here", "", "quit"})
+	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "connect", "reload", "terminal-here", "", "quit"})
 		*name ? m_menu->addAction(act(name)) : (void)m_menu->addSeparator();
 	connect(m_menu, &QMenu::aboutToShow, this, [this] {
 		m_new->checkUpToDate();
@@ -917,6 +933,19 @@ void Window::connectPane(Pane *p)
 		}
 		if (p == pane())
 			moved();
+		const bool overview = Network::isOverview(p->url());	// looking for computers takes long
+		if (overview)
+			offerChanges(p);
+		p->setProperty("offered", overview);
+	});
+	connect(p->model(), &FolderModel::listed, this, [this, p] {	// by then the disks are known, also in a new window
+		if (!p->property("offered").toBool())
+			offerChanges(p);
+		p->setProperty("offered", true);	// not again each time something changes in there
+		if (const QUrl url = p->url(); !m_keep.isEmpty() && url.host() == m_keep.host() && url.path() == m_keep.path()) {
+			m_keep.clear();
+			m_model->addPlace(p->title(), url.adjusted(QUrl::RemovePassword), QStringLiteral("folder-remote"));
+		}
 	});
 	m_fields->addWidget(p->field());
 	connect(p, &Pane::fileAsked, this, [this](const KFileItem &item) {
@@ -957,6 +986,79 @@ void Window::connectPane(Pane *p)
 		else if (!p->isSearch())
 			drop(event, p->url());
 	});
+}
+
+/** A stick with a file system of Linux that was set up on another computer belongs to its administrator. */
+void Window::offerChanges(QPointer<Pane> pane)
+{
+	const QUrl folder = pane->url();
+	if (Network::isOverview(folder)) {
+		pane->notice()->offer(QStringLiteral("You can open a shared folder by its address."), QStringLiteral("Connect"), [this] {
+			connectFolder();
+		});
+		return;
+	}
+	struct stat s;
+	const QByteArray path = QFile::encodeName(folder.toLocalFile());
+	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
+		return;
+	const QString disk = m_model->removable(folder);
+	if (disk.isEmpty())
+		return;
+	pane->notice()->offer(QStringLiteral("You can only read what is on this disk, because it was set up on another computer."), QStringLiteral("Allow changes"), [this, pane, folder, disk] {
+		QDBusMessage ask = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.UDisks2"), disk, QStringLiteral("org.freedesktop.UDisks2.Filesystem"), QStringLiteral("TakeOwnership"));
+		ask << QVariantMap();
+		ask.setInteractiveAuthorizationAllowed(true);
+		auto *answer = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(ask, 300'000), this);	// time for the password
+		connect(answer, &QDBusPendingCallWatcher::finished, this, [this, pane, folder](QDBusPendingCallWatcher *answer) {
+			answer->deleteLater();
+			if (!pane || pane->url() != folder)
+				return;
+			if (!answer->isError()) {
+				m_details->show({}, {}, {});	// it would keep what was true before
+				pane->reload();
+			} else if (!answer->error().name().contains(QLatin1String("NotAuthorized"))) {
+				pane->notice()->say(QStringLiteral("This disk still can't be changed: %1").arg(answer->error().message()));
+			}
+		});
+	});
+}
+
+/** Valcon's firewall drops the answers with which computers of Windows show themselves, so there has to be a way by hand. */
+void Window::connectFolder()
+{
+	auto *dialog = new QDialog(this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(QStringLiteral("Connect to a network folder"));
+	auto *address = new QLineEdit;
+	address->setPlaceholderText(QStringLiteral("\\\\computer\\folder"));
+	address->setAccessibleName(QStringLiteral("Address of the folder"));
+	auto *hint = Look::label(QStringLiteral("Type the name of the computer and of the folder it shares. If the name isn't found, use the computer's number instead, "
+											"such as 192.168.1.20/Photos. Windows shows it in its settings under Network, as the IPv4 address."), Look::Normal, true);
+	hint->setWordWrap(true);
+	auto *keep = new QCheckBox(QStringLiteral("Keep it in the list on the left"));
+	keep->setChecked(true);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	QPushButton *ok = buttons->button(QDialogButtonBox::Ok);
+	ok->setText(QStringLiteral("Connect"));
+	ok->setEnabled(false);
+	connect(address, &QLineEdit::textChanged, ok, [ok](const QString &text) {
+		ok->setEnabled(!Network::address(text).isEmpty());
+	});
+	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	connect(dialog, &QDialog::accepted, this, [this, address, keep] {
+		const QUrl url = Network::address(address->text()).adjusted(QUrl::StripTrailingSlash);
+		m_keep = keep->isChecked() ? url : QUrl();
+		go(url);
+	});
+	auto *layout = new QVBoxLayout(dialog);
+	layout->addWidget(address);
+	layout->addWidget(hint);
+	layout->addWidget(keep);
+	layout->addWidget(buttons);
+	dialog->setMinimumWidth(460);
+	dialog->open();
 }
 
 // Tabs
@@ -1590,6 +1692,8 @@ void Window::copy(bool cut)
 		return;
 	QMimeData *data = FolderModel::mimeData(items);
 	KIO::setClipboardDataCut(data, cut);
+	if (items.size() > MANY_COPIED)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
+		data->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
 	QApplication::clipboard()->setMimeData(data);
 }
 
@@ -1628,8 +1732,8 @@ void Window::paste(const QUrl &folder)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
 	p->expect();
-	connect(job, &KIO::PasteJob::itemCreated, this, [p](const QUrl &url) {
-		if (p)
+	connect(job, &KIO::PasteJob::itemCreated, this, [p, folder](const QUrl &url) {
+		if (p && KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash))	// not what is inside the folders that come
 			p->made(url);
 	});
 }
@@ -1645,8 +1749,8 @@ void Window::drop(QDropEvent *event, const QUrl &folder)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	QPointer<Pane> p = pane();
 	p->expect();
-	connect(job, &KIO::DropJob::itemCreated, this, [p](const QUrl &url) {
-		if (p)
+	connect(job, &KIO::DropJob::itemCreated, this, [p, folder](const QUrl &url) {
+		if (p && KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash))	// not what is inside the folders that come
 			p->made(url);
 	});
 }

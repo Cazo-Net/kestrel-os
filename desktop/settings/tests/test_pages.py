@@ -177,6 +177,25 @@ class Broken(unittest.TestCase):
         with mock.patch.object(storage, "run", return_value=json.dumps({"blockdevices": [stick]})), mock.patch.object(storage.shutil, "disk_usage", usage):
             self.assertEqual([place["where"] for place in storage.places()], ["/"])
 
+    def test_eject(self):
+        files = {"path": "/dev/mapper/luks-1", "label": "STICK", "mountpoints": ["/media/ada/STICK"], "fstype": "ext4", "rm": False, "hotplug": False}
+        half = {"path": "/dev/sdb1", "label": None, "mountpoints": [None], "fstype": "crypto_LUKS", "rm": True, "hotplug": True, "children": [files]}
+        stick = {"path": "/dev/sdb", "label": None, "mountpoints": [None], "fstype": None, "rm": True, "hotplug": True, "children": [half]}
+        said = []
+
+        def run(*command, **_):
+            said.append(command)
+            if command[1] == "unmount":
+                files["mountpoints"] = [None]
+            return json.dumps({"blockdevices": [stick]} if command[0] == "lsblk" else {"data": "/drives/Stick"} if "Drive" in command else {"data": True})
+        with mock.patch.object(storage, "run", run), mock.patch.object(storage.shutil, "disk_usage", return_value=mock.Mock(total=9, free=5)):
+            place = next(p for p in storage.places() if p["removable"])
+            self.assertEqual(storage.eject(place), "You can take out “STICK” now.")
+        self.assertIn(("udisksctl", "lock", "-b", "/dev/sdb1"), said)
+        self.assertEqual(said[-1][-4:], ("org.freedesktop.UDisks2.Drive", "Eject", "a{sv}", "0"))
+        with mock.patch.object(storage, "run", side_effect=storage.Failed("Error unmounting /dev/sdb1: target is busy")), self.assertRaisesRegex(storage.Failed, "still open"):
+            storage.eject(place)
+
 
 class Wifi(unittest.TestCase):
     def setUp(self):

@@ -204,6 +204,8 @@ about 5,000 together.
 - The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, drawings, torrents, 3D prints,
   Blender files, saved mails, contacts and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
+- A web address saved on Windows (`.url`) opens in the browser, if it starts with http or https. For files that no app here can open
+  (shortcuts of Windows, OneNote, Access, Outlook's `.pst`, InDesign, `winmail.dat`), `valcon-other-file` says in a sentence what to do instead.
 - An app from Debian brings what Debian recommends beside it, such as a compiler for Code::Blocks. When you remove the app, what came along
   goes too, unless something else on the computer uses or recommends it.
 - If you remove an app from Flathub that is open, the store asks before it closes it. If an app doesn't start, the store says why.
@@ -557,7 +559,8 @@ folders for all other programs.
 
 - **This computer** is the first page: how much space is free, your folders with what they
   hold, all disks with how full they are, and the files that you opened not long ago. A click
-  on a disk that is not connected yet connects it.
+  on a disk that is not connected yet connects it. A stick from another Linux computer belongs to that
+  computer's administrator: **Allow changes** makes it yours, after your password.
 - **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
   Delete, Order and View. A narrow window shows them without words, and what has no room left is
   in the menu of the right mouse button.
@@ -572,6 +575,9 @@ folders for all other programs.
 - **Search** is always in the top right corner. It finds names below the folder, or in your
   whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
+- **Connect to a network folder** (in the menu, and on the page Network) opens a folder that Windows or a home server shares, by
+  its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers. Where
+  their name isn't found, the IPv4 address works. "Remember password" is still true after the next login.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
@@ -598,10 +604,13 @@ details and the search are Valcon's own.
 
 - **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
   knows. The items are counted beside the window, so a slow disk doesn't hold it up.
-- **Small pictures** of photos, PDFs and films, and the covers of songs, are made by `valcon-picture`, a program that runs in
+- **Small pictures** of photos, PDFs and films, the covers of songs, books and comics, and the pictures that office
+  documents have of their first page, are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.
+- **Network folders:** KDE looks for a password of a Windows folder under the user's name on this computer, so with another name on
+  Windows it asked each time. `files/network.cpp` keeps the name for each computer (in `~/.config/valcon/files.conf`), never the password.
 - Names, and the text in the details, are shown as they are. Characters that would change the
   direction of a name are made visible.
 - The name of a folder never becomes a command: the terminal gets it in quotes, and not at all
