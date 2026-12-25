@@ -554,6 +554,9 @@ def renew():
     loadTemplate("com.cazonet.valcon.bar");""")
 
 
+BROWSER, FIREFOX = "services][valcon-browser.desktop", "services][firefox-esr.desktop"
+
+
 def shortcuts():
     """The current keys for the actions Valcon sets, as [(description, keys)]."""
     return [(text, keys) for _, text, keys in grouped_shortcuts()]
@@ -571,6 +574,8 @@ def grouped_shortcuts():
         elif line and not line.startswith("#"):
             section, actions, text = line.split("\t")
             keys = [config.get(section, action, fallback=None) for action in actions.split("|")]
+            if section == BROWSER and not any(keys):  # an account from before Meta+B opened the default browser
+                keys = [config.get(FIREFOX, action, fallback=None) for action in actions.split("|")]
             if section.startswith("services]["):
                 entry = next(pathlib.Path("/usr/share").glob("*/" + section.removeprefix("services][")), None)
                 if not entry:
