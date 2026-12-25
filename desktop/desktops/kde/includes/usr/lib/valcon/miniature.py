@@ -20,12 +20,13 @@ class Colors:
     accent: QColor
     ink: QColor     # on the accent color
     mark: QColor    # the falcon
+    sheet: QColor   # behind the text of a terminal
 
     @classmethod
     def now(cls, palette):
         """The colors that the desktop has now."""
         role = QPalette.ColorRole
-        return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText, role.Highlight)))
+        return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText, role.Highlight, role.Base)))
 
     @classmethod
     @functools.cache
@@ -36,7 +37,7 @@ class Colors:
         file.read(f"/usr/share/color-schemes/{scheme}.colors")
         return cls(*(QColor(*map(int, file[f"Colors:{group}"][key].split(",")[:3])) for group, key in (
             ("Window", "BackgroundNormal"), ("Window", "ForegroundNormal"), ("Window", "ForegroundInactive"),
-            ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"), ("Window", "ForegroundActive"))))
+            ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"), ("Window", "ForegroundActive"), ("View", "BackgroundNormal"))))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -235,33 +236,34 @@ class _Drawing:
                 self.findings(part(.40, .44, .42, .46))
             self.terminal(part(.09, .22, .46, .56))
 
-    def window(self, box, icon, front=False):
-        """An empty window. Returns the place for what is in it."""
+    def window(self, box, icon, sheet=None):
+        """An empty window. Returns the place for what is in it. The one in front, a terminal, is a single sheet of this color."""
         colors, paint = self.colors, self.paint
-        self.round(box, 14, colors.window)
+        self.round(box, 14, sheet or colors.window)
         head = QPainterPath()
         head.addRoundedRect(box, 14, 14)
-        paint.save()
-        paint.setClipPath(head, Qt.ClipOperation.IntersectClip)
-        paint.fillRect(QRectF(box.x(), box.y(), box.width(), TITLE), faint(colors.text, .06))
-        paint.restore()
-        self.icon(icon, box.x() + 16, box.y() + 11, 20, colors.accent if front else colors.text)
-        self.lines(box.center().x() - 55, box.y() + 18, (110, colors.text, .8 if front else .5), high=7)
+        if not sheet:
+            paint.save()
+            paint.setClipPath(head, Qt.ClipOperation.IntersectClip)
+            paint.fillRect(QRectF(box.x(), box.y(), box.width(), TITLE), faint(colors.text, .06))
+            paint.restore()
+            self.icon(icon, box.x() + 16, box.y() + 11, 20, colors.text)
+        self.lines(box.center().x() - 55, box.y() + 18, (110, colors.text, .8 if sheet else .5), high=7)
         for i in range(3):
             self.round(QRectF(box.right() - 30 - i * 32, box.y() + 16, 10, 10), 5, faint(colors.text, .5))
-        paint.strokePath(head, QPen(faint(colors.text, .32 if front else .2), max(1.5, 1 / paint.transform().m11())))
-        inside = box.adjusted(22, TITLE + 22, -22, -22)
+        paint.strokePath(head, QPen(faint(colors.text, .32 if sheet else .2), max(1.5, 1 / paint.transform().m11())))
+        inside = box.adjusted(22, TITLE + (10 if sheet else 22), -22, -22)
         paint.save()
         paint.setClipRect(inside)
         return inside
 
     def terminal(self, box):
-        colors, inside = self.colors, self.window(box, "terminal-2", front=True)
+        colors, inside = self.colors, self.window(box, "", self.colors.sheet)
         x, y = inside.x(), inside.y()
         self.icon("valcon", x, y - 4, 96, colors.mark)
         for i, (wide, strength) in enumerate(((190, .95), (150, .6), (170, .6))):
             self.lines(x + 138, y + 10 + i * 28, (wide, colors.text, strength))
-        for i, said in enumerate(((90, 70, 130), (), (260,), (180, 60), (220, 90), ())):
+        for i, said in enumerate(((90, 70, 130), (260,), (180, 60), (220, 90), ())):
             y = inside.y() + 120 + i * 34
             if y > inside.bottom() - 20:
                 break
@@ -269,7 +271,10 @@ class _Drawing:
                 self.lines(x, y, *((wide, colors.muted if k else colors.text, .55) for k, wide in enumerate(said)))
             else:                           # a prompt, and the command after it
                 self.lines(x, y, (74, colors.text, .95))
-                self.lines(x + 84, y - 4, (6, colors.mark, 1), high=16)
+                arrow = QPainterPath(QPointF(x + 85, y - 3))
+                arrow.lineTo(x + 92, y + 4)
+                arrow.lineTo(x + 85, y + 11)
+                self.paint.strokePath(arrow, QPen(colors.mark, 3.5))
                 self.lines(x + 104, y, *((wide, colors.text, .7) for wide in said))
                 if not said:
                     self.paint.fillRect(QRectF(x + 104, y - 8, 12, 24), colors.mark)

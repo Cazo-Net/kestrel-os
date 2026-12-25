@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import pathlib
+import re
 import sys
 import tomllib
 
@@ -19,6 +20,7 @@ from PIL import Image
 from drawing import HEIGHT, WIDTH, falcon_color, mix, rgb, svg
 
 HERE = pathlib.Path(__file__).resolve().parent
+FALCON = "".join(f"<path{path}/>" for path in re.findall(r' d="[^"]*"', (HERE.parents[2] / "art/logo.svg").read_text()))
 OUT = pathlib.Path(sys.argv[1]) / "usr/share"
 
 
@@ -38,22 +40,44 @@ def toward_text(t, share):
 
 
 def preview(t):
-    """The theme's wallpaper with a simple drawing of the bar and a window."""
-    u = t["ui"]
-    apps = "".join(f'<rect x="{80 + i * 165}" y="1990" width="110" height="110" rx="30" fill="{falcon_color(t) if i == 0 else u["muted"]}"/>' for i in range(6))
-    text = "".join(f'<rect x="1000" y="{900 + i * 150}" width="{w}" height="56" rx="16" fill="{c}"/>'
-                   for i, (w, c) in enumerate(((760, u["accent"]), (1240, u["muted"]), (1000, u["muted"]))))
+    """The theme's wallpaper with a simple drawing of the bar and a terminal."""
+    u, mark = t["ui"], falcon_color(t)
+    line = f'stroke="{toward_text(t, .2)}" stroke-width="6"'
+
+    def words(x, y, wide, color, high=26):
+        return f'<rect x="{x}" y="{y}" width="{wide}" height="{high}" rx="{high / 2}" fill="{color}"/>'
+
+    def falcon(x, y, wide):
+        return f'<g transform="translate({x} {y}) scale({wide / 800:.3f}) translate(-54 -60)" fill="{mark}">{FALCON}</g>'
+
+    def prompt(y, *command):
+        x, drawn = 1000, words(870, y, 100, u["text"])
+        drawn += f'<path d="M{x} {y - 5} l18 18 l-18 18" fill="none" stroke="{mark}" stroke-width="11"/>'
+        for wide in command:
+            drawn += words(x + 60, y, wide, mix(u["view"], u["text"], .7))
+            x += wide + 30
+        return drawn + ("" if command else f'<rect x="{x + 60}" y="{y - 13}" width="30" height="52" fill="{mark}"/>')
+
     picture = io.BytesIO()
     Image.open(OUT / f"wallpapers/Valcon{t['wallpaper']['name']}/contents/images/1920x1080.jpg").resize((960, 540), Image.Resampling.LANCZOS).save(picture, "PNG")
-    ground = f'<image width="{WIDTH}" height="{HEIGHT}" href="data:image/png;base64,{base64.b64encode(picture.getvalue()).decode()}"/>'
-    bar = "".join(f'<rect x="{x}" y="1960" width="{w}" height="170" rx="46" fill="{u["window"]}" stroke="{toward_text(t, .2)}" stroke-width="6"/>'
-                  for x, w in ((30, 1040), (1720, 400), (3310, 500)))
-    return svg(ground + f'''{bar}
-<rect x="1800" y="2020" width="240" height="22" rx="11" fill="{u["text"]}"/><rect x="1840" y="2060" width="160" height="16" rx="8" fill="{u["muted"]}"/>
-{apps}<rect x="860" y="480" width="1900" height="1060" rx="50" fill="{u["view"]}" stroke="{toward_text(t, .2)}" stroke-width="8"/>
-<path d="M864 630 V530 A46 46 0 0 1 910 484 H2710 A46 46 0 0 1 2756 530 V630 Z" fill="{u["button"]}"/>
-<rect x="1650" y="545" width="320" height="26" rx="13" fill="{u["text"]}"/>
-{text}''', 960, 540)
+    body = f'<image width="{WIDTH}" height="{HEIGHT}" href="data:image/png;base64,{base64.b64encode(picture.getvalue()).decode()}"/>'
+    # The bar in its three pieces: the falcon and the applications, the clock, the status icons
+    for x, wide in ((30, 860), (1720, 400), (3310, 500)):
+        body += f'<rect x="{x}" y="1960" width="{wide}" height="170" rx="46" fill="{u["window"]}" {line}/>'
+    body += falcon(68, 2005, 100)
+    body += "".join(f'<rect x="{212 + i * 135}" y="1995" width="100" height="100" rx="24" fill="{toward_text(t, .2)}"/>' for i in range(5))
+    body += words(1800, 2018, 240, u["text"]) + words(1830, 2062, 180, u["muted"], 18)
+    body += "".join(f'<circle cx="{3385 + i * 88}" cy="2045" r="19" fill="{u["muted"]}"/>' for i in range(5))
+    # The terminal is one sheet, with its title in the middle
+    body += f'<rect x="800" y="380" width="2240" height="1300" rx="40" fill="{u["view"]}" {line}/>'
+    body += words(1820, 440, 200, u["muted"], 22) + "".join(f'<circle cx="{x}" cy="451" r="13" fill="{u["muted"]}"/>' for x in (2800, 2880, 2960))
+    body += falcon(870, 580, 270)
+    for i, wide in enumerate((420, 340, 380)):
+        body += words(1220, 600 + i * 75, wide, u["muted"] if i else u["text"])
+    body += prompt(890, 200, 160, 300)
+    for i, wide in enumerate((560, 420, 640)):
+        body += words(870, 975 + i * 85, wide, u["muted"])
+    return svg(body + prompt(1230), 960, 540)
 
 
 def color_scheme(t, scheme):
