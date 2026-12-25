@@ -91,7 +91,7 @@ For the daily backup, the passphrase is kept in your home folder, where only you
 Type an app's name, look at its pictures and choose Install. The store covers about 5,000 apps from Debian and Flathub.
 - You see who made it. Each app says who packaged it and what it can reach on your computer.
 - Security tools come from Debian. Other apps come from Flathub when their maker publishes them there.
-- It knows Windows programs. Double-click an installer for Windows, and the store shows the same app for Valcon, or the closest one. It never runs the installer.
+- It knows Windows programs. Double-click an installer for Windows, and the store shows the same app for Valcon, or the closest one. It runs the Windows program only when you press "Run it" or "Run the Windows version".
 - It keeps Valcon whole. The store refuses to remove parts of the system.
 About a third of the apps have no pictures. When you run Valcon from a USB stick, added apps are gone after a shutdown, unless you keep your files on the stick.
 ## Move from Windows: bring your files along

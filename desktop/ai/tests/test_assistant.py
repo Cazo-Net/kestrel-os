@@ -935,6 +935,12 @@ class SettingsTest(unittest.TestCase):
                                  ("apt says Could not get lock", "another update is running"),
                                  ("can I run photoshop setup.exe", "Adobe"),
                                  ("teh printr is not fuond", "Fix it|Printers"),
+                                 ("How can I make the text bigger?", "Text size|too small"),
+                                 ("How do I connect my AirPods?", "Bluetooth"),
+                                 ("Where do I put my wordlists?", "[Ww]ord lists"),
+                                 ("uninstalling an app", "Valcon Store"),
+                                 ("My train's wifi has no login page", "Sign in to a network"),
+                                 ("sshd error from host " * 60 + "How do I take a screenshot?", "[Ss]creenshot"),
                                  ("How do I confirm a SQL injection?", "sqlmap -r")):
             with self.subTest(question):
                 self.assertRegex(knowledge.lookup(question, folder), answer)
@@ -947,6 +953,16 @@ class SettingsTest(unittest.TestCase):
         # What "it" is, the question before says
         self.assertNotIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder))
         self.assertIn("Enroll MOK", knowledge.lookup("and how do I approve it?", folder, "nvidia driver with secure boot"))
+        self.assertEqual(knowledge.lookup("Thanks!", folder, "nvidia driver with secure boot"), "")
+
+    def test_a_note_with_mistakes(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = pathlib.Path(d)
+            for name, text in (("a", b""), ("b", b"# Only a title"), ("c", b"# Falconer\nRun falconer-sync first.\nThen restart."),
+                               ("d", b"# Title\nKeywords: x"), ("e", b"# Caf\xe9\nKeywords: espresso\nIt closes at noon.")):
+                (folder / f"{name}.md").write_bytes(text)
+            self.assertEqual([x.body for x in knowledge.sections(folder)],
+                             ["Run falconer-sync first.\nThen restart.", "It closes at noon."])
 
     def test_names_that_are_not_there(self):
         folder = ROOT / "usr/share/valcon-ai/knowledge"
@@ -957,10 +973,17 @@ class SettingsTest(unittest.TestCase):
                                   ("Use apt install NAME", []),
                                   ("Run valcon-antivirus --all.", ["there is no command valcon-antivirus"]),
                                   ("Type sudo apt install htop to get it.", []),
+                                  ("`sudo apt install htop # install the scanner`", []),
+                                  ("With apt install you can add more.", []),
+                                  ("`apt install -t trixie-backports htop`", []),
+                                  ("sudo apt-get install --no-install-recommends foo", ["Debian has no package foo"]),
+                                  ("See valcon-privacy-watch.service, valcon-notes.txt and valcon-laptop.local.", []),
+                                  ("Run valcon-back.", ["there is no command valcon-back"]),
                                   ("```\nsudo apt install htop nvidia-gaming-suite\n```", ["Debian has no package nvidia-gaming-suite"])):
                 with self.subTest(answer):
                     self.assertEqual(knowledge.unknown(answer, folder), wrong)
             self.assertRegex(knowledge.unknown("Press Meta+Shift+J.", folder)[0], r"^Meta\+Shift\+J is not in")
+            self.assertEqual(knowledge.unknown("Meta+Shift+J runs valcon-mine.", folder, "Give valcon-mine the keys Meta+Shift+J"), [])
 
     def test_packages_are_looked_up(self):
         listed = ("coreutils:\n  Installed: 9.7-3\n  Candidate: 9.7-3\n  Version table:\n *** 9.7-3 500\n        500 http://deb.debian.org x\n"

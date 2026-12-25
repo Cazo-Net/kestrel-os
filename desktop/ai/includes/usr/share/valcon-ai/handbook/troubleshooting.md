@@ -140,7 +140,7 @@ It needs the internet, and the first time it gets a list of about 115 MB. If an 
 ### A file opens in the wrong app
 Right-click it in Valcon Files, and choose Open With. For all files of a kind: Settings, Apps.
 ### A Windows program doesn't start
-Valcon can't run it as it is. Double-click its installer, and the store shows the same app for Valcon or the closest one. For games, see below.
+Double-click it. Valcon Store shows the same app for Valcon first, if there is one, and "Run it" runs the Windows program behind a seal. Drivers, the newest Office and Adobe's programs don't work. For games, see below.
 ### The backup doesn't run
 - Open Valcon Backup. It says what is missing, mostly the disk or the passphrase.
 - During a game or a heavy scan, no backup starts by itself.

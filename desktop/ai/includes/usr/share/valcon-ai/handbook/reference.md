@@ -56,7 +56,7 @@ Meta is the Windows key. Meta+/ shows this list on your computer, with a search,
 - Ctrl+Shift+K: Clear
 ## Keys in Valcon's apps
 ### Files
-- Space: Look into the file, without opening it. In the version that is being finished
+- Space: Look into the file, without opening it.
 - Ctrl+F: Search
 - Ctrl+L: Type an address, such as `sftp://server/folder`
 - Ctrl+T, Ctrl+W, Ctrl+Shift+T: New tab, close it, open it again
@@ -81,9 +81,9 @@ Meta is the Windows key. Meta+/ shows this list on your computer, with a search,
 - Ctrl+\, F6: Two texts side by side, go to the other one
 - F4, F9, F10: Terminal, the files on the left, the menu
 ### Monitor
-- Ctrl+1 to Ctrl+4: Overview, traffic, programs, connections
+- Ctrl+1 to Ctrl+5: Overview, traffic, programs, connections, processor
 - Ctrl+F: Search
-- Ctrl+R, Ctrl+S: On the traffic page: record, or save a table
+- Ctrl+R, Ctrl+S, Ctrl+H: On the traffic page: record, save a table, history
 - Delete: End the selected program
 - Esc: Clear the search
 ### Store
@@ -163,7 +163,7 @@ Beside Valcon's own apps and the security tools
 Office, mail, chat and other large programs are one click away in the Valcon Store.
 ## Sizes and limits
 - Memory: 4 GB, or 8 GB with the assistant
-- Disk: 20 GB or more
+- Disk: 12 GB or more; 20 GB is better
 - USB stick: 8 GB, or 16 GB if it keeps your files
 - Password for the login or the disk: Any length
 - Passphrase of a stick or a vault: 12 characters or more, and hard to guess

@@ -70,7 +70,7 @@ Advanced: quiet while you share the screen, place on the screen, unimportant one
 ### Power and battery
 `valcon-settings power`
 - Battery: Charge, and the time that is left
-- Power mode: Save power, balanced or full speed
+- Power mode: Save power, balanced or full power
 - Turn off the screen after: Minutes without use
 - Sleep after: Minutes without use. Scans and games keep the computer awake
 Advanced: dim the screen, what the lid and the power button do, hibernate, charge limit, what opens again after a restart.
@@ -145,6 +145,8 @@ Make a report writes the crashes and errors of the last seven days into one text
 - Browser, email, files, texts, pictures, PDF, video, music, terminal: Which app opens them
 - Start with the desktop: Which programs open after the login
 Advanced: edit the launcher, every file type, own scripts at the start, what the launcher searches, spelling, folders for downloads and documents.
+### Games
+`valcon-settings games`. Game mode, frame limit, frame counter, your games, and "Does my game run?".
 ### Time and language
 `valcon-settings language`
 - Time zone: Type a city

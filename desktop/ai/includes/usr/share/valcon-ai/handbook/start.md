@@ -7,7 +7,7 @@ All three have run in virtual machines only. No physical computer has been teste
 ## What you need
 - A computer with a 64-bit Intel or AMD processor. Macs with an Apple chip can't run it.
 - 4 GB of memory for Valcon, or 8 GB with the AI assistant. In a virtual machine, that is what you give the machine.
-- A USB stick of 8 GB or more, or of 16 GB if it should keep your files. An installation needs a disk of 20 GB or more.
+- A USB stick of 8 GB or more, or of 16 GB if it should keep your files. An installation needs a disk of 12 GB or more; 20 GB is better.
 ## Check the download
 ### Windows, in PowerShell
 ```
@@ -76,7 +76,7 @@ In a virtual machine or on a disk, added software stays. When Valcon runs from t
 The Valcon Store finds, installs and removes apps with a click.
 ## Updates
 Valcon gets its updates from two places.
-- Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest with `sudo apt update && sudo apt upgrade`. It never restarts by itself.
+- Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest in Settings, Security, Updates, "Install all", or with `sudo apt update && sudo apt upgrade`. It never restarts by itself.
 - CAZO will update Valcon's own apps and most of the security tools, because Debian doesn't carry them. These updates will be signed, so that a computer can refuse anything that CAZO did not make.
 On a USB stick, Valcon updates itself only when it keeps your files there. Otherwise you get newer software by writing a newer image.
 ### Undo an update

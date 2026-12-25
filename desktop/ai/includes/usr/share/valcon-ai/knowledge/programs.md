@@ -1,5 +1,5 @@
 # Programs from a website, for Windows or for Linux
-Keywords: exe msi appimage deb rpm downloaded download website file run open setup installer wine android apk mac dmg office word adobe photoshop wine
+Keywords: exe msi appimage deb rpm downloaded download website file run open setup installer wine android apk mac dmg office word adobe photoshop
 Double-click the file in Valcon Files. Valcon Store shows the same app from its own list first, if it has it, and then the ways to use the file.
 - .exe and .msi: "Run it" runs it behind a seal, apart from the user's files. It sees only the folder Windows in the home folder. The first time, Windows support is downloaded.
 - AppImage: "Run it" runs it behind a seal. It sees only the folder Apps in the home folder. "Run it with your files" gives it everything the user can reach.

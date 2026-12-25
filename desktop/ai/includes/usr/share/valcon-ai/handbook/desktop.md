@@ -19,7 +19,7 @@ Valcon Customize changes the look for your account only. It needs no administrat
 - Violet: City glow after sunset
 - Crimson: Red dusk, high contrast
 A theme changes the wallpaper, the colors and the terminal together. Or choose for yourself
-- Wallpaper: one of 15, or your own picture. It also shows on the lock screen.
+- Wallpaper: one of Valcon's, or your own picture. It also shows on the lock screen.
 - Color: any color you like for buttons, selections and the prompt.
 - Terminal: colors, font, transparency, prompt, tabs and split views, with a preview.
 - Windows and bars: move the dock, keep the top bar in view, change the number of workspaces, and turn on tiling, which arranges windows side by side for you.

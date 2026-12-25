@@ -148,6 +148,7 @@ class Chat:
         self.messages = [{"role": "system", "content": PROMPT.format(
             name=self.settings["name"], system=system.release(), summary=system.summary(), mode=mode,
             appearance=APPEARANCE if look.available() else "")}]
+        self.question = ""
 
     def warm(self):
         """Let the model read the instructions before the first question, which saves that wait."""
@@ -259,7 +260,8 @@ class Chat:
         seen = set(knowledge.cves(json.dumps(self.messages)))
         if made_up := [c for c in knowledge.cves(answer) if c not in seen]:
             self.ui.say(f"Check before you use this: {', '.join(made_up)} came from the model's memory, not from a result.")
-        if wrong := knowledge.unknown(answer, knowledge.FOLDER):
+        others = "\n".join(m.get("content") or "" for m in self.messages if m["role"] != "assistant")
+        if wrong := knowledge.unknown(answer, knowledge.FOLDER, others):
             self.ui.say(f"Valcon checked the names in this answer: {'; '.join(wrong)}.")
 
     def call(self, name, arguments):

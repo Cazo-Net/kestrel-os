@@ -112,7 +112,7 @@ In a chat, these words begin with a slash
 ### Apps, graphics and games
 - `valcon-files FOLDER`: Open a folder. `--select FILE` shows a file in its folder.
 - `valcon-editor FILE:12`: Open a text at line 12. `--wait` returns when you close it, for programs such as Git.
-- `valcon-store --find=drawing`: Search the store. With a Windows installer in place of that, it shows the matching app.
+- `valcon-store --find=drawing`: Search the store. With a Windows program in place of that, it shows the matching app, and can run the file.
 - `valcon-backup`: Open the backup. `valcon-move` brings files from Windows, and `valcon-camera` opens the camera.
 - `valcon-graphics status`: Your graphics cards and their drivers.
 - `sudo valcon-graphics install nvidia`: Add a driver: `nvidia`, `nvidia-580` or `amd`. `remove` takes it away.
@@ -122,7 +122,7 @@ In a chat, these words begin with a slash
 - `valcon-gaming info`: What the separate account for games would change.
 - `sudo valcon-gaming install`: Add that account. `remove` takes it away and keeps the games. `--delete-games` deletes those too.
 - `sudo valcon-gaming windows`: Make the next restart one into Windows, if it is on the same computer.
-- `sudo valcon-gaming anticheat`: Make the next restart one for games with strict anti-cheat.
+- `sudo valcon-gaming anticheat`: Needs the account for games first. Checks this computer and, if it fits, makes the next restart one for games with strict anti-cheat.
 ### CAZO EASM
 - `valcon login`: Save your key for CAZO's service.
 - `valcon scan example.com --type quick`: Scan a domain from CAZO's servers. Without `--type`, it is a full scan.

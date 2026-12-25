@@ -92,7 +92,6 @@ Looks through a git project, its whole history included, for passwords and keys 
 - `gitleaks detect -s . -v`: Search the project in this folder and show each find.
 - `gitleaks detect -s . --redact -r leaks.json`: Hide the secrets in the output, and save a report.
 - `gitleaks detect -s . --no-git`: Treat the folder as plain files, not a git history.
-- `gitleaks dir -s .`: Scan a folder that is not a git project at all.
 It leaves 0 when it finds nothing, and 1 when it finds something, so it fits a build script.
 ### BloodHound
 Shows how accounts, groups and computers of a Windows network (Active Directory) are connected, and which way leads to an administrator.

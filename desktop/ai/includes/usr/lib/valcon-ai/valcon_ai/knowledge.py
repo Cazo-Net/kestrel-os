@@ -22,8 +22,10 @@ ROOM = 2600   # characters of notes for one question; a computer without a graph
 PIECE = 1100  # the longest part of the handbook that goes along as one
 LEAST = 4.5   # below this score, a part has nothing to do with the question
 SHORTCUT = re.compile(r"\b(?:Meta|Super|Win|Windows)(?:\s*\+\s*(?:Ctrl|Shift|Alt))*\s*\+\s*(?:F\d\d?|[A-Z])\b", re.I)
-INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|]+)+)")
-PACKAGE = re.compile(r"[a-z0-9][a-z0-9.+-]+")  # not an option, and not NAME
+INSTALL = re.compile(r"\bapt(?:-get)?(?: -y)? install((?: +[^\s`;&|#]+)+)")
+THIS = re.compile(r"\b(?:it|its|that|this|these|those|they|them|one|ones|there|instead|else)\b", re.I)  # points back
+PACKAGE = re.compile(r"(?!package)[a-z0-9][a-z0-9.+-]+")  # not an option, and not NAME or package-name
+COMMAND = re.compile(r"(?<![\w/.@-])valcon-[a-z]+(?:-[a-z]+)*(?![\w-]*\.\w)(?![\w-])")  # not a file, a service or a computer
 CVE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.I)
 
 
@@ -46,6 +48,7 @@ MEANS = {
     "audio": "sound", "speaker": "sound", "headset": "sound microphone", "mic": "microphone", "webcam": "camera", "monitor": "display screen",
     "resolution": "screen", "wlan": "wifi", "internet": "network", "online": "network", "rollback": "undo back", "revert": "undo back",
     "snapshot": "undo", "reboot": "restart", "boot": "start", "colour": "color", "dark": "theme", "light": "theme", "tiling": "snap",
+    "bigger": "large size", "larger": "large size", "smaller": "small size", "font": "text size", "airpods": "bluetooth headphones",
     "clipboard": "copied", "language": "keyboard layout",
     "arabic": "keyboard layout", "hebrew": "keyboard layout", "russian": "keyboard layout", "german": "keyboard layout", "french": "keyboard layout", "virus": "malware suspicious", "phishing": "suspicious", "attachment": "suspicious",
     "ssl": "encryption tls", "tls": "encryption", "subdomain": "names domain", "directories": "folders paths", "directory": "folder path",
@@ -63,9 +66,12 @@ def stem(word):
     return word[:-1] if len(word) > 4 and word[-1] == word[-2] else word
 
 
+MEANS |= {stem(w): m for w, m in MEANS.items() if stem(w) not in MEANS}  # also for "freezing" and "uninstalling"
+
+
 def split(text):
     text = text.lower()
-    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("task manager", "taskmanager"),
+    for two, one in (("’", "'"), ("anti-cheat", "anticheat"), ("wi-fi", "wifi"), ("task manager", "taskmanager"), ("wordlist", "word list"),
                      ("next to", "beside"), ("side by side", "beside")):
         text = text.replace(two, one)
     return [w for w in re.findall(r"[a-z0-9]+", re.sub(r"n't\b|'\w\b", "", text)) if (len(w) > 1 or w.isdigit()) and w not in COMMON]
@@ -112,11 +118,14 @@ def sections(folder=FOLDER, handbook=None):
     """The notes, each as a whole, and the parts of the handbook."""
     found = []
     for path in sorted(folder.glob("*.md")):
-        title, keywords, body = path.read_text().split("\n", 2)
-        found.append(section(title.lstrip("# "), body.strip(), keywords.partition(":")[2]))
+        title, _, body = path.read_text(errors="replace").partition("\n")
+        first, _, rest = body.partition("\n")
+        keywords, body = (first[9:], rest) if first.startswith("Keywords:") else ("", body)
+        if body.strip():
+            found.append(section(title.lstrip("# "), body.strip(), keywords))
     for path in sorted((handbook or folder.parent / "handbook").glob("*.md")):
         above = ""
-        for block in re.split(r"^(?=##+ )", path.read_text(), flags=re.M)[1:]:
+        for block in re.split(r"^(?=##+ )", path.read_text(errors="replace"), flags=re.M)[1:]:
             head, _, body = block.partition("\n")
             title = head.lstrip("# ")
             if head.startswith("## "):
@@ -127,14 +136,16 @@ def sections(folder=FOLDER, handbook=None):
 
 def rank(question, folder=FOLDER, before=""):
     """The parts of the notes and the handbook with a word of the question, the best first, as (score, section).
-    before is the question before it, which says what "it" is. This is the usual BM25 ranking, with the words of a
+    before is the question before it, which counts if this one points back with a word such as "it". This is the usual BM25 ranking, with the words of a
     title counted extra."""
     every = sections(folder)
     known = Counter(w for s in every for w in s.heads | s.counts.keys())
     single = [w for w in known if " " not in w]
     wanted = {}
-    for text, share in ((question, 1.0), (before, 0.3)):
-        asked = split(text)[:200]  # a pasted log can be long
+    for text, share in ((question, 1.0), (before if THIS.search(question) else "", 0.3)):
+        asked = split(text)
+        if len(asked) > 200:  # a pasted log: the question itself is before or after it
+            asked = asked[:100] + asked[-100:]
         for word in asked:
             root = stem(word)
             others = words(MEANS.get(word) or MEANS.get(root, ""))
@@ -192,22 +203,21 @@ def cve(number):
             "do not describe it, and point the user to https://nvd.nist.gov.")
 
 
-def unknown(answer, folder=FOLDER):
+def unknown(answer, folder=FOLDER, seen=""):
     """What an answer names that is not there: Valcon's commands and shortcuts, and Debian's packages. A small model makes
-    up names that look right."""
-    text = "\n".join(f"{s.title}\n{s.body}" for s in sections(folder))
-    said = []
-    for name in dict.fromkeys(re.findall(r"(?<![\w/.-])valcon-[a-z]+(?:-[a-z]+)*", answer)):
-        if name not in text and not shutil.which(name, path=sandbox.PATH):
+    up names that look right. seen is the conversation so far, whose names are not the model's own."""
+    text = "\n".join(f"{s.title}\n{s.body}" for s in sections(folder)) + "\n" + seen
+    said, commands = [], set(COMMAND.findall(text))
+    for name in dict.fromkeys(COMMAND.findall(answer)):
+        if name not in commands and not shutil.which(name, path=sandbox.PATH):
             said.append(f"there is no command {name}")
     listed = {keys(k) for k in SHORTCUT.findall(text)}
-    for shortcut in dict.fromkeys(SHORTCUT.findall(answer)):
+    for shortcut in dict.fromkeys(SHORTCUT.findall(answer)) if sections(folder) else []:
         if keys(shortcut) not in listed:
             said.append(f"{shortcut} is not in Valcon's list of shortcuts (Meta+/ shows it)")
-    # In a command, all names after "install" are packages. In a sentence, only the first is.
-    code = re.findall(r"`+([^`]+)`+", answer)
-    wanted = [n for c in code for names in INSTALL.findall(c) for n in names.split()]
-    wanted += [names.split()[0].rstrip(".,:)") for names in INSTALL.findall(answer)]
+    # Only in a command are the words after "install" sure to be packages. A sentence may go on after them.
+    code = re.findall(r"`+([^`]+)`+", answer) + re.findall(r"^\s*(?:\$ )?(sudo apt.*)$", answer, re.M)
+    wanted = [n for c in code for names in INSTALL.findall(c) for n in re.sub(r"(?:^| )-t +\S+", "", names).split()]
     return said + [f"Debian has no package {n}" for n in missing([n for n in dict.fromkeys(wanted) if PACKAGE.fullmatch(n)][:8])]
 
 
