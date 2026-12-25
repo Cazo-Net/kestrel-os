@@ -803,7 +803,10 @@ class Proton(ContainerCase):
         for file, told in {"/a/setup_dead_space_1.0.2_(64bit).exe": ("Dead Space", True), "/a/Dead Space/game.msi": ("Game", True),
                            "/a/Dead Space/setup.exe": ("Dead Space", True), "/a/Dead Space/ds.exe": ("Dead Space", False),
                            "/a/Battle.net-Setup.exe": ("Battle.net", True), "/a/Dead Space/bin/x64/ds.exe": ("Dead Space", False),
-                           "/a/Control/Binaries/Win64/Control-Win64-Shipping.exe": ("Control", False)}.items():
+                           "/a/Control/Binaries/Win64/Control-Win64-Shipping.exe": ("Control", False),
+                           "/a/Dead Space/bin/Win64/ds.exe": ("Dead Space", False),
+                           "/a/warzone2100_win_x64_installer.exe": ("Warzone2100", True), "/a/Commodore 64/c.exe": ("Commodore 64", False),
+                           f"{self.home}/Downloads/bin/Quake.exe": ("Quake", False)}.items():
             self.assertEqual(self.proton.guess(file), told)
         file = self.home / "Downloads/AssaultCube_v1.3.0.2_LockdownEdition.exe"
         file.parent.mkdir()
@@ -904,6 +907,20 @@ class Proton(ContainerCase):
         self.proton.Game(game.folder).remove()
         self.assertEqual([game.key for game in self.proton.games()], ["red-dead-redemption-2-2"])
         self.assertEqual(os.listdir(self.home / "applications"), ["valcon-game-red-dead-redemption-2-2.desktop"])
+
+    def test_a_game_on_another_disk_gets_all_its_files(self):
+        self.have(f'echo "$PRESSURE_VESSEL_FILESYSTEMS_RW" >> {self.home}/told')
+        disk = self.folder()  # stands in for a disk like /games
+        for place in (self.home / "Downloads", disk):
+            (place / "Game/bin").mkdir(parents=True)
+            (place / "Game/bin/game.exe").touch()
+        (self.home / "Disk").symlink_to(disk)
+        for place in ("Downloads", "Disk"):
+            self.proton.run([self.proton.add(place, self.home / place / "Game/bin/game.exe", False).key])
+        with mock.patch.dict(os.environ, PRESSURE_VESSEL_FILESYSTEMS_RW="/own"):  # what the user has set stays
+            self.proton.run(["disk"])
+        top = str(pathlib.Path(*disk.resolve().parts[:2]))
+        self.assertEqual((self.home / "told").read_text().splitlines(), ["", top, f"/own:{top}"])
 
     def test_programs_are_found_without_a_menu(self):
         game = self.proton.add("Game", "/setup.exe", True)

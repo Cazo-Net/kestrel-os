@@ -43,7 +43,8 @@ STORES = {"battlenet": "battlenet", "eaapp": "ea", "ubisoftconnect": "ubisoft"}
 # Programs that come with games but don't start them.
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|directx|dotnet|crash|report|update|helper|service|readme|manual|"
                      r"support|website|web site|license|eula|folder|app recovery", re.I)
-INNER = re.compile(r"bin|binaries|win(?:32|64|gdk)|x(?:86|64)|release|retail", re.I)  # folders inside a game's own
+# Folders inside a game's own folder that hold its programs. Their names don't say which game it is.
+INSIDE = re.compile(r"bin(?:aries)?(?:32|64)?|win(?:dows|32|64|gdk)?|x64|x86(?:_64)?|release|retail", re.I)
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}  # what every Windows folder has
 
 
@@ -150,12 +151,14 @@ def guess(file):
     file = pathlib.Path(file)
     word = r"(?:setup|installer|install)"
     installs = file.suffix.lower() == ".msi" or bool(re.search(word, file.stem, re.I)) or made_by_an_installer(file)
+    folder = next((folder for folder in file.parents if not INSIDE.fullmatch(folder.name)), file.parent)
     # A game that is installed already lies in a folder with its name, but not in one where downloads end up.
-    own = installs or file.parent in (HOME, HOME / "Downloads", HOME / "Desktop")
-    folder = next(folder.name for folder in file.parents if not INNER.fullmatch(folder.name))
-    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else folder
-    name = re.sub(r"[ _]+", " ", re.sub(r"\(.*?\)|[ _-]v?\d+(?:\.\d+)+.*$", "", name)).strip(" -.")
-    name = name or file.parent.name
+    own = installs or folder in (HOME, HOME / "Downloads", HOME / "Desktop")
+    name = re.sub(rf"^{word}[ _.-]*|[ _.-]*{word}$", "", file.stem, flags=re.I) if own else folder.name
+    name = re.sub(r"\(.*?\)|[ _-]v?\d+(?:\.\d+)+.*$", "", name)
+    name = re.sub(r"[ _-](?:win(?:dows)?[ _-]?(?:x?64|x86(?:_64)?|32)|x64|x86(?:_64)?)$", "", name, flags=re.I)  # which Windows it is for
+    name = re.sub(r"[ _]+", " ", name).strip(" -.")
+    name = name or folder.name
     return name.title() if name.islower() else name, installs
 
 
@@ -300,6 +303,17 @@ def forget_unfinished(folder):
             changed.replace(note)
 
 
+def show(file, told):
+    """Add to what Proton is told that Valve's container has to show the game all of its files, wherever they are. By itself it shows
+    this account's home and the usual places for other disks. From elsewhere, such as /games, it shows only the folder of the program that
+    starts, but many games keep the rest beside that folder."""
+    file = pathlib.Path(file).resolve()
+    if not file.is_relative_to(HOME.resolve()):
+        others = told.get("PRESSURE_VESSEL_FILESYSTEMS_RW")
+        told["PRESSURE_VESSEL_FILESYSTEMS_RW"] = ":".join(filter(None, [others, str(pathlib.Path(*file.parts[:2]))]))
+    return told
+
+
 def run(links):
     """Play a game, or install it if that was not done yet or is asked for "again", and wait until it ends."""
     if running():
@@ -315,7 +329,7 @@ def run(links):
     if installs:
         forget_unfinished(game.folder)
     place = pathlib.Path(file).parent
-    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=environment(game.folder, *fixes(game.name)), cwd=place), servers)
+    code = look_after(subprocess.Popen(fastest(str(UMU), file), env=show(file, environment(game.folder, *fixes(game.name))), cwd=place), servers)
     if installs:
         found = list(game.programs().values())
         # An installer makes its menu entries last. A program without one may be all that a stopped installer has left.
