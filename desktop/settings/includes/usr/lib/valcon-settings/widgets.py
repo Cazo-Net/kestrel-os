@@ -111,7 +111,8 @@ class Choice(QComboBox):
 
 
 class Tabs(Segments):
-    """The pages of a group, side by side. They move closer together where there is little room."""
+    """The pages of a group, side by side. They move closer together where there is little room, and then into a second line."""
+    HIGH = 38
 
     def __init__(self):
         super().__init__((), room=28)
@@ -125,15 +126,12 @@ class Tabs(Segments):
         measure = QFontMetrics(QApplication.font())
         spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
         room = max(8, min(room, spare // max(1, len(self.options))))
-        if room == self.room:
-            return
-        open_one = self.value() if self.at >= 0 else None
-        self.room = room
-        self.set_options(self.options)
-        self.show_value(open_one)
-
-    def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 38)
+        if room != self.room:
+            open_one = self.value() if self.at >= 0 else None
+            self.room = room
+            self.set_options(self.options)
+            self.show_value(open_one)
+        self.arrange(width)
 
 
 def button(words, action, icon=None, main=False):

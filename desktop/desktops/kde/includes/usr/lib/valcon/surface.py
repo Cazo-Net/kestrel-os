@@ -8,7 +8,7 @@ import os
 import sys
 import threading
 
-from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
@@ -683,6 +683,7 @@ class _Part(QAbstractButton):
 class Segments(Reached, QWidget):
     """A few (value, words) side by side, for a choice that is good to see at once."""
     chosen = Signal(object)
+    HIGH = 32
 
     def __init__(self, options, room=32):
         """room is the space around the words of each."""
@@ -701,14 +702,25 @@ class Segments(Reached, QWidget):
             part.hide()
             part.deleteLater()
         self.parts = [_Part(self, words, lambda i=i: self.choose(i)) for i, (_value, words) in enumerate(self.options)]
-        for i, part in enumerate(self.parts):
-            part.setGeometry(1 + sum(self.widths[:i]), 0, self.widths[i], 32)
+        self.arrange()
+        for part in self.parts:
             part.show()
+
+    def arrange(self, most=None):
+        """Put the words side by side, and into a further line where they would be wider than most."""
+        self.boxes, left, line = [], 1, 0
+        for width in self.widths:
+            if most and left > 1 and left + width + 1 > most:
+                left, line = 1, line + 1
+            self.boxes.append(QRect(left, line * self.HIGH, width, self.HIGH))
+            left += width
+        for part, box in zip(self.parts, self.boxes):
+            part.setGeometry(box)
         self.updateGeometry()
         self.update()
 
     def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 32)
+        return QSize(max((box.x() + box.width() for box in self.boxes), default=1) + 1, max((box.y() + box.height() for box in self.boxes), default=self.HIGH))
 
     def show_value(self, value):
         self.at = next((i for i, (known, _words) in enumerate(self.options) if known == value), -1)
@@ -726,11 +738,7 @@ class Segments(Reached, QWidget):
             self.chosen.emit(self.options[i][0])
 
     def mousePressEvent(self, event):
-        left = 1
-        for i, width in enumerate(self.widths):
-            if left <= event.position().x() < left + width:
-                self.choose(i)
-            left += width
+        self.choose(next((i for i, box in enumerate(self.boxes) if box.contains(event.position().toPoint())), -1))
 
     def keyPressEvent(self, event):
         step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
@@ -750,14 +758,12 @@ class Segments(Reached, QWidget):
         paint.fillPath(frame, tones.over(.045))
         paint.setPen(QPen(tones.accent if self.reached() else tones.edge, 1))
         paint.drawPath(frame)
-        left = 1
-        for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
-            box = QRectF(left, 1, width, self.height() - 2)
+        for i, ((_value, words), place) in enumerate(zip(self.options, self.boxes)):
+            box = QRectF(place).adjusted(0, 1, 0, -1)
             if i == self.at:
                 sheet(paint, box.adjusted(2, 2, -2, -2), tones, 8, 8, warm=.17)
             paint.setPen(tones.loud if i == self.at else tones.soft)
             paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
-            left += width
 
 
 class Slider(QWidget):

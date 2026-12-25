@@ -44,6 +44,22 @@ def refuse(*_args, **_options):
     raise Failed("It refused.")
 
 
+class TabsOfAGroup(unittest.TestCase):
+    def test_a_narrow_window_puts_them_into_a_second_line(self):
+        tabs = widgets.Tabs()
+        tabs.set_options([(name, name) for name in ("Updates", "Storage", "Accessibility", "About this computer")])
+        tabs.show_value("Storage")
+        tabs.set_room(28, 2000)
+        wide = tabs.sizeHint()
+        tabs.set_room(28, wide.width() // 2)
+        self.assertLessEqual(tabs.sizeHint().width(), wide.width() // 2)
+        self.assertGreater(tabs.sizeHint().height(), wide.height())
+        self.assertEqual(tabs.value(), "Storage")
+        self.assertEqual(tabs.parts[3].geometry(), tabs.boxes[3])
+        tabs.set_room(28, 2000)
+        self.assertEqual(tabs.sizeHint(), wide)
+
+
 class Long(widgets.Page):
     """A page that is longer than its window."""
     name = title = "long"
