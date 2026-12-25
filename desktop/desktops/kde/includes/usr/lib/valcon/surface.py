@@ -672,6 +672,7 @@ class _Part(QAbstractButton):
         self.setCheckable(True)
         self.setAutoExclusive(True)     # which makes it a radio button for them
         self.setAccessibleName(name)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # Segments has it. Tab would stop once more, where nothing shows it
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.clicked.connect(lambda: action())
 

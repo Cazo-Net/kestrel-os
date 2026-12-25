@@ -17,6 +17,8 @@ ListView {
     readonly property bool offered: count > 0 && web && !/^\S+:/.test(launcher.runnerModel.query)
 
     readonly property var asking: ({"valcon-settings.desktop": "", "valcon-store.desktop": "--find="})     // how they are told what to look for
+    // Words that mean the store itself, and no app in it
+    readonly property var itself: ["install", "uninstall", "remove", "program", "add or remove programs", "apps", "shop", "software", "package", "update", "flathub", "flatpak", "debian"]
 
     function move(step) {
         sheet.pointing = false;
@@ -28,10 +30,12 @@ ListView {
     }
     function start() {
         const row = chosen ? currentIndex : offered ? -1 : 0;
-        // Settings and the store found by one of their keywords go straight to what was typed. "Uninstall" is no app to look for.
+        // Settings and the store found by one of their keywords go straight to what was typed. "Uninstall" is no app to look for,
+        // and neither is "unins", which finds the store as well.
         const words = launcher.runnerModel.query.trim().toLowerCase();
         const asked = row >= 0 && currentItem ? asking[currentItem.app] : undefined;
-        if (asked !== undefined && !currentItem.Accessible.name.toLowerCase().includes(words) && !/install|remove|program/.test(words)) {
+        const own = /install|remove|program/.test(words) || asked && itself.some(word => word.startsWith(words));
+        if (asked !== undefined && !own && !currentItem.Accessible.name.toLowerCase().includes(words)) {
             System.Shell.start(currentItem.app.replace(".desktop", ""), [asked + words]);
             launcher.close();
             return;

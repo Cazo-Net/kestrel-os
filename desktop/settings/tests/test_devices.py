@@ -165,6 +165,18 @@ class Printers(unittest.TestCase):
             admin.printer("add", "Paper_only", "ipp://192.0.2.8/ipp/print")
             self.assertNotIn("Paper", file.read_text())
 
+    def test_nothing_is_left_of_a_printer_that_did_not_work(self):
+        admin, did = helper("admin"), []
+
+        def run(*command, check=True):
+            did.append(command)
+            return mock.Mock(returncode=int("-v" in command and command[0] == "lpadmin"), stdout="")
+        with mock.patch.object(admin, "run", run), mock.patch.object(admin, "scanner") as scanner:
+            with self.assertRaises(SystemExit):
+                admin.printer("add", "Acme", "ipp://192.0.2.9/ipp/print")
+        self.assertEqual(did[-1], ("lpadmin", "-x", "Acme"))
+        scanner.assert_not_called()
+
     def test_nothing_strange_reaches_cups(self):
         admin = helper("admin")
         with mock.patch.object(admin, "run") as run:

@@ -55,6 +55,15 @@ QString PlacesModel::removable(const QUrl &folder) const
 	return {};
 }
 
+void PlacesModel::keep(const QString &name, const QUrl &folder)
+{
+	for (int row = 0; row < rowCount(); ++row) {
+		if (url(index(row, 0)).matches(folder, QUrl::StripTrailingSlash))
+			return;
+	}
+	addPlace(name, folder, QStringLiteral("folder-remote"));
+}
+
 QString PlacesModel::plain(const QString &message)
 {
 	// Both come from tools below KDE, in English also on a German computer
