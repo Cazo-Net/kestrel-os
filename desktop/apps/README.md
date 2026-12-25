@@ -302,7 +302,10 @@ Valcon finds out how it runs, gets what is missing and opens it, behind the seal
   the same file once more.
 - **Your programs and games** has everything that ran from a file. Programs have their place in the Start menu too. The card of an
   installer that added no program says so.
-- A folder with one likely program opens that one. With several, the hub asks which.
+- A folder with one likely program opens that one. With several, the hub asks which. In a folder where all kinds of files lie, such as
+  Downloads, it asks as soon as there are two, and lists installers too. The program sees all of the folder that you chose, also when it
+  lies further down in it, as in many games. A program for Windows that you pick alone sees its own folder only if something there belongs
+  to it.
 - A double-click on a file shows the store's page first, where one click on **Run it** is your yes to a file from outside. After
   that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
 - What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a program that
@@ -324,8 +327,9 @@ buttons do. A picked file is read apart from the window, so the window stays awa
 
 Tried on 25 December 2026 in containers without a network, in the end inside a Plasma session on Wayland, with the real Wine 11.0 and
 GE-Proton11-19 behind the seal and with real programs: Notepad++ 8.7.5, Eraser 6.2, BCUninstaller 5.8.2, Alacritty 0.14.0, and the AppImage
-of Electrum 4.5.8. The archives of Wine and Proton came from a folder in place of their makers' servers. Not tried: a real computer, a
-graphics card, sound, a game, and a download from the makers' servers through the hub.
+of Electrum 4.5.8. An installer in seven parts, as large games come, was made with Inno Setup 6.3.3 for this. The archives of Wine and
+Proton came from a folder in place of their makers' servers. Not tried: a real computer, a graphics card, sound, a game, a real stick with
+FAT or exFAT (another folder over which Linux lays no copy stood in for it), and a download from the makers' servers through the hub.
 
 ### Programs for Windows
 
@@ -343,7 +347,10 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
   My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
   its settings and files when it changes. The first start after a change takes some seconds longer.
-- The installer of a newer version offers to update the app that is here, which keeps its settings.
+- The installer of a newer version offers to update the app that is here, which keeps its settings. A program that lies ready in a folder
+  of its own stays an app of its own.
+- An installer that came as several files, such as `setup_game.exe` with `setup_game-1.bin`, finds them where they were downloaded, and
+  sees nothing else there.
 - If a program can't start because a file is missing, you are told which one.
 - **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
   10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
@@ -357,10 +364,11 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 Each program lives behind a seal of its own (`valcon_windows/seal.py`, with bubblewrap). It has its own small
 Windows and sees one folder of yours, `~/Windows`, which is its Documents, Downloads, Music, Pictures and Videos. What it saves on
 its Desktop is moved there when it closes. It sees no other
-files, no client folders, no passwords, no other programs, and no other program's Windows. If it needs the files beside it, it can
-read that one folder, and what it writes there goes into a copy. This is never offered for your home folder itself, for folders
-where all kinds of files lie, such as Downloads, or for clients' folders. A filter keeps it from rare parts of the
-kernel. What comes out of the seal, such as names and icons, is treated as hostile.
+files, no client folders, no passwords, no other programs, and no other program's Windows. If it needs the files beside it, or you
+chose it in the hub with a folder, it can read that one folder, and what it writes there goes into a copy. This is never offered for
+your home folder itself, for folders where all kinds of files lie, such as Downloads, or for clients' folders. Linux can't lay such a copy
+over a folder on a stick with FAT or exFAT: a program from there runs too, but can't write beside itself, and a message says so the
+first time. A filter keeps it from rare parts of the kernel. What comes out of the seal, such as names and icons, is treated as hostile.
 
 What the seal does not cover:
 

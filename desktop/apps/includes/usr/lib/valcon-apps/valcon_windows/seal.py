@@ -134,11 +134,11 @@ def screen_key():
     return str(copy)
 
 
-def command(support, home, argv, shared=None, file=None, folder=None, changes=None, screen=False, net=None, door=None):
+def command(support, home, argv, shared=None, files=(), folder=None, changes=None, fixed=False, screen=False, net=None, door=None):
     """The command that runs argv behind the seal.
 
-    home is this program's own home folder. file is shown alone, or with everything in folder. What the program writes
-    into that folder goes to changes, or is forgotten, but never into the user's folder. net is the folder with Microsoft's .NET.
+    home is this program's own home folder. files are shown alone, or everything in folder is. What the program writes into that folder
+    goes to changes, or is forgotten, but never into the user's folder. fixed: it can't write there at all. net is the folder with Microsoft's .NET.
     What it writes to the door is a wish to open a web page.
     """
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
@@ -159,14 +159,17 @@ def command(support, home, argv, shared=None, file=None, folder=None, changes=No
         args += ["--ro-bind", str(door), DOOR, "--ro-bind-try", LINK, "/usr/bin/xdg-open"]
     if shared:
         args += ["--bind", str(shared), SHARED]
-    if folder and changes:
+    if folder and fixed:
+        args += ["--ro-bind", str(folder), FOLDER]
+    elif folder and changes:
         for part in ("new", "work"):
             (changes / part).mkdir(parents=True, exist_ok=True)
         args += ["--overlay-src", str(folder), "--overlay", str(changes / "new"), str(changes / "work"), FOLDER]
     elif folder:
         args += ["--overlay-src", str(folder), "--tmp-overlay", FOLDER]
-    elif file:
-        args += ["--ro-bind", str(file), f"{FILE}/{pathlib.Path(file).name}"]
+    else:
+        for file in files:
+            args += ["--ro-bind", str(file), f"{FILE}/{pathlib.Path(file).name}"]
     if screen:
         args += ["--share-net"]
         for device in ("dri", "ntsync", "nvidiactl", "nvidia-modeset", *(f"nvidia{n}" for n in range(4))):

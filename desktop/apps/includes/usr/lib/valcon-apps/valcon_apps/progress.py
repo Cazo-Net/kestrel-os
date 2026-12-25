@@ -277,10 +277,10 @@ def words(note):
     return clean(note.get("name", "")) or "App", sentence
 
 
-def failed(title, text, file=None):
+def failed(title, text, file=None, folder=None):
     """What a start that did not run leaves in the app's own notes (its app.json, as "failed"), for the hub to list until one runs:
-    the words that were said, when, and the file that was opened, if it was one."""
-    return {"title": clean(title, 120), "text": clean(text, 400), "time": int(time.time()), "file": str(file or "")}
+    the words that were said, when, and the file that was opened, if it was one, with the folder that it saw."""
+    return {"title": clean(title, 120), "text": clean(text, 400), "time": int(time.time()), "file": str(file or ""), "folder": str(folder or "")}
 
 
 def failure(known):
@@ -290,7 +290,9 @@ def failure(known):
         return None
     if type(note.get("time")) not in (int, float) or not 0 <= note["time"] < 1e11 or len(note["file"]) > 4096:
         return None
-    return {"title": clean(note["title"], 120), "text": clean(note["text"], 400), "time": note["time"], "file": note["file"]}
+    folder = note.get("folder")   # an older Valcon did not keep it
+    return {"title": clean(note["title"], 120), "text": clean(note["text"], 400), "time": note["time"], "file": note["file"],
+            "folder": folder if type(folder) is str and len(folder) <= 4096 else ""}
 
 
 def unwind_on_stop():

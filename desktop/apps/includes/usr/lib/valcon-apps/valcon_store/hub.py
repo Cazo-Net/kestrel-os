@@ -31,7 +31,7 @@ EAGER = 5         # seconds after a pick in which the hub looks four times a sec
 SOON = .2         # seconds after which the hub says that it is still reading a picked file; nobody notices less
 ENDINGS = (".exe", ".msi", ".appimage")   # what counts as a program when a folder is picked
 OTHERS = (".deb", ".flatpakref", ".rpm", ".snap", ".apk", ".dmg", ".pkg", ".msix", ".appx")   # further files that the store has something to say about
-DEEP, MOST, SHOWN = 2, 3000, 8   # how far into a picked folder the hub looks, how many entries it reads there, and how many programs it offers
+DEEP, MOST, SHOWN = 2, 3000, 60   # how far into a picked folder the hub looks, how many entries it reads there, and how many programs it offers
 # Beside a game there are programs that only repair, remove or report. Nobody picks a folder to run those.
 HELPERS = re.compile(r"unins|setup|install|redist|dxsetup|dxwebsetup|directx|dotnet|oalinst|prereq|crash|report|update|elevat|helper|subprocess|notification|cleanup", re.I)
 GAME_SHOPS = ("com.valvesoftware.steam", "com.heroicgameslauncher.hgl")
@@ -47,9 +47,9 @@ def command(side):
     return store().WINDOWS if side == "windows" else store().LINUX
 
 
-def programs_in(folder):
+def programs_in(folder, own=True):
     """The programs in a folder: (how deep, path), the nearest and largest first. It looks a little into the folders below, follows no link,
-    and stops reading a folder with thousands of files."""
+    and stops reading a folder with thousands of files. own: it is the folder of a program, so an installer in it is only a helper."""
     found, places, seen = [], [(0, str(folder))], 0
     while places and seen < MOST:
         depth, place = places.pop(0)
@@ -70,11 +70,11 @@ def programs_in(folder):
         except OSError:
             continue
     runs = []
-    for depth, _size, path in sorted(found)[:60]:   # each of them is read, so not all of a folder with hundreds
+    for depth, _size, path in sorted(found)[:SHOWN]:   # each of them is read, so not all of a folder with hundreds
         facts = ways_to_run.look(path)
         if facts and "stop" not in facts:
             runs.append((depth, path))
-    return [(depth, path) for depth, path in runs if not HELPERS.search(Path(path).stem)] or runs
+    return own and [(depth, path) for depth, path in runs if not HELPERS.search(Path(path).stem)] or runs
 
 
 def icon_of(side, path=""):
@@ -191,8 +191,8 @@ class Hub:
     def hub_start(self):
         """Once, when the window is made."""
         # What was picked here and has not ended: (side, key) -> its name, when it was started, if its start was seen, and the command while it
-        # waits for Windows support. looking: the picked files that are still being read, and since when.
-        self.picked, self.looking, self.eager = {}, {}, 0
+        # waits for Windows support. looking: the picked files that are still being read, and since when. folders: the folder that a file was picked with.
+        self.picked, self.looking, self.folders, self.eager = {}, {}, {}, 0
         self.reader = Reader(self)
         self.reader.done.connect(self.hub_looked)
         self.setAcceptDrops(True)
@@ -232,7 +232,7 @@ class Hub:
             for side, app, kept in failed:
                 name = ui.plain(app.name, 60)
                 title, text = ui.plain(kept["title"], 120), ui.plain(kept["text"], 400)
-                again = [look.Pill("Try again", lambda file=kept["file"]: self.pick(file), wary=True)] if kept["file"] and os.path.isfile(kept["file"]) else []
+                again = [look.Pill("Try again", lambda kept=kept: self.pick(kept["file"], kept["folder"]), wary=True)] if kept["file"] and os.path.isfile(kept["file"]) else []
                 page.add(Row(self.hub_icon(side, app.key), title if name in title else name, text if name in title else f"{title}. {text}", *again,
                              look.Pill("Forget", lambda side=side, key=app.key: self.forget(side, key), wary=True)))
         mine = sorted((a for a in self.windows if a["offers"][0]["ref"] != "support"), key=lambda a: a["name"].lower())
@@ -382,30 +382,38 @@ class Hub:
         facts = windows_file.look(path)
         if not facts or "stop" in facts:
             return ("ask",)
-        key = windows_file.key(path)
-        app, old = for_windows.of_file(path), for_windows.older(path)
+        key, part = windows_file.key(path), windows_file.beside(path)
+        app, old, sees = for_windows.of_file(path), for_windows.older(path), self.sees(path, part)
         if app.known.get("programs"):   # it is installed: its program opens, and not its installer once more
             return "run", "windows", app.key, app.name, ["start", app.key, str(app.first)]
-        name = self.called(app, path)
-        if app.known.get("worked"):
-            return ("run", "windows", app.key, name, ["open", "--key", key, path]) if for_windows.opens_at_once(path) else ("ask",)
+        name, picked = self.called(app, path), sees if "--from" in sees else []
+        if app.known.get("worked"):   # it sees as much as the last time, or all of the folder that it was picked with now
+            return ("run", "windows", app.key, name, ["open", "--key", key, *picked, path]) if picked or for_windows.opens_at_once(path) else ("ask",)
         kind, apps = self.native(path)
-        if kind == "known" or kind == "same" and apps or app.known.get("missing") or (self.guarded(path) if guard is None else guard):
+        lacks = app.known.get("missing") and not (picked and (progress.failure(app.known) or {}).get("folder") != picked[1])   # now it sees more than when it failed
+        if kind == "known" or kind == "same" and apps or lacks or (self.guarded(path) if guard is None else guard):
+            return ("ask",)
+        if part and not sees:
             return ("ask",)
         if old:   # a newer installer of an app that is here: it keeps its settings
-            return "run", "windows", old.key, old.name, ["open", "--key", key, "--update", old.key, path]
-        part = windows_file.beside(path)
-        if part and not for_windows.may_show_folder(path):
-            return ("ask",)
-        return "run", "windows", app.key, name, ["open", "--key", key, *(["--with-folder"] if part else []), path]
+            return "run", "windows", old.key, old.name, ["open", "--key", key, "--update", old.key, *sees, path]
+        return "run", "windows", app.key, name, ["open", "--key", key, *sees, path]
 
-    def pick(self, path):
-        """The user chose this file or folder in the hub: open it, with a question only where there has to be one."""
+    def sees(self, path, part):
+        """What a program for Windows is to see besides itself, as words for the command. If it was picked with a folder, that is all of it, wherever in there
+        the program lies: many games keep their program some folders deeper than its data, and who picks a folder has said that they belong together.
+        Else it is its own folder, if part of it lies there and nothing but it does."""
+        if (folder := self.folders.get(path)) and (folder := for_windows.picked_with(path, folder)):
+            return ["--from", str(folder)]
+        return ["--with-folder"] if part and for_windows.may_show_folder(path) else []
+
+    def pick(self, path, folder=""):
+        """The user chose this file or folder in the hub: open it, with a question only where there has to be one. folder: the one that the file was found in."""
         path = os.path.abspath(path)
         if os.path.isdir(path):
             self.pick_folder(path)
         elif path not in self.looking:   # a second click while it is being read changes nothing
-            self.looking[path] = time.monotonic()
+            self.looking[path], self.folders[path] = time.monotonic(), folder
             threading.Thread(target=self.hub_read, args=(path,), daemon=True).start()
             QTimer.singleShot(int(SOON * 1000) + 20, lambda: path in self.looking and self.hub_front())
 
@@ -501,19 +509,21 @@ class Hub:
         self.notice.say(f"It belongs to the client {ui.plain(folder.name, 40)}", "It opens in the client's workspace, apart from your files and other clients.")
 
     def pick_folder(self, folder):
-        """A folder was picked: if one program in it is the likely one, that opens. Else the user says which."""
+        """A folder was picked: if one program in it is the likely one, that opens. Else the user says which, as in a folder like Downloads, where
+        all kinds of files lie."""
         if of := ways_to_run.client(folder):
             self.open_client(of)
             return
-        found = programs_in(folder)
+        own = for_windows.may_show(Path(folder).resolve())
+        found = programs_in(folder, own)
         if not found:
             self.notice.say("No program in this folder", "Programs for Windows end in .exe or .msi, and those for Linux in .AppImage.")
             return
-        nearest = [path for depth, path in found if depth == found[0][0]]
+        nearest = [path for depth, path in found if not own or depth == found[0][0]]
         if len(nearest) == 1:
-            self.pick(nearest[0])
+            self.pick(nearest[0], folder)
         else:
-            self.show_choice(folder, [path for _depth, path in found][:SHOWN])
+            self.show_choice(folder, [path for _depth, path in found])
 
     def show_choice(self, folder, paths):
         page = look.Page("choice")
@@ -527,7 +537,7 @@ class Hub:
                 size = 0
             words = f"{'In “' + inside + '”, ' if inside else ''}{f'{size / 1e6:.0f} MB' if size >= 1e6 else f'{max(1, size // 1000)} KB'}"
             page.add(Row(icon_of("windows" if path.lower().endswith((".exe", ".msi")) else "linux"), os.path.basename(path), words,
-                         look.Pill("Open", lambda path=path: self.pick(path))))
+                         look.Pill("Open", lambda path=path: self.pick(path, folder))))
         page.column.addStretch(1)
         self.show_page(page, keep=True)
 

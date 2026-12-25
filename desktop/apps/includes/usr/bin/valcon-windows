@@ -1,9 +1,10 @@
 #!/usr/bin/python3 -I
 """Programs for Windows. Matjon and the Start menu call this; each program runs apart from your files.
 
-    valcon-windows open [--with-folder] FILE    run a program or an installer
-    valcon-windows open --update APP FILE       run an installer that updates an app
-    valcon-windows open --key KEY ...           the same two, but only if it is still the file that the store showed
+    valcon-windows open [--with-folder] FILE    run a program or an installer, which sees what lies beside it if you say so
+    valcon-windows open --from FOLDER FILE      the same, and it sees all of this folder, in which it lies somewhere
+    valcon-windows open --update APP ...        the same with an installer that updates an app
+    valcon-windows open --key KEY ...           the same, but only if it is still the file that the store showed
     valcon-windows start APP NUMBER             run a program that an installer has added
     valcon-windows open|start --with WHAT ...   the same, from now on with "wine" or "proton", or "best": Valcon chooses
     valcon-windows stop APP                     end an app, whatever its start is doing
@@ -13,6 +14,7 @@
     valcon-windows remove APP | --all           delete an app, or Windows support with all apps
 """
 import json
+import os
 import sys
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
@@ -52,11 +54,12 @@ def short(job, done):
 
 
 def main(words):
-    shown, choice = "", None
-    if words[:1] in (["open"], ["start"]) and words[1:2] == ["--with"] and len(words) > 3 and words[2] in apps.CHOICES:
-        choice, words = words[2], [words[0], *words[3:]]
-    if words[:2] == ["open", "--key"] and len(words) > 3:
-        words, shown = ["open", *words[3:]], words[2]
+    said = {}
+    while len(words) > 3 and (words[0] == "open" and words[1] in ("--key", "--update", "--from") or
+                              words[0] in ("open", "start") and words[1] == "--with" and words[2] in apps.CHOICES):
+        said[words[1]], words = words[2], [words[0], *words[3:]]
+    if words[:2] == ["open", "--with-folder"] and len(words) == 3:
+        said["--from"], words = os.path.dirname(os.path.realpath(words[2])), ["open", words[2]]
     match words:
         case ["add"]:
             return work(support.add)
@@ -72,12 +75,10 @@ def main(words):
             return short(lambda: apps.stop(key), "{} was stopped.")
         case ["forget", key]:
             return short(lambda: apps.forget(key), "{} is forgotten.")
-        case ["open", *how, path] if how in ([], ["--with-folder"]):
-            job = lambda: apps.open_file(path, bool(how), key=shown, choice=choice)
-        case ["open", "--update", key, path]:
-            job = lambda: apps.open_file(path, into=key, key=shown, choice=choice)
+        case ["open", path]:
+            job = lambda: apps.open_file(path, said.get("--from"), said.get("--update"), said.get("--key", ""), said.get("--with"))
         case ["start", key, number] if number.isdigit():
-            job = lambda: (choice and apps.choose(key, choice), apps.start(key, int(number)))[1]
+            job = lambda: ("--with" in said and apps.choose(key, said["--with"]), apps.start(key, int(number)))[1]
         case _:
             print(__doc__.strip(), file=sys.stderr)
             return 2
