@@ -206,6 +206,7 @@ class Sides(QWidget):
         self.line.setSpacing(gap)
         for part in (first, second):
             self.line.addWidget(part)
+        self.line.addStretch(0)
 
     def minimumSizeHint(self):
         return QSize(max(self.line.itemAt(i).minimumSize().width() for i in (0, 1)), 0)
@@ -215,6 +216,7 @@ class Sides(QWidget):
         self.line.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
         for i, share in enumerate(self.shares):
             self.line.setStretch(i, share if wide else 0)
+        self.line.setStretch(2, 0 if wide else 1)       # room that is left over stands below both, not between them
         super().resizeEvent(event)
 
 
