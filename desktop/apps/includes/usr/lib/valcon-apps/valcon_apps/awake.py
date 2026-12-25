@@ -13,10 +13,16 @@ SLEEP, SCREEN = "org.freedesktop.PowerManagement.Inhibit", "org.freedesktop.Scre
 PLACES = {SLEEP: "/org/freedesktop/PowerManagement/Inhibit", SCREEN: "/ScreenSaver"}
 
 
+def gio():
+    """Only when it is needed: loading it takes 40 ms, and most apps start without holding anything."""
+    from gi.repository import Gio, GLib
+    return Gio, GLib
+
+
 @functools.cache
 def bus():
     """One connection for the whole program, because KDE takes everything back when it closes."""
-    from gi.repository import Gio   # not above: loading it would hold up the start of every app that has an Awake
+    Gio, _ = gio()
     return Gio.bus_get_sync(Gio.BusType.SESSION)
 
 
@@ -38,7 +44,7 @@ class Awake:
     def keep(self, why, until=None):
         """Hold until this file can be read or, without one, until the program is stopped. KDE's power service forgets
         who asked when it starts again, for example after a crash, so this asks it again then."""
-        from gi.repository import Gio, GLib
+        Gio, GLib = gio()
 
         def again(*_):
             self.number = None
@@ -51,7 +57,7 @@ class Awake:
         loop.run()
 
     def ask(self, method, types, *values):
-        from gi.repository import Gio, GLib
+        Gio, GLib = gio()
         try:
             answer = bus().call_sync(self.what, PLACES[self.what], self.what, method, GLib.Variant(types, values), None,
                                      Gio.DBusCallFlags.NONE, 5000, None)

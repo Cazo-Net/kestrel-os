@@ -57,6 +57,96 @@ def size(mode):
     return mode["size"]["width"], mode["size"]["height"]
 
 
+def area(screen):
+    """Where a screen lies on the desktop and how large it is there: x, y, width, height."""
+    mode, place = shown_mode(screen), screen["pos"]
+    if not screen["enabled"] or mode is None:
+        return place["x"], place["y"], 0, 0
+    wide, high = size(mode)
+    if screen["rotation"] in (2, 8):
+        wide, high = high, wide
+    return place["x"], place["y"], int(wide / screen["scale"] + .5), int(high / screen["scale"] + .5)
+
+
+def common(a, b):
+    """How much two areas overlap from left to right and from top to bottom. A gap is negative."""
+    return min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]), min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+
+
+def reachable(areas):
+    """The screens that the pointer can get to from the first one. One point in common is not enough."""
+    found = [*areas][:1]
+    for name in found:   # grows while it runs
+        found += [n for n in areas if n not in found and min(shared := common(areas[name], areas[n])) >= 0 and max(shared) > 0]
+    return found
+
+
+def bring_back(areas):
+    """Move the screens that lost touch along the edge they shared, until they lie beside another one again."""
+    while len(near := reachable(areas)) < len(areas):
+        lost = {n: areas[n] for n in areas if n not in near}
+        group = reachable(lost)
+        ways = []
+        for mine in group:
+            for other in near:
+                a, b = areas[mine], areas[other]
+                shared = common(a, b)
+                for along in 0, 1:                 # 1: they stand side by side, so this one moves up or down
+                    if shared[1 - along] != 0:
+                        continue
+                    most = min(a[2 + along], b[2 + along])
+                    while most > 0:                # less than the whole edge, where another screen is in the way
+                        step = most - shared[along]
+                        if a[along] > b[along]:
+                            step = -step
+                        moved = {n: tuple(v + step * (i == along) for i, v in enumerate(areas[n])) for n in group}
+                        if not any(min(common(place, areas[n])) > 0 for place in moved.values() for n in near):
+                            ways.append((abs(step), moved))
+                            break
+                        most //= 2
+        if not ways:                               # no edge in common: put them at the right end, like a new screen
+            end = max((areas[n] for n in near), key=lambda place: place[0] + place[2])
+            first = min((areas[n] for n in group), key=lambda place: place[0])
+            right, down = end[0] + end[2] - first[0], end[1] - first[1]
+            ways = [(0, {n: (areas[n][0] + right, areas[n][1] + down, *areas[n][2:]) for n in group})]
+        areas.update(min(ways, key=lambda way: way[0])[1])
+
+
+def side_by_side(everything, name, new):
+    """Changes that keep the screens beside each other when the one with this name gets new values. KWin leaves
+    the others where they are, and the pointer can't cross a gap between two screens."""
+    screen = next(s for s in everything if s["name"] == name)
+    others = {s["name"]: area(s) for s in everything if s["enabled"] and s is not screen}
+    if new.get("enabled"):
+        x, y, wide, _high = max(others.values(), key=lambda place: place[0] + place[2], default=(0, 0, 0, 0))
+        return [f"output.{name}.position.{x + wide},{y}"]
+    x, y, wide, high = before = area(screen)
+    _x, _y, new_wide, new_high = after = area({**screen, **new})
+    areas = {name: after} if new_wide else {}
+    for other, (left, top, *extent) in others.items():
+        areas[other] = (left + (new_wide - wide if left >= x + wide else 0), top + (new_high - high if top >= y + high else 0), *extent)
+    if len(reachable({name: before, **others})) == len(others) + 1:
+        bring_back(areas)
+    return [f"output.{other}.position.{areas[other][0]},{areas[other][1]}" for other in others if areas[other] != others[other]]
+
+
+def as_now(everything):
+    """Changes that bring back how the screens are now."""
+    changes = []
+    for screen in everything:
+        name = f"output.{screen['name']}"
+        if not screen["enabled"]:
+            changes.append(f"{name}.disable")
+            continue
+        changes += [f"{name}.enable", f"{name}.mode.{screen['currentModeId']}", f"{name}.scale.{screen['scale']}",
+                    f"{name}.rotation.{TURN_NAMES.get(screen['rotation'], 'none')}", f"{name}.position.{screen['pos']['x']},{screen['pos']['y']}"]
+        if screen.get("vrrPolicy") in VARY_NAMES:
+            changes.append(f"{name}.vrrpolicy.{VARY_NAMES[screen['vrrPolicy']]}")
+    # The main screen is the first one. A screen that was off has lost its place in this order.
+    order = sorted((s for s in everything if s["enabled"]), key=lambda s: s["priority"])
+    return changes + [f"output.{screen['name']}.priority.{i}" for i, screen in enumerate(order, 1)]
+
+
 def lights():
     """[(id, name, percent)] of the screens whose brightness can change."""
     found = []
@@ -217,13 +307,13 @@ class Display(Page):
                     "scale": card.row("Size of everything", "", Choice(), words="scale zoom dpi hidpi bigger text"),
                     "turn": card.row("Rotation", "", Choice(TURNS), words="orientation portrait landscape", advanced=True)}
             name = screen["name"]
-            rows["on"].control.chosen.connect(lambda on, n=name: self.try_out(f"output.{n}.{'enable' if on else 'disable'}"))
+            rows["on"].control.chosen.connect(lambda on, n=name: self.try_out(n, "enable" if on else "disable", enabled=on))
             rows["main"].control.chosen.connect(lambda _on, n=name: self.change(lambda: doctor(f"output.{n}.primary")))
             rows["size"].control.chosen.connect(lambda v, n=name: self.set_size(n, v))
-            rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.mode.{v}"))
-            rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.vrrpolicy.{v}"))
-            rows["scale"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.scale.{v}"))
-            rows["turn"].control.chosen.connect(lambda v, n=name: self.try_out(f"output.{n}.rotation.{TURN_NAMES[v]}"))
+            rows["rate"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"mode.{v}", currentModeId=v))
+            rows["vary"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"vrrpolicy.{v}"))
+            rows["scale"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"scale.{v}", scale=v))
+            rows["turn"].control.chosen.connect(lambda v, n=name: self.try_out(n, f"rotation.{TURN_NAMES[v]}", rotation=v))
             self.screens.append(rows)
             card.arrange()
 
@@ -262,20 +352,13 @@ class Display(Page):
     def set_size(self, name, wanted):
         screen = next(rows["screen"] for rows in self.screens if rows["screen"]["name"] == name)
         best = max((m for m in screen["modes"] if size(m) == tuple(wanted)), key=lambda m: m["refreshRate"] or 0)
-        self.try_out(f"output.{name}.mode.{best['id']}")
+        self.try_out(name, f"mode.{best['id']}", currentModeId=best["id"])
 
-    def try_out(self, change):
-        """Make a change to the screens and take it back unless the user confirms that the picture is good."""
-        before = []
-        for rows in self.screens:
-            old = rows["screen"]
-            if old["enabled"]:
-                name = f"output.{old['name']}"
-                before += [f"{name}.enable", f"{name}.mode.{old['currentModeId']}", f"{name}.scale.{old['scale']}",
-                           f"{name}.rotation.{TURN_NAMES.get(old['rotation'], 'none')}", f"{name}.position.{old['pos']['x']},{old['pos']['y']}"]
-                if old.get("vrrPolicy") in VARY_NAMES:
-                    before.append(f"{name}.vrrpolicy.{VARY_NAMES[old['vrrPolicy']]}")
-        self.change(lambda: doctor(change), then=lambda _done: self.confirm(before))
+    def try_out(self, name, change, **new):
+        """Make a change to a screen and take it back unless the user confirms that the picture is good."""
+        everything = [rows["screen"] for rows in self.screens]
+        changes = [f"output.{name}.{change}", *side_by_side(everything, name, new)]
+        self.change(lambda: doctor(*changes), then=lambda _done: self.confirm(as_now(everything)))
 
     def confirm(self, before):
         box = QMessageBox(QMessageBox.Icon.Question, "Valcon Settings", "Keep these screen settings?", parent=self)

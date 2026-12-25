@@ -120,7 +120,7 @@ def put(source, target):
 
 def download(url, checksum, target):
     """Get a file and make sure that it is the one with this SHA-256 checksum. That is None if its maker changes it at any time."""
-    import urllib.request   # not above: it would hold up every window that uses this file
+    import urllib.request   # here, because it takes 10 ms, and most programs that use this module never download
     digest, done, told = hashlib.sha256(), 0, 0
     try:
         with urllib.request.urlopen(url, timeout=60) as source, open(target, "wb") as file:

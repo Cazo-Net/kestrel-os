@@ -12,4 +12,11 @@ case " $* " in
 	*" -iserver"*|*" -interactsh-server"*) ;;
 	*) [ -n "$NUCLEI_CALLBACKS" ] || set -- -no-interactsh "$@" ;;
 esac
-exec /usr/lib/valcon/nuclei "$@"
+# Browser checks use Valcon's Chromium. Without this, nuclei downloads one.
+case " $* " in *" -headless "*|*" --headless "*) set -- -system-chrome "$@" ;; esac
+@OWN_DNS@
+[ -n "$dns" ] || exec /usr/lib/valcon/nuclei "$@"
+# Nuclei wants a file. This one is only open for it, so nothing is left behind.
+exec /usr/lib/valcon/nuclei -r /dev/fd/9 "$@" 9<<-END
+	$(echo "$dns" | tr , '\n')
+END

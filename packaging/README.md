@@ -29,16 +29,27 @@ After going back, `valcon-undo` refuses exactly the versions that were undone, t
 system gets the next `valcon-system` all the same, and these packages when `~valcon1` was counted up, or after
 `valcon-undo allow`.
 
+The apps and the parts of the desktop in C++ (`desktop/apps/native`, and `decoration`, `files`, `games`, `minimize`, `rescue`,
+`screencast`, `screenshot`, `style` and `system` in `desktop/desktops/kde`) are compiled again when one of their files changed. That
+needs the packages in `desktop/apps/build-packages.list` and `desktop/desktops/kde/build-packages.list`, from the same Debian 13
+as the image. A new part needs a line in `update-files.sh`.
+
+KDE's programs in `desktop/desktops/kde/apps` are packages of their own, and share `look.h`, `look.cpp` and `shape.h` with
+Valcon's apps. When one of these changes, raise the number after `~valcon` in `desktop/desktops/kde/apps/build.sh`, build
+the four packages with it, and put them into `OUT`. `update-files.sh` stops until the number is raised.
+
 `update-files.sh` stops at a change that an update can't carry yet: a build hook, a file in `/etc`, a file that belongs
-to a Debian package, a compiled or generated part of the desktop, or a file that was taken away. Such a change needs a
+to a Debian package, a generated part of the desktop, or a file that was taken away. Such a change needs a
 way of its own in `valcon-system.postinst`, or a package of its own.
 
 ## Test it
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
+    tests/test_update_files.sh                          # update-files.sh stops at a change that an update can't carry
     ../desktop/tests/update_test.py Valcon.vmdk OUT     # a ready-made machine from before the update, in QEMU
+    ../desktop/tests/update_test.py Valcon.vmdk OUT --before EARLIER    # the same, from the update before
 
-The second one installs the update from a server on this computer, restarts, and goes back to before it.
+The third one installs the update from a server on this computer, restarts, and goes back to before it.
 Without KVM it takes about an hour. Debian's servers stay out of it, so put
 the Debian packages that `update-files.sh --needs` names into `OUT` first.
 

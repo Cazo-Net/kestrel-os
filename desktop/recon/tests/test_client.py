@@ -267,6 +267,19 @@ class Window(Base):
         self.client.forget_clipboard.assert_called_once()
         self.assertEqual(self.told, [])
 
+    def test_a_second_start_shows_the_open_window(self):
+        from valcon_apps import single
+        if not single.QDBusConnection.sessionBus().isConnected():
+            self.skipTest("needs a session bus")
+        w, bus = self.window, single.QDBusConnection.sessionBus().interface()
+        name = "com.cazonet." + self.client.door_name(self.root / "acme").replace("-", ".")
+        for _ in range(2):    # the name is given back, and can be taken again
+            w.open(self.root / "acme")
+            self.assertTrue(bus.isServiceRegistered(name).value())
+            w.close_space()
+            self.assertFalse(bus.isServiceRegistered(name).value())
+        self.assertEqual(self.told, [])
+
     def test_workspace_or_screen_dies(self):
         w = self.window
         for part in ("process", "screen"):

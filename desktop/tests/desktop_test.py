@@ -257,7 +257,7 @@ def main():
         rc, out = vm.run("systemctl is-active valcon-background.target firewalld; ls /etc/systemd/system/valcon-background.target.wants | wc -l; "
                          "ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/graphical.target.wants"
                          " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|thermald|udisks|unattended'")
-        check("Services that can wait start after the login screen", out.split() == ["active", "active", "7"], " ".join(out.split()))
+        check("Services that can wait start after the login screen", out.split() == ["active", "active", "8"], " ".join(out.split()))
         rc, out = vm.run("journalctl --user -b -o cat -u plasma-ksplash.service")
         check("The loading screen stays until the bars are there", rc == 0 and "Finished" in out and "bars came in time" not in out, out[-200:])
         # A desktop that redraws itself while nothing happens fills a processor and empties a battery.

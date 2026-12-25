@@ -599,7 +599,7 @@ class TestWindow(unittest.TestCase):
             self.shot("appimage")
             self.pill("Run it").click()
             self.pill("Run it with your files").click()
-            self.assertEqual([s[1][-3:-1] for s in started], [["open", "--apart"], ["open", "--with-my-files"]])
+            self.assertEqual([[*s[1][-5:-3], *s[1][-2:-1]] for s in started], [["open", "--key", "--apart"], ["open", "--key", "--with-my-files"]])
             said = come("Unheard_1.0.AppImage", app)
             self.assertNotIn("up to date", said)
             self.assertEqual(self.cards(), {})
@@ -620,7 +620,7 @@ class TestWindow(unittest.TestCase):
                     self.pill("Install this file").click()
                     self.wait()
                     remember.assert_called_with("good-tool")
-                self.assertEqual(self.log()[-1], f"package {place / 'x.deb'}")
+                self.assertEqual(self.log()[-1], f"package {place / 'x.deb'} {window.for_linux.key_of(place / 'x.deb')}")
         # They are among the user's apps, and can be removed there.
         mine = window.for_linux.App("a" * 24)
         mine.place.mkdir(parents=True)

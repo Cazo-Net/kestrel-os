@@ -354,6 +354,8 @@ def play(links):
             sys.exit(subprocess.run([steam.COMMAND, *links]).returncode)  # it only hands them over
         if not launcher.ready() or launcher is proton and not links:
             window(f"--{launcher.KEY}")  # it gets it first, or asks which game
+        if launcher in (HEROIC, GEFORCENOW) and launcher.showing():
+            sys.exit(launcher.hand_over(links))  # the "play" that opened it still waits for its end
         frames.prepare()
         started = time.monotonic()
         code = launcher.run(links)

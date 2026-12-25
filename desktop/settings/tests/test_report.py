@@ -17,6 +17,7 @@ PROGRAM = HERE.parents[1] / "includes/usr/lib/valcon-settings"
 PROGRAM = PROGRAM if PROGRAM.exists() else pathlib.Path("/usr/lib/valcon-settings")
 sys.path.insert(0, str(PROGRAM))
 sys.path.insert(1, "/usr/lib/valcon")   # the shared look
+sys.path.append(str(HERE.parents[2] / "installer/includes/usr/share/valcon"))   # the check of the hardware
 sys.dont_write_bytecode = True
 import report  # noqa: E402
 
@@ -75,7 +76,9 @@ class Report(unittest.TestCase):
 
     def test_whole_file(self):
         found = '{"crashes": [{"time": 5, "who": "gimp", "text": "crashed for robin", "times": 3}], "errors": [], "others": {"nuclei": 4}}'
+        parts = "", [("Other devices", "unsure", "No driver is in use for: robin's phone.")]
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(report, "private_words", return_value={"robin"}), \
+                mock.patch.object(report, "works", return_value=parts), \
                 mock.patch.object(report, "may_read", return_value=True), mock.patch.object(report, "as_root", return_value=found), \
                 mock.patch.object(report.QStandardPaths, "writableLocation", return_value=folder):
             path = report.write()
@@ -83,6 +86,7 @@ class Report(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertIn("gimp: crashed for [name] (3 times)", text)
         self.assertIn("nuclei: 4", text)
+        self.assertIn("Can't tell: Other devices. No driver is in use for: [name]'s phone.", text)
         self.assertRegex(text, r"Processor: \S+")
         self.assertIsNone(re.search(r"robin", text))
 
