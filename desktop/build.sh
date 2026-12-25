@@ -236,6 +236,8 @@ if [ "${TOOLS:-0}" = 1 ]; then
 	[ -d "$out/tools" ] || { echo "Build the tools first, see tools/README.md" >&2; exit 1; }
 	mkdir -p "$c/packages.chroot"
 	cp "$out"/tools/*.deb "$c/packages.chroot/"
+	# Not the empty packages with the tools' old names. Those are for the systems that have a tool under such a name.
+	grep '^[^#]' "$here/tools/packaging.list" | cut -d'|' -f4 | while read -r old; do rm -f "$c/packages.chroot/${old}_"*.deb; done
 	cp "$here/tools/packages.list" "$c/package-lists/tools.list.chroot"
 	cp "$here/tools/0600-tools.hook.chroot" "$c/hooks/normal/"
 	chmod +x "$c/hooks/normal/0600-tools.hook.chroot"

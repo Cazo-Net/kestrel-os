@@ -6,8 +6,10 @@
 # Run it as root on a clean Debian 13 system: a container, or the chroot that
 # ../build.sh makes. It installs compilers there, so don't run it on your own machine.
 #
-# OUTPUT_DIR gets one valcon-TOOL package for each tool, a valcon-tools package that
+# OUTPUT_DIR gets one package for each tool, under the tool's own name, a valcon-tools package that
 # depends on all of them, and in sources/ the source code of the programs compiled here.
+# packaging.list has the names and the numbers after the versions. An empty package with the old name
+# valcon-TOOL comes with each, for the systems that have the tool under that name.
 # Some of their libraries have licences that require it from whoever gives out an image.
 # With TOOL arguments, only those packages are built.
 #
@@ -26,7 +28,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 1 ] || { sed -n '2,23s/^# \?//p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,25s/^# \?//p' "$0"; exit 2; }
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 shift
@@ -64,38 +66,8 @@ tool() {
 	IFS='|' read -r _ _ source version pin licence origin purpose <<<"$line"
 }
 
-# package NAME VERSION DEPENDS ROOT: make valcon-NAME from the files in ROOT
-package() {
-	local name=$1 version=$2 depends=$3 root=$4 clash= over=
-	# Debian has its own, older packages of these two, with the same command.
-	case $name in ffuf|gobuster) clash=$name ;; esac
-	# Systems from before 25 December 2026 have Debian's package of these. An update removes no
-	# packages, so ours only takes over the command.
-	case $name in gitleaks|sqlmap) over=$name ;; esac
-	mkdir -p "$root/DEBIAN"
-	{
-		echo "Package: valcon-$name"
-		echo "Version: $version"
-		echo "Architecture: amd64"
-		echo "Maintainer: CAZO NET <https://github.com/Cazo-Net/valcon-os>"
-		# As dpkg counts it. "du" gives what this disk needs, which is not the same in every build.
-		echo "Installed-Size: $(find "$root" -path "$root/DEBIAN" -prune -o -type f -printf '%s\n' -o -printf '1024\n' |
-			awk '{size += int(($1 + 1023) / 1024)} END {print size}')"
-		[ -z "$depends" ] || echo "Depends: $depends"
-		[ -z "$clash" ] || printf 'Provides: %s\nConflicts: %s\nReplaces: %s\n' $clash $clash $clash
-		[ -z "$over" ] || echo "Replaces: $over"
-		echo "Section: net"
-		echo "Priority: optional"
-		echo "Homepage: ${homepage:-https://github.com/Cazo-Net/valcon-os}"
-		echo "Description: $purpose"
-		echo " Packaged for Valcon OS. Licence: $licence."
-	} > "$root/DEBIAN/control"
-	chmod -R u+rwX,go+rX,go-w "$root"
-	find "$root" -newermt "@$SOURCE_DATE_EPOCH" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
-	rm -f "$out/valcon-${name}_"*.deb
-	dpkg-deb --root-owner-group -Zxz --build "$root" "$out" >/dev/null
-	say "built valcon-$name $version"
-}
+# package and build_meta, which write the packages
+. "$here/package.sh"
 
 # licences FROM TO: copy every licence and notice file in FROM to TO, keeping the paths
 licences() {
@@ -204,13 +176,14 @@ own_dns() {
 }
 
 build_go() {
-	local name=$1 module sub dir root docs deps=libc6 revision= flags=
+	local name=$1 module sub dir root docs deps=libc6 flags=
 	tool "$name"
+	packaging "$name"
 	# "origin" is the module path plus the directory of the command inside it.
 	module=${origin%%/cmd/*}
 	sub=.${origin#"$module"}
 	dir=$work/src-$name root=$work/root-$name
-	docs=$root/usr/share/doc/valcon-$name
+	docs=$root/usr/share/doc/$pkg
 	homepage=https://$(cut -d/ -f1-3 <<<"$module")
 
 	# Otherwise it doesn't know its version.
@@ -243,13 +216,11 @@ build_go() {
 		nuclei)
 			# Use the packaged templates unless the user chose a folder, and don't
 			# contact the update server at every start.
-			deps="$deps, valcon-nuclei-templates"
+			deps="$deps, nuclei-templates"
 			own_dns nuclei.sh nuclei "$root" ;;
 	esac
 	case $name in naabu|dnsx|httpx|katana) own_dns own-dns-tool.sh "$name" "$root" ;; esac
-	# The number after the version rises when only our own part of a package or its libraries change.
-	case $name in naabu|dnsx|httpx|katana|nuclei|gau|gowitness) revision=-1 ;; esac
-	package "$name" "$version$revision" "$deps" "$root"
+	package "$name" "$version" "$deps" "$root"
 	save_source "$name" "$version" "$dir"
 	chmod -R u+w "$dir"
 	rm -rf "$dir" "$root"
@@ -300,23 +271,23 @@ build_seclists() {
 	cp -r "$src/LICENSE" "$src/Discovery" "$src/Passwords" "$root/usr/share/seclists/"
 	# The largest lists would add hundreds of megabytes and take days to run.
 	find "$root" -type f -size +10M -printf 'left out: %P (%s bytes)\n' -delete
-	package seclists "$version-1" "" "$root"
+	package seclists "$version" "" "$root"
 	rm -rf "$root"
 }
 
 build_sqlmap() {
-	local root=$work/root-sqlmap dir=/usr/share/valcon-sqlmap
+	local root=$work/root-sqlmap dir=/usr/share/sqlmap
 	checkout sqlmap
 	homepage=https://sqlmap.org
-	mkdir -p "$root$dir" "$root/usr/bin" "$root/usr/share/doc/valcon-sqlmap" "$root/DEBIAN"
+	mkdir -p "$root$dir" "$root/usr/bin" "$root/usr/share/doc/sqlmap" "$root/DEBIAN"
 	cp -r "$src"/{data,extra,lib,plugins,tamper,thirdparty,sqlmap.py,sqlmapapi.py,sqlmapapi.yaml,sqlmap.conf} "$root$dir/"
-	cp "$src/LICENSE" "$src/doc/AUTHORS" "$src/doc/THIRD-PARTY.md" "$root/usr/share/doc/valcon-sqlmap/"
+	cp "$src/LICENSE" "$src/doc/AUTHORS" "$src/doc/THIRD-PARTY.md" "$root/usr/share/doc/sqlmap/"
 	# Debian has no command "python".
 	grep -rlZ '^#!/usr/bin/env python$' "$root$dir" | xargs -0 sed -i '1s,.*,#!/usr/bin/python3,'
 	ln -s "$dir/sqlmap.py" "$root/usr/bin/sqlmap"
 	# Compiled once, or it would start slowly each time.
-	printf '#!/bin/sh\nset -e\npy3compile -p valcon-sqlmap %s\n' "$dir" > "$root/DEBIAN/postinst"
-	printf '#!/bin/sh\nset -e\npy3clean -p valcon-sqlmap %s\n' "$dir" > "$root/DEBIAN/prerm"
+	printf '#!/bin/sh\nset -e\npy3compile -p sqlmap %s\n' "$dir" > "$root/DEBIAN/postinst"
+	printf '#!/bin/sh\nset -e\npy3clean -p sqlmap %s\n' "$dir" > "$root/DEBIAN/prerm"
 	chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm"
 	package sqlmap "$version" "python3, python3-magic" "$root"
 	# The source of the compiled database functions that it includes.
@@ -377,13 +348,13 @@ build_msfconsole() {
 		sed "s/@COMMAND@/$command/" "$here/metasploit.sh" > "$root/usr/bin/$command"
 		chmod 755 "$root/usr/bin/$command"
 	done
-	package msfconsole "$version-1" "ruby, ruby-bundler, libpcap0.8t64, libpq5, libsqlite3-0, libyaml-0-2, zlib1g" "$root"
+	package msfconsole "$version" "ruby, ruby-bundler, libpcap0.8t64, libpq5, libsqlite3-0, libyaml-0-2, zlib1g" "$root"
 	# The package has the source of its other GPL and LGPL programs in external/source.
-	save_git_source msfconsole-sharphound-1.1.0 https://github.com/SpecterOps/SharpHound \
+	save_git_source metasploit-framework-sharphound-1.1.0 https://github.com/SpecterOps/SharpHound \
 		22e5985802c510ad9dc0864d2dd8b476d14248d1
-	save_git_source msfconsole-sharphoundcommon-2.1.0 https://github.com/SpecterOps/SharpHoundCommon \
+	save_git_source metasploit-framework-sharphoundcommon-2.1.0 https://github.com/SpecterOps/SharpHoundCommon \
 		a13a94c4c2c2d6df3fbf55b6dd456dd50851bc08
-	save_git_source msfconsole-udfhack https://github.com/sqlmapproject/udfhack \
+	save_git_source metasploit-framework-udfhack https://github.com/sqlmapproject/udfhack \
 		90b4f771681cc1fbc6cc8bc4189327ba9e5324c9
 	rm -rf "$root"
 }
@@ -419,9 +390,9 @@ build_bloodhound() {
 			-X $pkg/version.majorVersion=${v[0]} -X $pkg/version.minorVersion=${v[1]} \
 			-X $pkg/version.patchVersion=${v[2]}" "./cmd/api/src/cmd/bhapi"
 		check_flaws bloodhound ./cmd/api/src/cmd/bhapi
-		mkdir -p "$root/usr/share/doc/valcon-bloodhound/licences"
-		cp LICENSE "$root/usr/share/doc/valcon-bloodhound/licences/"
-		go_licences "$lib/bhapi" "$dir" "$root/usr/share/doc/valcon-bloodhound/licences"
+		mkdir -p "$root/usr/share/doc/bloodhound/licences"
+		cp LICENSE "$root/usr/share/doc/bloodhound/licences/"
+		go_licences "$lib/bhapi" "$dir" "$root/usr/share/doc/bloodhound/licences"
 	)
 	install -m 755 "$here/bloodhound/bloodhound.sh" "$root/usr/bin/bloodhound"
 	install -m 755 "$here/bloodhound/setup.sh" "$lib/setup"
@@ -431,98 +402,13 @@ build_bloodhound() {
 	mkdir -p "$root/DEBIAN"
 	printf '#!/bin/sh\nset -e\nsystemd-sysusers bloodhound.conf\n' > "$root/DEBIAN/postinst"
 	chmod 755 "$root/DEBIAN/postinst"
-	package bloodhound "${version#v}-1" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
+	package bloodhound "${version#v}" "postgresql, openssl, systemd, curl, xdg-utils" "$root"
 	save_source bloodhound "${version#v}" "$dir"
 	save_git_source bloodhound-sharphound-2.18.0 https://github.com/SpecterOps/SharpHound \
 		d82326c2a0ac068a87718c7ad7f214a4f0969c53
 	save_git_source bloodhound-sharphoundcommon-4.9.2 https://github.com/SpecterOps/SharpHoundCommon \
 		96f54e8d39f1c69c0f56011f169811089a04d7fc
 	rm -rf "$root" "$dir"
-}
-
-# valcon-tools: depends on everything, and adds the "tools" list and the menu entries.
-build_meta() {
-	local root=$work/root-tools stage name source run icon file
-	# Debian's dirsearch needs the first one but does not say so. The rest are for test.py.
-	local depends=", python3-pkg-resources, python3, openssl, dnsmasq-base, bubblewrap"
-	mkdir -p "$root/usr/bin" "$root/usr/share/valcon-tools" "$root/usr/share/applications" \
-		"$root/usr/share/desktop-directories" "$root/etc/xdg/menus/applications-merged"
-	cp "$here/tools.list" "$here/examples.list" "$here/test.py" "$root/usr/share/valcon-tools/"
-	cp -r "$here/netexec" "$root/usr/share/valcon-tools/"
-	install -m 755 "$here/valcon-tools.sh" "$root/usr/bin/valcon-tools"
-	cp "$here/valcon-tools.menu" "$root/etc/xdg/menus/applications-merged/"
-	while IFS='|' read -r stage name source _ _ _ origin purpose; do
-		[[ $stage =~ ^[A-Z] ]] && [ "$name" != sharphound ] || continue    # inside valcon-bloodhound
-		case $source in debian) depends="$depends, $origin" ;; *) depends="$depends, valcon-$name" ;; esac
-		[ "$stage" != Data ] || continue
-		case $name in
-			zaproxy) run=zaproxy ;;
-			bloodhound) run="konsole -e bloodhound" ;;
-			msfconsole) run="konsole -e msfconsole" ;;
-			wireshark) continue ;;   # Debian ships its own GUI launcher, org.wireshark.Wireshark.desktop
-			*) run="konsole -e valcon-tool-window $name" ;;
-		esac
-		# The tool's own icon, from the icon theme. A tool without one that may be passed on shows the terminal's.
-		icon=utilities-terminal
-		for file in "$here/../desktops/kde/icons/brands/$name".*; do
-			[ ! -e "$file" ] || icon=valcon-tool-$name
-		done
-		printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=%s\nCategories=X-Valcon-%s;\n' \
-			"$name" "$purpose" "$run" "$icon" "$stage" > "$root/usr/share/applications/valcon-$name.desktop"
-	done < "$here/tools.list"
-	# Helper and one-click-install scripts.
-	for s in valcon-tool-window valcon-hashcat valcon-hashcat-backend valcon-get-caido valcon-get-netexec; do
-		install -m 755 "$here/scripts/$s" "$root/usr/bin/$s"
-	done
-	# Maltego's licence does not allow others to distribute it.
-	printf '[Desktop Entry]\nType=Application\nName=Get Maltego\nComment=%s\nExec=xdg-open %s\nIcon=internet-web-browser\nCategories=X-Valcon-Discover;\n' \
-		"Download Maltego from its maker and install it under your own account" \
-		https://www.maltego.com/downloads/ > "$root/usr/share/applications/valcon-get-maltego.desktop"
-	# Caido is not free software: Valcon cannot ship it, but its licence allows this download.
-	printf '[Desktop Entry]\nType=Application\nName=Get Caido\nComment=%s\nExec=konsole --hold -e valcon-get-caido\nIcon=utilities-terminal\nCategories=X-Valcon-Validate;\n' \
-		"Install Caido, a web security proxy, from its maker" \
-		> "$root/usr/share/applications/valcon-get-caido.desktop"
-	# NetExec is free and open, but bundles Windows helpers Valcon may not redistribute.
-	printf '[Desktop Entry]\nType=Application\nName=Get NetExec\nComment=%s\nExec=konsole --hold -e valcon-get-netexec\nIcon=valcon-tool-netexec\nCategories=X-Valcon-Crack;\n' \
-		"Install NetExec (network execution, nxc) from its own source" \
-		> "$root/usr/share/applications/valcon-get-netexec.desktop"
-	# A placeholder that provides opencl-icd, so Hashcat installs without pulling pocl, its
-	# large (about 600 MB) processor backend. valcon-hashcat-backend installs pocl on demand;
-	# a graphics card driver brings its own backend.
-	local oroot=$work/root-opencl
-	mkdir -p "$oroot/DEBIAN" "$oroot/usr/share/doc/valcon-opencl-icd"
-	cat > "$oroot/usr/share/doc/valcon-opencl-icd/README" <<-'END'
-		This package installs nothing but the OpenCL loader. It exists so Hashcat can be
-		installed without pocl, its large processor backend. Install that backend with
-		valcon-hashcat-backend, or use a graphics card driver, which brings its own.
-	END
-	cat > "$oroot/DEBIAN/control" <<-END
-		Package: valcon-opencl-icd
-		Version: 1.0
-		Architecture: amd64
-		Maintainer: CAZO NET <https://github.com/Cazo-Net/valcon-os>
-		Provides: opencl-icd
-		Depends: ocl-icd-libopencl1
-		Section: libs
-		Priority: optional
-		Description: Lets Hashcat install without its large processor backend
-		 Hashcat needs an OpenCL backend. This satisfies that dependency without installing
-		 pocl (about 600 MB). Install the backend with valcon-hashcat-backend, or use a
-		 graphics card driver, which brings its own.
-	END
-	rm -f "$out/valcon-opencl-icd_"*.deb
-	dpkg-deb --root-owner-group -Zxz --build "$oroot" "$out" >/dev/null
-	say "built valcon-opencl-icd 1.0"
-	# tshark for Wireshark on the command line; the opencl placeholder for Hashcat; the
-	# rest is for the one-click installers above.
-	depends="$depends, tshark, valcon-opencl-icd, python3-venv, python3-netifaces, git, curl, openssl"
-	for stage in Discover Scan Validate Capture Crack; do
-		printf '[Desktop Entry]\nType=Directory\nName=%s\nIcon=folder\n' "$stage" \
-			> "$root/usr/share/desktop-directories/valcon-$stage.directory"
-	done
-	purpose="Attack surface tools for Valcon OS" licence="see each package" homepage=
-	package tools "$(cat "$here/../../VERSION" | tr - '~')${VERSION_SUFFIX:-}" "${depends#, }" "$root"
-	rm -rf "$root"
 }
 
 say "installing compilers"
@@ -536,6 +422,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends golang-go gcc g++ make git ca-certificates curl jq \
 	cpio xz-utils libpcap-dev ruby ruby-dev ruby-bundler libpq-dev libsqlite3-dev libyaml-dev \
 	zlib1g-dev libssl-dev libffi-dev pkgconf >/dev/null
+check_debian
 
 # The large downloads don't need the compiler, so they run beside the Go builds.
 jobs=()

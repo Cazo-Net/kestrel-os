@@ -29,6 +29,12 @@ TOOLS = pathlib.Path(__file__).resolve().parents[1] / "desktop/tools/tools.list"
 RELEASE = 13    # of Debian
 # Programs that Valcon builds from the source of Debian's next version, under a name of its own.
 RENAMED = {"valcon-ai-runtime": ("llama.cpp", "1:")}
+MAKERS = ("CAZO NET <", "Valcon OS <")     # of the packages that Valcon builds itself
+
+
+def ours(package):
+    """Did Valcon build this package? A tool has the name that its makers gave it, like Debian's own package of it, so the name can't tell."""
+    return package["Package"].startswith("valcon-") or package.get("Maintainer", "").startswith(MAKERS)
 
 
 def key(version):
@@ -105,6 +111,8 @@ def debian(system, folder):
             if not package["Status"].endswith(" installed"):
                 continue
             name, version = package["Package"], package["Version"]
+            if ours(package) and name not in RENAMED and "Source" not in package:
+                continue     # Debian's list is about Debian's own package of that name. libraries() looks inside ours.
             if source := re.fullmatch(r"(\S+)(?: \((.+)\))?", package.get("Source", "")):
                 name, version = source[1], source[2] or version
             if name in RENAMED:
@@ -130,8 +138,10 @@ def libraries(system):
     """What is inside the programs that don't come from Debian: {kind: {(library, version): files}}."""
     found = {kind: collections.defaultdict(set) for kind in ("Go", "Maven", "PyPI", "RubyGems")}
     theirs = set()
+    with open(system / "var/lib/dpkg/status", errors="replace") as status:
+        own = {package["Package"] for package in apt_pkg.TagFile(status) if ours(package)}
     for file in (system / "var/lib/dpkg/info").glob("*.list"):
-        if not file.name.startswith("valcon-"):
+        if file.name[:-5].partition(":")[0] not in own:
             theirs.update(file.read_text(errors="replace").splitlines())
 
     def java(data, where, depth=0):
