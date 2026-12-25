@@ -116,7 +116,13 @@ change(home / "contents/ui/FolderView.qml", (r"(?<=function linkHere\(sourceUrl\
 
 """),
        # The place of a drop counts from the whole desktop, and the icons use only a part of it.
-       (r"mapToItem\(gridView.contentItem, x, y\);(?=\n *var leftEdge)", "root.fullRepresentationItem.mapToItem(gridView.contentItem, x, y);"))
+       (r"mapToItem\(gridView.contentItem, x, y\);(?=\n *var leftEdge)", "root.fullRepresentationItem.mapToItem(gridView.contentItem, x, y);"),
+       # Plasma guesses where the pointer held the icon, and with icons at the right the icon then lands one place beside it.
+       # The middle of the icon goes as far as the pointer did. An icon that is new here comes under the pointer.
+       (r"itemX = dropPos\.x \+ [^\n]*\n *itemY = [^\n]*", """const held = listener.dragX === -1 ? null : gridView.itemAtIndex(from);
+                    const start = listener.mapToItem(gridView.contentItem, listener.dragX, listener.dragY);
+                    itemX = dropPos.x + (held ? held.x + held.width / 2 - start.x : 0);
+                    itemY = dropPos.y + (held ? held.y + held.height / 2 - start.y : 0);"""))
 # An application's icon is a link to its .desktop file. It needs no arrow and no slanted name.
 # The names stand on a small plate of our own, which is also there without 3D graphics, and in the theme's color.
 change(home / "contents/ui/FolderItemDelegate.qml",
