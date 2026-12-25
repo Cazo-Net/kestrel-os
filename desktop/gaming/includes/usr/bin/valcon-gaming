@@ -359,6 +359,8 @@ def ending(launcher, code, started, killed):
         return ""
     if out_of_memory() > killed:
         return "-memory"
+    if launcher is proton and code == proton.MISSING:
+        return "-missing"
     if launcher is proton:  # before a game's first start, its small Windows is made, and that takes a while
         started = time.monotonic() if proton.since is None else proton.since
     if time.monotonic() - started < 20:

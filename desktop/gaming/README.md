@@ -166,6 +166,11 @@ you have as an installer or a folder, and Blizzard's through Battle.net, such as
 - The frame limit, full power and the screen that stays on work for these games too. **Close it** ends
   a game that hangs.
 
+- **Valcon sets three things** in each game's Windows, before the first start and again when Proton changes: its usual font is drawn like
+  Arial and not like Times, Java draws text with contrast, and videos in XviD and DivX find Proton's decoder. They are `SETTINGS` in
+  [proton.py](includes/usr/lib/valcon-gaming/proton.py). This adds about 7 seconds to the start, once.
+- **If a part of Windows is missing** that a game needs, the window says so. Proton itself says nothing then.
+
 - **Easy Anti-Cheat and BattlEye** need Valve's part for Linux beside Proton, if the game's maker allows Linux at all. Steam finds
   it for its own games. For games from files, Valcon looks for the anti-cheat in the game's folder, says if the part is missing, and opens
   Steam to get it, so that it comes from Valve and stays up to date. Then Valcon tells Proton where it is. If the game's maker doesn't allow
@@ -256,6 +261,10 @@ work account, **Fortnite's beta for Linux** says whether yours qualifies:
 - No driver is signed on the computer itself, so not with NVIDIA's driver. AMD and Intel cards are fine.
 - No key was added to this computer that Epic doesn't know, also none that is left over from a driver. Valcon names the first one. `mokutil --export`
   writes each of them to a file, and `sudo mokutil --delete FILE` takes one away at the next start.
+
+Players report two more conditions, which Epic's page for Linux doesn't name: Linux 7.3 or newer, and a processor with AVX-512
+(the flag `avx512f`). Where this computer lacks one, the window says so as a warning and still offers the start, because it is a report.
+Valcon's usual start has Linux 7.3; its start with the older Linux 6.12 doesn't.
 
 If all of that is so, **Restart for them** adds a start with the options that Epic asks for on
 Debian, and chooses it for the next restart only. Later, it stands in the start menu as **Valcon OS

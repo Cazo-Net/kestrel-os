@@ -59,7 +59,8 @@ class Reading(unittest.TestCase):
             self.assertFalse(d.on_battery(folder))
 
     def test_only_when_a_month_has_passed(self):
-        for finished, battery, expected in ((0, False, 1), (0, True, 0), (d.time.time() - 86400, False, 0), (d.time.time() - 31 * 86400, False, 1)):
+        for finished, battery, expected in ((0, False, 1), (0, True, 0), (d.time.time() - 86400, False, 0), (d.time.time() - 31 * 86400, False, 1),
+                                           (d.time.time() + 365 * 86400, False, 1)):   # the clock was wrong then
             with mock.patch.object(d, "check") as check, mock.patch.object(d, "remind"), mock.patch.object(d, "possible", return_value=True), \
                     mock.patch.object(d, "load", return_value={"finished": finished}), mock.patch.object(d, "on_battery", return_value=battery), \
                     mock.patch.object(d.os, "geteuid", return_value=0), mock.patch.dict(d.os.environ), mock.patch.object(sys, "argv", ["x", "auto"]):

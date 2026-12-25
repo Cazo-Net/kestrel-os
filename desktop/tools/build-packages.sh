@@ -13,6 +13,7 @@
 #
 # SNAPSHOT, such as 20261224T000000Z, takes Debian's compilers and libraries as they were at that time. Start
 # from a container that is not newer. The same commit then gives the same packages, see ../README.md.
+# OUTPUT_DIR/snapshot names it. With another SNAPSHOT than the packages already there, build all tools.
 #
 # VERSION_SUFFIX is added to the version of valcon-tools, as in ../../packaging/build-packages.sh.
 #
@@ -26,7 +27,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 1 ] || { sed -n '2,23s/^# \?//p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,24s/^# \?//p' "$0"; exit 2; }
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 shift
@@ -55,6 +56,15 @@ govulncheck=golang.org/x/vuln/cmd/govulncheck@v1.11.0
 wanted() { [ "$only" = "  " ] || [[ $only == *" $1 "* ]]; }
 say() { echo "=== $*"; }
 die() { echo "build-packages.sh: $*" >&2; exit 1; }
+
+# OUTPUT_DIR/snapshot says which time of Debian every package in OUTPUT_DIR is from. ../build.sh only takes
+# them into an image of the same time.
+if [ "$(cat "$out/snapshot" 2>/dev/null || true)" != "${SNAPSHOT:-}" ] && compgen -G "$out/*.deb" >/dev/null; then
+	[ "$only" = "  " ] ||
+		die "the packages in $out are from SNAPSHOT=$(cat "$out/snapshot" 2>/dev/null || echo unknown), not ${SNAPSHOT:-(none)}: build all of them again"
+	rm -f "$out"/*.deb
+fi
+echo "${SNAPSHOT:-}" > "$out/snapshot"
 
 # tool NAME: read its line of tools.list into $source $version $pin $licence $origin $purpose
 tool() {

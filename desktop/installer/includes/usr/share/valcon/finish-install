@@ -42,19 +42,6 @@ if [ "$firmware" = efi ]; then
 	echo "grub-efi-amd64 grub2/force_efi_extra_removable boolean $extra" | debconf-set-selections
 	apt-get install -y "$packages"/grub-efi-amd64_*.deb
 	apt-mark manual grub-efi-amd64-signed shim-signed >/dev/null
-	if $extra; then
-		grub-install --target=x86_64-efi --force-extra-removable
-	else
-		grub-install --target=x86_64-efi
-	fi
-	# Debian's signed GRUB always reads its first file from EFI/debian. Point it at this
-	# system. Replace the file of an earlier Valcon, whose partition can be gone, but leave
-	# the file of a Debian that is already on the computer alone.
-	first=/boot/efi/EFI/debian/grub.cfg
-	if [ ! -e $first ] || grep -q "^# Written by Valcon" $first; then
-		mkdir -p /boot/efi/EFI/debian
-		{ echo "# Written by Valcon's installer"; cat /boot/efi/EFI/valcon/grub.cfg; } > $first
-	fi
 else
 	if [ -n "$disk" ]; then
 		# Updates write GRUB to the same disk, so name it in a way that can't change.
@@ -66,7 +53,6 @@ else
 		echo "grub-pc grub-pc/install_devices_empty boolean true" | debconf-set-selections
 	fi
 	apt-get install -y "$packages"/grub-pc_*.deb
-	[ -z "$disk" ] || grub-install --target=i386-pc "$disk"
 fi
 
 # Beside Windows, keep the clock in local time as Windows expects, or each system would show
@@ -87,8 +73,10 @@ systemctl enable unattended-upgrades.service
 apt-get purge -y calamares live-boot live-boot-initramfs-tools live-config live-config-systemd user-setup
 apt-get autoremove --purge -y
 dpkg-divert --local --rename --remove /usr/share/applications/calamares.desktop
-rm /usr/sbin/sfdisk
-dpkg-divert --local --rename --remove /usr/sbin/sfdisk
+for tool in sfdisk ntfsresize; do
+	rm /usr/sbin/$tool
+	dpkg-divert --local --rename --remove /usr/sbin/$tool
+done
 rm -rf /etc/calamares /usr/lib/calamares "$packages" /usr/lib/live /var/lib/live /etc/live \
 	/usr/bin/install-valcon /usr/share/applications/io.calamares.calamares.desktop /usr/share/valcon/installer-bin \
 	/usr/share/valcon/windows_disks.py \
@@ -99,4 +87,31 @@ rm -rf /etc/calamares /usr/lib/calamares "$packages" /usr/lib/live /var/lib/live
 
 update-initramfs -u -k all
 update-grub
+sync
+
+# From here on the computer starts with GRUB. That comes last, when the start menu is on the disk: after
+# a power cut before this, Windows still starts by itself.
+if [ "$firmware" = efi ]; then
+	set -- --target=x86_64-efi
+	! $extra || set -- "$@" --force-extra-removable
+	grub-install --no-nvram "$@"
+	# Debian's signed GRUB always reads its first file from EFI/debian. Point it at this
+	# system. Replace the file of an earlier Valcon, whose partition can be gone, but leave
+	# the file of a Debian that is already on the computer alone. A power cut can leave an empty one.
+	first=/boot/efi/EFI/debian/grub.cfg
+	if [ ! -s $first ] || grep -q "^# Written by Valcon" $first; then
+		mkdir -p /boot/efi/EFI/debian
+		{ echo "# Written by Valcon's installer"; cat /boot/efi/EFI/valcon/grub.cfg; } > $first
+	fi
+	sync
+	sync $first	# for FAT, the line above can leave the files in the disk's own memory
+	# Now that these files are on the disk, name Valcon to the firmware. The entry of Windows stays.
+	for old in $(efibootmgr | sed -n 's/^Boot\([0-9A-F]*\)\*\{0,1\} valcon\t.*/\1/p'); do
+		efibootmgr --quiet --delete-bootnum --bootnum "$old"
+	done
+	set -- $(lsblk --noheadings --raw --output PKNAME,PARTN "$(findmnt --noheadings --output SOURCE /boot/efi)")
+	efibootmgr --quiet --create --disk "/dev/$1" --part "$2" --label valcon --loader '\EFI\valcon\shimx64.efi'
+elif [ -n "$disk" ]; then
+	grub-install --target=i386-pc "$disk"
+fi
 sync

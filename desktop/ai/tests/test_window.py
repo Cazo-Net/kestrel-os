@@ -39,6 +39,9 @@ class Scripted:
         progress(40)
         return self
 
+    def means(self, question, asked):
+        return 0
+
     def fits(self, question, title, text):
         return 0
 

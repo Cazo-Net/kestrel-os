@@ -106,6 +106,8 @@ class CompanyNetwork(Form):
         if path.lower().endswith((".p12", ".pfx")):
             self.key = path
             self.way.show_value("tls")
+            if self.known.get("servers"):   # the profile still says how to recognize the network
+                self.known |= {"method": "tls", "inner": ""}
             said = f"Personal certificate: {pathlib.Path(path).name}"
         else:
             try:
@@ -194,6 +196,9 @@ def address(typed):
 
 
 def installed(kind):
+    # An earlier version left out the package that signs in with a user name.
+    if kind == "ikev2" and not pathlib.Path("/usr/lib/ipsec/plugins/libstrongswan-eap-mschapv2.so").exists():
+        return False
     return pathlib.Path(f"/usr/lib/NetworkManager/VPN/nm-{company.VPNS[kind][1].rpartition('.')[2]}-service.name").exists()
 
 

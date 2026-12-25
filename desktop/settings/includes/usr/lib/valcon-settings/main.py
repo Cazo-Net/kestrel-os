@@ -6,7 +6,7 @@ import sys
 
 sys.path[:0] = os.path.dirname(os.path.abspath(__file__)), "/usr/lib/valcon"  # -I leaves the first one out
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
 from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
@@ -72,7 +72,7 @@ class Window(QWidget):
         side.addLayout(bottom)
         self.left = QWidget()
         self.left.setLayout(side)
-        self.wide_left = max(beside(ICONS), beside([self.label.text()], 86))
+        self.wide_left = self.measure_left()
         self.left.setFixedWidth(self.wide_left)
 
         self.stack = QStackedWidget()
@@ -130,6 +130,15 @@ class Window(QWidget):
         if self.narrow != (event.size().width() < 800):
             self.narrow = not self.narrow
         self.fit()
+
+    def measure_left(self):
+        return max(beside(ICONS), beside([self.label.text()], 86))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:   # another text size
+            self.wide_left = self.measure_left()
+            self.fit()
 
     def edge(self):
         """The free room at both sides of a page, so that it stays in the middle of a wide window."""

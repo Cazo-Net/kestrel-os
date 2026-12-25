@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for ntfsresize while the installer is there. With this library a power cut in the middle
+# leaves the files of Windows whole.
+LD_PRELOAD=/usr/share/valcon/installer-bin/ntfs-order.so exec /usr/sbin/ntfsresize.distrib "$@"

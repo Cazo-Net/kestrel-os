@@ -85,15 +85,17 @@ STATE = re.compile(r"\bhow (?:much|many|full|long|big)\b|\bwhich (?:process|prog
                    r"\bwhat(?:.?s| is| are) (?:my|this computer.?s|the)\b.*\b(?:ip|address|kernel|version|uptime|hostname|cpu|processor|memory)\b|"
                    r"\bwhy is (?:my|the|this) (?:disk|memory|ram|cpu|processor|computer|system|laptop|pc)\b|\brun \d+\b", re.I)
 FILE = re.compile(r"(?<![\w-])([\w-]+)\.(?:log|txt|json|xml|csv|conf|pcap|py|sh|pdf|docx?|zip|gz|apk|bin)\b", re.I)
-GENERAL = re.compile(r"\W*(?:what(?:.?s| is| are| does)|how (?:does|do)|difference)\b(?:\W+\w+){1,9}\W*", re.I)  # "what is SSRF?"
+GENERAL = re.compile(r"\W*(?:what(?:.?s| is| are| does)|how (?:does|do)|difference)\b(?!\W+(?:i|we|you)\b)(?:\W+\w+){1,9}\W*", re.I)  # "what is SSRF?"
 ABOUT = re.compile(r"\bvalcon\b|\bthis (?:os|distro|system|desktop)\b", re.I)
 EXPLAIN = re.compile(r"\W*(?:(?:please|can you|could you)\s+)?(?:explain|explain (?:it|this|that|more)|guess|answer anyway)(?:\s+please)?\W*", re.I)
 MORE = 'Not what you meant? Ask it in other words, or say "explain" in the chat: then the language model answers, slower and with mistakes.'
 GUESS = 'Or say "explain" in the chat: then the language model tries, slower and with mistakes.'
-YES = 0.9  # how sure the model has to be that a part answers the question
+YES, CERTAIN = 0.9, 0.99  # how sure the model has to be that a part answers the question, and to look at no other part
 PICK = re.compile(r"\W*(?:number |no\.? ?|#)?([1-4])\W*", re.I)
 MEMORY = ("This comes from the language model's own memory, not from Valcon's documentation or this computer. It can be wrong, so check it "
           "before you rely on it.")
+WORDS = ("These are the language model's own words. It read parts of Valcon's documentation for them, but it can misread those or add "
+         "something. Check it before you rely on it.")
 DECLINED = "The user declined. Do not suggest it again unless they ask. Ask what they would prefer."
 
 
@@ -155,6 +157,7 @@ class Chat:
         self.look = look.Look(personal)  # one undo list, whichever client folder is open
         self.looked = None  # the question that was answered from the documentation, without the model
         self.offered = []  # the parts of the documentation to pick from by number
+        self.once = False  # one question from the command line: nobody can type a number or "explain" after it
         self.said = ""  # what the user typed, to tell which files they named
         self.question = ""
         self.start()
@@ -210,7 +213,6 @@ class Chat:
             if self.documented(question, before):
                 return
         self.looked, self.offered = None, []
-        known_well = not GENERAL.fullmatch(question) and bool(knowledge.find(question, knowledge.FOLDER, before)[0])
         for number in knowledge.cves(question)[:3]:
             if not knowledge.record(number):  # the model may answer from memory all the same
                 self.ui.say(f"Valcon has no record of {number} on this computer. Anything said about it comes from the "
@@ -225,7 +227,7 @@ class Chat:
         if self.settings["effort"] == "low":
             content += f"\n\n{QUICK}"
         self.messages.append({"role": "user", "content": content})
-        reminded, refused, looked = False, {}, bool(games.notes(question)) or known_well
+        reminded, refused, looked = False, {}, bool(games.notes(question))
         thinking, longest, steps = self.effort()
         for step in range(steps + 1):
             self.trim()
@@ -243,7 +245,7 @@ class Chat:
                     self.ui.say("It ran out of room before it could answer. Ask a narrower question, or choose a lower effort.")
                 self.check(text)
                 if text.strip() and not looked and not WISH.match(question) and not self.goes_on(question):
-                    self.ui.say(MEMORY)
+                    self.ui.say(WORDS if known else MEMORY)
                 self.messages.append(message)
                 if PROMISE.search(text) and not reminded and step < steps:
                     reminded = True  # a small model sometimes announces a step and then stops
@@ -283,13 +285,23 @@ class Chat:
             question, before = self.looked
             best = self.offered[int(number[1]) - 1]
         else:
-            best, self.offered = self.look_up(question, before)
+            try:
+                best, self.offered = self.always(question), []
+            except KeyboardInterrupt:
+                self.ui.say("(stopped)")
+                return True
+            if not best:
+                best, self.offered = self.look_up(question, before)
             if not best and self.offered:
                 if not self.model:
                     self.offered = []
                     return False
+                sure = []
                 try:  # the model may only say yes or no to each
-                    sure = [(self.model.fits(question, s.title, knowledge.fitted(s, question, knowledge.FOLDER, before)), s) for s in self.offered[:3]]
+                    for s in self.offered[:3]:
+                        sure.append((self.model.fits(question, s.title, knowledge.fitted(s, question, knowledge.FOLDER, before)), s))
+                        if sure[-1][0] >= CERTAIN:
+                            break
                 except KeyboardInterrupt:
                     self.offered = []
                     self.ui.say("(stopped)")
@@ -299,12 +311,24 @@ class Chat:
             if not best and not self.offered:
                 return False
         self.looked = question, before
-        told = knowledge.shown(best, question, knowledge.FOLDER, before) if best else knowledge.unsure(self.offered)
+        told = knowledge.shown(best, question, knowledge.FOLDER, before) if best else knowledge.unsure(self.offered, self.once)
         self.ui.stream(told)
-        self.ui.say(MORE if best else GUESS)
+        if not self.once:
+            self.ui.say(MORE if best else GUESS)
         self.messages += [{"role": "user", "content": question}, {"role": "assistant", "content": told}]
         self.trim()
         return True
+
+    def always(self, question):
+        """The part whose name was typed, or the one that a guess must not replace, such as what to do after a phishing link."""
+        if len(question) > 600:
+            return None
+        if best := knowledge.exact(question, knowledge.FOLDER):
+            return best
+        for settled, possible, asked, title in knowledge.ALWAYS:
+            if settled.search(question) or (self.model and possible.search(question) and all(self.model.means(question, a) >= 0.5 for a in asked)):
+                return knowledge.exact(title, knowledge.FOLDER)
+        return None
 
     def goes_on(self, question):
         """Whether a question is about what was just said."""

@@ -1281,6 +1281,24 @@ private Q_SLOTS:
 		QVERIFY(!QFile::exists(left));	// a file of this process has it now
 	}
 
+	void aTextIsKeptOnceThereIsRoomAgain()
+	{
+		if (!geteuid())
+			QSKIP("root may write everywhere");
+		const QString folder = Shelf::folder();
+		const auto kept = [&] {
+			return QDir(folder).entryList({"*-*.txt"}, QDir::Files).size();
+		};
+		Shown w;
+		QVERIFY(!chmod(qPrintable(folder), 0500));	// stands for a full disk
+		w->document()->insertText({0, 0}, "typed without room");
+		QTest::qWait(3000);
+		const int before = kept();
+		QVERIFY(!chmod(qPrintable(folder), 0700));
+		QCOMPARE(before, 0);
+		QTRY_COMPARE_WITH_TIMEOUT(kept(), 1, 15000 * s_slow);
+	}
+
 	void changesThatKTextEditorDoesNotKeep_data()
 	{
 		QTest::addColumn<QString>("name");

@@ -59,6 +59,9 @@ list() {
 			# Not in an image, in a package of its own, or in ready-made disks alone.
 			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/ai/handbook.py | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
+			# The installer is only in the image. finish-install removes it from the installed system.
+			desktop/installer/hooks/* | desktop/installer/ntfs-order.c | desktop/installer/includes/usr/share/valcon/* | \
+			desktop/installer/includes/usr/lib/calamares/* | desktop/installer/includes/usr/bin/install-valcon) continue ;;
 			desktop/common/hooks/0520-valcon-root-terminal.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/common/hooks/0525-valcon-sound-profiles.hook.chroot) continue ;;    # valcon-system.postinst does it
 			desktop/security/hooks/08[12]0-valcon-*.hook.chroot) continue ;;    # valcon-system.postinst does it

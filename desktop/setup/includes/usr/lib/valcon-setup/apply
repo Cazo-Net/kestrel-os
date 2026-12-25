@@ -122,6 +122,8 @@ def machine(answers):
         if secret:
             tell(step="Preparing the disk")
             disk.add_password(secret)
+        else:
+            disk.drop_password()
     except BaseException:
         subprocess.run(["userdel", "-r", user], check=False, stderr=subprocess.DEVNULL)
         raise
@@ -153,6 +155,8 @@ WantedBy=multi-user.target
 """)
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", "--now", "--quiet", CLEANUP.name)
+    # The owner logs in now. If a power cut brought the setup back, it would delete the account and its files.
+    os.sync()
 
 
 # The live system

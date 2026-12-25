@@ -1013,6 +1013,72 @@ class Cazo(Base):
         self.space.scope.targets = ["*.example.com"]
         self.assertEqual(r.cazo_domains(), [])
 
+    def left(self, number, result, said, command=("valcon", "scan", "example.com")):
+        """A run of the valcon command as the workspace keeps it."""
+        name = f"{number:03d}-valcon"
+        self.space.keep(name, {"run": number, "command": list(command), "targets": ["example.com"], "started": "", "output": name + ".txt", "result": result})
+        (self.space.runs_dir / f"{name}.txt").write_text(said)
+
+    def test_valcon_waits_as_long_as_the_window_lets_it(self):
+        self.space.scope.exclude = []
+        r = core.Recon(self.space)
+        argv, _ = r.cazo_command("example.com", "https://cazo.test/api/v1")
+        waits = int(argv[argv.index("--timeout") + 1])
+        self.assertGreater(waits, 90)       # valcon's own 90 minutes ended a long scan, and the window had no way back to it
+        self.assertLess(waits * 60, window.HOURS * 3600)        # valcon says how it ended, before the window ends valcon
+        self.assertLessEqual(waits, 1440)       # the most that valcon takes
+
+    def test_a_scan_that_was_not_waited_for_is_offered_again(self):
+        self.space.scope.exclude = []
+        r = core.Recon(self.space)
+        self.assertIsNone(r.cazo_left())
+        waiting = "Scan 0b7e-41:a of example.com\n  running 40%\n"
+        gave_up = "valcon: Stopped waiting, but the scan is still running. Continue later with: valcon scan --resume 0b7e-41:a\n"
+        for result, said, left in (("exit 1", waiting + gave_up, True), ("stopped by the user", waiting, True), ("timed out", waiting, True),
+                                   ("not finished", waiting, True),        # the power went
+                                   ("exit 0", waiting + "{}", False),
+                                   ("exit 1", waiting + "valcon: The scan ended as failed, so there are no new results.\n", False),
+                                   ("exit 1", "valcon: The server refused the API key.\n", False),
+                                   ("exit 1", "Scan --yes of example.com\n", False), ("exit 1", "Scan a\x1b[2Jb of example.com\n", False),
+                                   ("exit 1", "Scan abc of other.test\n", False)):
+            self.left(1, result, said)
+            self.assertEqual(r.cazo_left(), ("0b7e-41:a", "example.com") if left else None, (result, said))
+        self.left(1, "exit 1", waiting)
+        argv, targets = r.cazo_command("example.com", "https://cazo.test/api/v1", r.cazo_left()[0])
+        self.assertEqual((argv[:4], targets), (["valcon", "scan", "--resume", "0b7e-41:a"], ["example.com"]))
+        self.assertNotIn("--yes", argv)      # nothing is started
+        self.assertNotIn("example.com", argv)
+        with self.assertRaises(ScopeError):
+            r.cazo_command("example.com", "https://cazo.test/api/v1", "--type")
+        self.left(2, "exit 0", waiting + "{}", command=argv)     # the results came, so it is over
+        self.assertIsNone(r.cazo_left())
+        self.left(3, "exit 1", waiting)
+        self.space.scope.exclude = ["payroll.example.com"]      # the client has taken a part out since
+        self.assertIsNone(r.cazo_left())
+
+    @unittest.skipUnless(os.path.exists("/usr/bin/valcon"), "needs the valcon command")
+    def test_a_scan_that_outlasts_the_wait_is_picked_up_again(self):
+        from fake_server import KEY, FakeServer
+        server = FakeServer()
+        server.steps = [("running", 10)]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.space.scope.exclude = []
+        (self.home / ".config/valcon").mkdir(parents=True)
+        (self.home / ".config/valcon/api-key").write_text(KEY + "\n")
+        (self.home / ".config/valcon/api-key").chmod(0o600)
+        r = core.Recon(self.space)
+        argv, targets = r.cazo_command("example.com", server.url)
+        with mock.patch.object(pathlib.Path, "home", return_value=self.home):
+            self.assertEqual(self.space.run(1, argv, targets, 3)["result"], "timed out")       # as the window ends it, or the user
+            self.assertEqual(r.cazo_left(), ("scan-1", "example.com"))
+            server.steps = [("running", 10), ("completed", 100)]
+            argv, targets = r.cazo_command("example.com", server.url, "scan-1")
+            self.assertEqual(self.space.run(2, argv, targets, 60)["result"], "exit 0", self.space.output(2))
+        self.assertEqual(r.take_cazo(2), 2)
+        self.assertIsNone(r.cazo_left())
+        self.assertEqual([m for m, p, _, _, _ in server.requests if (m, p) == ("POST", "/scans")], ["POST"])      # one scan, not two
+
     @unittest.skipUnless(os.path.exists("/usr/bin/valcon"), "needs the valcon command")
     def test_only_the_name_is_sent_and_the_findings_come_back(self):
         from fake_server import KEY, FakeServer
@@ -1082,6 +1148,28 @@ class Screen(Base):
     def texts(self, w, kind=QLabel):
         app.processEvents()
         return " | ".join(x.text() for x in w.side.findChildren(kind) if x.isVisible())
+
+
+class CazoWindow(Screen):
+    exclude = ["198.51.100.4"]      # no name is taken out, so CAZO may scan the domain
+
+    def test_a_scan_that_is_still_with_cazo_can_be_waited_for(self):
+        Cazo.left(self, 1, "timed out", "Scan scan-7 of example.com\n  running 40%\n")
+        w = self.open(None)
+        with mock.patch.object(window.QTimer, "singleShot") as later:
+            w.ask_cazo()
+        self.assertIn("Scan scan-7 of example.com was started from here", self.texts(w))
+        wait = self.button(w, "Wait for that scan")
+        self.assertFalse(wait.isEnabled())       # a stray click cannot send anything
+        for call in later.call_args_list:
+            call.args[-1]()
+        self.assertTrue(wait.isEnabled())
+        next(x for x in w.side.findChildren(QLineEdit) if x.placeholderText().startswith("https://")).setText("https://cazo.test/api/v1")
+        with mock.patch.object(window.shutil, "which", return_value="/usr/bin/valcon"), mock.patch.object(w, "launch") as launch:
+            wait.click()
+        stage, argv, targets = launch.call_args.args
+        self.assertEqual((stage, argv[:4], targets), (core.CAZO, ["valcon", "scan", "--resume", "scan-7"], ["example.com"]))
+        self.assertIn('"resume": "scan-7"', (self.space.folder / "log.jsonl").read_text())
 
 
 class Window(Screen):

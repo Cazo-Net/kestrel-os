@@ -12,7 +12,8 @@ elif [ "$(cat "$conf" 2>/dev/null)" = "$light" ]; then
 	rm -f "$conf"
 fi
 # Several chosen songs or films become one list. The player itself takes only the first of them.
-if [ $# -gt 1 ]; then
+# With an option in front, everything is passed on as it is.
+if [ $# -gt 1 ] && [ "${1#-}" = "$1" ]; then
 	list=${XDG_RUNTIME_DIR:-/tmp}/valcon-playlist.m3u
 	python3 -Ic 'import os, sys, urllib.parse as u; print(*(p if "://" in p else u.quote(os.path.abspath(p)) for p in sys.argv[1:]), sep="\n")' "$@" >"$list" && set -- "$list"
 fi

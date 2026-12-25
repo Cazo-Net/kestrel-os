@@ -20,10 +20,12 @@ Item {
     Layout.preferredHeight: Layout.minimumHeight
     Layout.maximumHeight: Layout.minimumHeight
 
-    // The keyboard starts at the switch, or at "Add a VPN" when there is none yet.
+    // The keyboard starts at the switch, or at "Add a VPN" when there is none yet. Only who uses it sees a frame there.
+    // Plasma fades that frame out when the panel closes. The closed panel draws nothing, so that never ended, and the
+    // bar woke up 62 times a second from then on.
     function takeFocus() {
         if (hub.expanded) {
-            (power.visible ? power : add).forceActiveFocus(Qt.ShortcutFocusReason);
+            (power.visible ? power : add).forceActiveFocus(hub.byKeys ? Qt.ShortcutFocusReason : Qt.OtherFocusReason);
         }
     }
     Component.onCompleted: takeFocus()

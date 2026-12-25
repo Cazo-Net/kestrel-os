@@ -862,7 +862,8 @@ class Proton(ContainerCase):
         """As after fetch(). umu gets the program to start as $1, and its Windows as $WINEPREFIX."""
         self.version.mkdir(parents=True)
         (self.version / "proton").touch()
-        script(self.proton.UMU, umu)
+        # Before the first start, umu is asked to put Valcon's settings into the game's Windows.
+        script(self.proton.UMU, '[ "$1" != regedit ] || { touch "$WINEPREFIX/user.reg"; cp "$3" "' + str(self.home) + '/settings"; exit 0; }\n' + umu)
         fixes = self.version / "protonfixes"
         (fixes / "gamefixes-egs").mkdir(parents=True)
         (fixes / "gamefixes-egs/umu-1174180.py").touch()
@@ -1064,6 +1065,30 @@ class Proton(ContainerCase):
         (self.home / "hangs").unlink()
         self.assertEqual(self.proton.run([game.key]), 5)
 
+    def test_each_windows_gets_valcon_s_settings_once(self):
+        self.have("exit 0")
+        (self.home / "game.exe").touch()
+        game, told = self.proton.add("Game", self.home / "game.exe", False), self.home / "settings"
+        self.proton.run([game.key])
+        text = told.read_bytes().decode()
+        self.assertTrue(text.startswith("REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\r\n\"Segoe UI\"=\"Arial\"\r\n"))
+        self.assertEqual(text.count("58,56,49,44,00,00,10,00,80,00,00,aa,00,38,9b,71"), 2)  # XVID, for programs with 64 and with 32 bits
+        self.assertEqual(sorted(os.listdir(game.folder)), ["user.reg", "valcon-game.json"])
+        told.unlink()
+        self.proton.run([game.key])
+        self.assertFalse(told.exists())
+        with mock.patch.object(self.proton, "SETTINGS", {}):  # a newer Valcon has others
+            self.proton.run([game.key])
+        self.assertEqual(told.read_text().split(), ["REGEDIT4"])
+
+    def test_settings_that_did_not_arrive_are_tried_again(self):
+        self.have("exit 0")
+        script(self.proton.UMU, "exit 0")  # nothing has started, and umu says that all is well
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        self.assertEqual(self.proton.run([game.key]), 0)
+        self.assertIsNone(self.proton.Game(game.folder).settings)
+
     def test_a_full_disk_does_not_keep_a_game_from_starting(self):
         self.have("exit 4")
         (self.home / "game.exe").touch()
@@ -1085,6 +1110,8 @@ class Proton(ContainerCase):
         self.assertEqual(ending(1, 60, 3000, killed=1), "-memory")
         self.assertEqual(ending(1, 2, 5), "-stopped")  # the first start took two minutes, and the game five seconds
         self.assertEqual(ending(1, 2, None), "-stopped")
+        self.assertEqual(ending(53, 2, None), "-missing")
+        self.assertEqual(ending(53, 60, None, launcher=code.steam), "")
         self.assertEqual(ending(5, 60, None, launcher=code.steam), "")
         self.assertEqual(ending(5, .1, None, launcher=code.steam), "-stopped")
 
@@ -1096,6 +1123,7 @@ class Proton(ContainerCase):
             (drive / name).parent.mkdir(parents=True, exist_ok=True)
             (drive / name).write_bytes(bytes(size))
         self.assertEqual(list(game.programs()), ["Game", "Small"])
+        self.assertTrue(self.proton.add("N++", "/n.exe", True).helper("unins000"))
 
     def test_the_ea_app_starts_with_its_own_entry(self):
         game = self.proton.add("EA app", "/setup.exe", True)
@@ -1357,6 +1385,7 @@ class Window(WindowCase):
     def test_the_window_offers_a_start_for_strict_anticheat(self):
         checks = [("Secure Boot", True, "On"), ("TPM 2.0", False, "Turn it on in the BIOS.")]
         told = self.enterContext(mock.patch.object(self.code.anticheat, "checks", return_value=checks))
+        reported = self.enterContext(mock.patch.object(self.code.anticheat, "reported", return_value=[]))
         self.enterContext(mock.patch.object(self.code.windows, "entry", return_value=None))
         self.open("installed")
         self.press("Fortnite and Call of Duty")
@@ -1366,7 +1395,19 @@ class Window(WindowCase):
         self.assertNotIn("Restart for them", self.reads())
         told.return_value = checks[:1]
         self.press("Back")
+        self.assertIn("This computer qualifies", self.reads())
+        # What players report besides is a warning: it is said, and the start is still offered.
+        reported.return_value = [("Processor", "Players report that the anti-cheat asks for a processor with AVX-512, and this one doesn't have it.")]
+        self.press("Back")
+        self.press("Fortnite and Call of Duty")
+        self.assertIn("This computer may not qualify", self.reads())
         self.press("Fortnite's beta for Linux")
+        self.assertIn("This computer meets Epic's conditions. Players report that the anti-cheat asks for a processor with AVX-512", self.reads())
+        self.assertIn("Restart for them", self.reads())
+        reported.return_value = []
+        self.press("Back")
+        self.press("Fortnite's beta for Linux")
+        self.assertIn("Yours qualifies", self.reads())
         self.answers("== Preparing the start")
         self.press("Restart for them")
         self.until("tap F4")

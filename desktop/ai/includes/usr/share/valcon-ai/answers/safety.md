@@ -5,7 +5,7 @@ Nobody can promise that a file is safe, and a clean report doesn't prove it eith
 - In Valcon Files, right-click it and choose Inspect with Valcon. A "Strong warning sign" means: don't open it.
 - If you still need to see it, right-click it and choose Open in a throwaway sandbox. It gets no internet there, and everything is deleted when you close the window.
 
-## I opened a bad file or link. What now?
+## I clicked a bad link or opened a bad file. What now?
 Keywords: hacked, infected, virus, malware, clicked, phishing, link, trojan, compromised, stolen password, help, what to do, bad file, opened, ransomware
 Go offline first: Meta+X, then flight mode, and pull the network cable. Then:
 - Change the passwords that you typed there, from another device.

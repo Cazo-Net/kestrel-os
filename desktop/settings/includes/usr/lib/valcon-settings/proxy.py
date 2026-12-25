@@ -89,4 +89,4 @@ def choose(kind, address=""):
         as_admin("proxy", address if kind == "address" else "off")
     except Cancelled:
         return "Updates still go the old way, because the password was not given. Everything else follows."
-    return ("Programs in a terminal follow after the next login. Turn the proxy off again in other networks." if kind == "address" else "")
+    return ("Programs in a terminal follow after the next login, and Firefox in security mode when it is opened again. Turn the proxy off again in other networks." if kind == "address" else "")
