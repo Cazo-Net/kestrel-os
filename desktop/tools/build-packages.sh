@@ -11,6 +11,9 @@
 # Some of their libraries have licences that require it from whoever gives out an image.
 # With TOOL arguments, only those packages are built.
 #
+# SNAPSHOT, such as 20261224T000000Z, takes Debian's compilers and libraries as they were at that time. Start
+# from a container that is not newer. The same commit then gives the same packages, see ../README.md.
+#
 # VERSION_SUFFIX is added to the version of valcon-tools, as in ../../packaging/build-packages.sh.
 #
 # CHECK_FLAWS=1 also looks for published security flaws in the Go programs and writes a
@@ -23,13 +26,15 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 1 ] || { sed -n '2,20s/^# \?//p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,23s/^# \?//p' "$0"; exit 2; }
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 shift
 only=" $* "
 cache=${CACHE:-/var/cache/valcon-tools}
-work=$(mktemp -d)
+# Always the same folder: its name ends up in compiled programs, and every build should give the same ones.
+work=/tmp/valcon-tools-build
+mkdir "$work" || { echo "Another build uses $work, or one was stopped there" >&2; exit 1; }
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
 
 . /etc/os-release
@@ -73,7 +78,9 @@ package() {
 		echo "Version: $version"
 		echo "Architecture: amd64"
 		echo "Maintainer: CAZO NET <https://github.com/Cazo-Net/valcon-os>"
-		echo "Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)"
+		# As dpkg counts it. "du" gives what this disk needs, which is not the same in every build.
+		echo "Installed-Size: $(find "$root" -path "$root/DEBIAN" -prune -o -type f -printf '%s\n' -o -printf '1024\n' |
+			awk '{size += int(($1 + 1023) / 1024)} END {print size}')"
 		[ -z "$depends" ] || echo "Depends: $depends"
 		[ -z "$clash" ] || printf 'Provides: %s\nConflicts: %s\nReplaces: %s\n' $clash $clash $clash
 		[ -z "$over" ] || echo "Replaces: $over"
@@ -506,6 +513,12 @@ build_meta() {
 }
 
 say "installing compilers"
+if [ -n "${SNAPSHOT:-}" ]; then
+	rm -f /etc/apt/sources.list.d/*
+	for source in "debian/$SNAPSHOT trixie" "debian/$SNAPSHOT trixie-updates" "debian-security/$SNAPSHOT trixie-security"; do
+		echo "deb [check-valid-until=no] http://snapshot.debian.org/archive/$source main"
+	done > /etc/apt/sources.list
+fi
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends golang-go gcc g++ make git ca-certificates curl jq \
 	cpio xz-utils libpcap-dev ruby ruby-dev ruby-bundler libpq-dev libsqlite3-dev libyaml-dev \
