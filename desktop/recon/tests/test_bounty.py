@@ -564,6 +564,9 @@ class Reports(Served):
         self.assertIn("What an attacker gains from it", missing)
 
     def test_text_from_a_target_stays_in_its_block(self):
+        serious = drafts.Draft(summary="x", severity="high")
+        self.assertIn("## Severity\n\nHigh", drafts.whole(serious))      # by email there is no field for it
+        self.assertNotIn("Severity", drafts.whole(serious, "bugcrowd"))
         text = drafts.whole(drafts.Draft(evidence="```\n# Not a title\n````", target="a`b"))
         self.assertIn("`````\n```\n# Not a title\n````\n`````", text)
         self.assertIn("`a%60b`", text)

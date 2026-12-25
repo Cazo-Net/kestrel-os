@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
-from . import bounty
+from . import bounty, findings
 from .space import TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
@@ -238,7 +238,8 @@ class Recon:
             issue["severity"] = "info"
         same = [(i["check"], i["title"], i["at"], i["shown"]) for i in self.issues]
         if (issue["check"], issue["title"], issue["at"], issue["shown"]) not in same:
-            self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
+            known = any(findings.origin(issue) in f.get("from", []) for f in self.space.findings())     # confirmed after an earlier scan
+            self.issues.append({"id": len(self.issues) + 1, **issue, "reported": known})
 
     def testable(self, name):
         h = self.hosts[name]
@@ -369,13 +370,18 @@ class Recon:
             self.percent = min(100, int(r["percent"]))
             return []
         info = r["info"]
+        known = info.get("classification") or {}
+        numbers = [line(x, 40).upper() for k in ("cve-id", "cwe-id") for x in known.get(k) or []][:6]
+        if known.get("cvss-score"):
+            numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
         name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
-            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks")})
+            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
+            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 1000)})
         return [name]
 
     def finish(self, stage, result):
@@ -452,15 +458,35 @@ class Recon:
         return {"names": len(self.hosts), "dns": sum(h["state"] == "live" for h in self.hosts.values()), "ports": len(ports),
                 "services": sum("service" in p for p in ports), "web": sum("status" in p for p in ports), "checks": len(self.issues)}
 
-    def to_report(self, issue, title, severity, impact, fix):
-        """Record an issue as a finding, in the tester's words, after they have confirmed it."""
+    def same(self, issue):
+        """The other issues that may be the same weakness: what the same check reported elsewhere, and what other checks reported about the same page."""
+        page = lambda i: (i["host"], findings.path(i["at"]))
+        return [i for i in self.issues if i is not issue and not i["reported"] and
+                ((i["check"], i["title"]) == (issue["check"], issue["title"]) or page(i) == page(issue) and page(i)[1] not in ("", "/"))]
+
+    def to_report(self, issue, title, severity, impact, fix, also=(), **more):
+        """Record an issue as a finding, in the tester's words, after they have confirmed it. also is where else they confirmed it."""
         output = " ".join(clean(self.space.output(issue["run"])).lower().split())
         evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
-                                            "run": issue["run"], "evidence": evidence, "impact": impact, "fix": fix})
+                                            "run": issue["run"], "evidence": evidence})
+        finding |= findings.words(more | {"impact": impact, "fix": fix})
+        finding |= {k: more[k] for k in ("pictures", "fixed") if more.get(k)}
+        finding["also"] = [at for at in dict.fromkeys(i["at"] for i in also) if at != issue["at"]]
+        for i in also:
+            self.space.scope.check(join(i["host"], i["port"]))
+        finding["from"] = [findings.origin(i) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
-        issue["reported"] = True
+        for i in (issue, *also):
+            i["reported"] = True
+        self.save()
+
+    def out_of_report(self, finding):
+        """Its issues are leads again."""
+        for i in self.issues:
+            if findings.origin(i) in finding.get("from", []):
+                i["reported"] = False
         self.save()
 
 

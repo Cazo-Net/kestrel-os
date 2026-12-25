@@ -26,11 +26,12 @@ for part in ("ai", "recon", "apps"):
 sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # what all of Valcon's windows are made of
 sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPlainTextEdit, QPushButton  # noqa: E402
+from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
-from valcon_recon import explain, recon as core, report, settings, space as spaces, window  # noqa: E402
+from valcon_recon import drafts, explain, findings, recon as core, report, settings, space as spaces, window  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 NAMES, DNS = core.FIRST
@@ -284,9 +285,12 @@ class Results(Base):
             r.to_report(issue, f"Finding number {n}", "high", f"Impact {n}. " * (3 + n * 5), f"Fix {n} ends here")
             path = report.make(self.space, r, "word " * (n * 23), settings.DEFAULTS)
             pages = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout.split("\f")
-            for part in ("Summary", "What to fix first", "Scope", "Findings", "Hosts", "What was run", "Limits"):
+            for part in ("Summary", "What to fix first", "Scope", "Findings", "Hosts", "What was run", "Limits", "How it was tested", "What the severities mean"):
                 self.assertEqual(sum(re.search(rf"^\s*{part}\s*$", p, re.M) is not None for p in pages), 1, (n, part))
+            for k, page in enumerate(pages):        # a heading never stands alone at the end of a page
+                self.assertNotRegex(page, r"(What is wrong|Why it matters|How to fix it)\s+Security test report", (n, k))
             for i in range(n + 1):
+                self.assertRegex(pages[1] + pages[2], rf"F{i + 1} +Finding number {i} .* {next(k for k, p in enumerate(pages) if f'F{i + 1}. Finding number {i}' in p) + 1}\n", (n, i))
                 first = [k for k, p in enumerate(pages) if re.search(rf"\d\. Finding number {i}\b", p)]
                 last = [k for k, p in enumerate(pages) if f"Fix {i} ends here" in p]
                 self.assertEqual((len(first), first), (1, last), (n, i))
@@ -297,11 +301,136 @@ class Results(Base):
         r.to_report(r.issues[0], "Secrets are public.", "high", "", "")
         r.add_issue({**r.issues[0], "title": "Unconfirmed thing", "at": "x"})
         words = report.draft(self.space, r)
+        self.assertNotIn("tested again", words)
         for part in ("Acme Ltd", "We tested 1 host for", "We confirmed 1 finding: 1 high.", "Secrets are public (www.example.com:443)."):
             self.assertIn(part, words)
         self.assertNotIn("Unconfirmed", words)
         del r.done["checks"]
         self.assertIn("Checks: not run", report.body(self.space, r, "", settings.DEFAULTS))
+
+
+class Findings(Base):
+    """What the tester writes about a finding, and how it changes until the report goes out."""
+    own = {"title": "Orders of others can be read", "severity": "high", "target": "https://www.example.com/orders/2", "about": "It checks no owner.",
+           "impact": "Names are public.", "steps": "1. Sign in.\n2. Open order 2.", "proof": "200 OK\n  order 2", "fix": "Check the owner.", "refs": "CWE-639"}
+
+    def two(self):
+        r = self.with_issue()
+        r.to_report(r.issues[0], "Secrets are public", "critical", "Anyone\n\ncan read them.", "Remove it.", about="A file is public.", steps="1. Open it.")
+        self.space.add_finding(findings.by_hand(self.space, self.own))
+        return r
+
+    def test_line_breaks_stay_and_old_findings_have_numbers(self):
+        self.two()
+        self.space.add_finding({"title": "From the assistant", "severity": "low", "target": "www.example.com", "run": 1, "evidence": "x", "impact": "", "fix": ""})
+        self.assertEqual([f["id"] for f in findings.every(self.space)], [1, 2, 3])
+        self.assertEqual(findings.every(self.space)[0]["impact"], "Anyone\n\ncan read them.")
+        findings.put(self.space, 1, None)
+        self.assertEqual([f["id"] for f in findings.every(self.space)], [2, 3])      # the client's tickets keep their numbers
+        with self.assertRaises(ValueError):
+            findings.put(self.space, 1, None)
+
+    def test_a_finding_by_hand_must_be_in_the_scope(self):
+        for target in ("https://payroll.example.com/", "other.test", ""):
+            with self.assertRaises((ScopeError, ValueError)):
+                findings.by_hand(self.space, self.own | {"target": target})
+
+    def test_a_confirmed_issue_is_still_confirmed_after_the_next_scan(self):
+        r = self.two()
+        found = self.space.output(r.numbers["checks"])
+        r.begin()
+        r.feed(NAMES, json.dumps({"host": "www.example.com"}))
+        r.feed(CHECKS, found)
+        self.assertEqual([i["reported"] for i in r.issues], [True])
+        f = findings.every(self.space)[0]
+        findings.put(self.space, 1, f | {"fixed": "2020-01-01T10:00:00+00:00"})
+        self.assertIn("reported it again", " ".join(findings.doubts(findings.every(self.space)[0], r)))
+        r.out_of_report(f)
+        self.assertEqual([i["reported"] for i in r.issues], [False])
+
+    def test_one_finding_can_be_in_several_places(self):
+        r = self.with_issue()
+        r.add_issue({**r.issues[0], "at": "https://www.example.com/b/.env"})
+        r.to_report(r.issues[0], "Secrets", "high", "", "", also=r.same(r.issues[0]))
+        self.assertEqual(self.space.findings()[0]["also"], ["https://www.example.com/b/.env"])
+        self.assertTrue(all(i["reported"] for i in r.issues))
+        self.assertIn("https://www.example.com/b/.env", report.body(self.space, r, "", settings.DEFAULTS))
+
+    def test_what_other_checks_say_about_the_same_page_can_join_a_finding(self):
+        r = self.with_issue()
+        one = r.issues[0]
+        base = {k: v for k, v in one.items() if k != "id"}
+        for title, at in (("Laravel secrets", one["at"]), ("Laravel secrets", "http://www.example.com:80/.env"), ("Other", "https://www.example.com:443/x"), ("Front", "https://www.example.com:443/")):
+            r.add_issue({**base, "check": title, "title": title, "at": at})
+        self.assertEqual([i["id"] for i in r.same(one)], [2, 3])
+        r.to_report(one, "Secrets", "high", "", "", also=r.same(one))
+        self.assertEqual(self.space.findings()[0]["also"], ["http://www.example.com:80/.env"])
+        self.assertEqual([i["reported"] for i in r.issues], [True, True, True, False, False])
+
+    def test_the_first_step_is_one_that_works(self):
+        usual = "curl -X 'GET' -d '' -H 'Accept: */*' -H 'User-Agent: Mozilla/5.0 (X11)' '{}'"
+        step = lambda at, asked: findings.first_step({"at": at, "repeat": asked.format(at)})
+        self.assertEqual(step("https://a.test/.env", usual), "1. Open https://a.test/.env")
+        self.assertEqual(step("https://a.test/.env", ""), "1. Open https://a.test/.env")
+        self.assertIn("Run: curl --path-as-is -X 'GET'", step("https://a.test/icons/.%2e/etc/passwd", usual))
+        self.assertIn("X-Forwarded-For", step("https://a.test/", usual.replace("Accept:", "X-Forwarded-For:")))
+        self.assertIn("-X 'POST'", step("https://a.test/", usual.replace("GET", "POST")))
+        self.assertEqual(step("a.test:443", ""), "")
+
+    def test_it_says_what_is_missing_and_what_must_not_go_out(self):
+        r = self.two()
+        first, own = findings.every(self.space)
+        self.assertEqual((findings.doubts(first, r), findings.doubts(own, r)), ([], []))
+        self.assertIn("how to fix it", findings.doubts(own | {"fix": " "}, r)[0])
+        for secret in ("DB_PASSWORD=hunter22", '"api_key": "abcd1234"', "Cookie: sid=1", "Authorization: Bearer abcdefgh1234"):
+            self.assertIn("Cover it", " ".join(findings.doubts(own | {"proof": secret}, r)), secret)
+        self.assertEqual(findings.doubts(own | {"proof": drafts.mask("DB_PASSWORD=hunter22\nAPP_KEY=base64:bGFi")}, r), [])
+        self.assertNotIn("hunter22", drafts.mask("DB_PASSWORD=hunter22"))
+
+    def test_what_nuclei_knows_about_an_issue(self):
+        r = self.with_issue()
+        r.feed(CHECKS, json.dumps({"template-id": "CVE-2021-41773", "host": "www.example.com", "port": "443", "matched-at": "https://www.example.com/x", "curl-command": "curl -X 'GET' x",
+                                   "info": {"name": "Traversal", "severity": "high", "classification": {"cve-id": ["cve-2021-41773"], "cwe-id": ["cwe-22"], "cvss-score": 7.5, "cvss-metrics": "CVSS:3.1/AV:N"}}}))
+        self.assertEqual((r.issues[1]["numbers"], r.issues[1]["repeat"]), (["CVE-2021-41773", "CWE-22", "CVSS 7.5 CVSS:3.1/AV:N"], "curl -X 'GET' x"))
+        r.feed(CHECKS, json.dumps({"template-id": "y", "host": "www.example.com", "info": {"name": "Y", "classification": None}}))
+        self.assertEqual(r.issues[2]["numbers"], [])
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs poppler-utils")
+    def test_the_report_after_a_second_test(self):
+        r = self.two()
+        findings.put(self.space, 1, findings.every(self.space)[0] | {"fixed": "2027-01-04T10:00:00+01:00"})
+        words = report.draft(self.space, r)
+        self.assertIn("When we tested again, 1 of them was fixed.", words)
+        self.assertIn("Start with this one: Orders of others can be read", words)
+        path = report.make(self.space, r, words, settings.DEFAULTS)
+        text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
+        for part in ("Still open after the second test", "Fixed. Tested again on 4 January 2027", "F2. Orders of others", "2. Open order 2.", "CWE-639", "1 of them was found by hand"):
+            self.assertIn(part, text)
+        self.assertLess(text.index("F2. Orders"), text.index("F1. Secrets"))
+        findings.put(self.space, 2, findings.every(self.space)[1] | {"fixed": "2027-01-04T10:00:00+01:00"})
+        self.assertIn("all of them were fixed.", report.draft(self.space, r))
+
+    def test_pictures_are_opened_in_the_sandbox(self):
+        r = self.two()
+        image = QImage(3000, 1000, QImage.Format.Format_ARGB32)
+        image.fill(QColor("red"))
+        image.save(str(self.home / "a shot.png"))
+        (self.home / "bad.png").write_text("<svg/>")
+        name = findings.bring(self.space, self.home / "a shot.png")
+        self.assertEqual((name, findings.bring(self.space, self.home / "a shot.png")), ("a shot.png", "a shot-2.png"))
+        w, h, data = findings.pixels(self.space.folder / "screenshots" / name)
+        self.assertEqual((w, h, data[:3]), (1500, 500, b"\xff\0\0"))
+        own = findings.every(self.space)[1]
+        findings.put(self.space, 2, own | {"pictures": [name]})
+        path = report.make(self.space, r, "", settings.DEFAULTS)
+        self.assertIn(b"/Subtype /Image", path.read_bytes())
+        bad = findings.bring(self.space, self.home / "bad.png")
+        findings.put(self.space, 2, own | {"pictures": [bad]})
+        with self.assertRaisesRegex(ValueError, "bad.png"):
+            report.make(self.space, r, "", settings.DEFAULTS)
+        with self.assertRaises(ValueError):
+            findings.bring(self.space, self.home / "settings.json")
+        self.assertIn("No longer there: gone.png", " ".join(findings.doubts(own | {"pictures": ["gone.png"]}, r)))
 
 
 class News(Base):
@@ -419,6 +548,7 @@ class Window(Base):
         w = window.Window(self.space.folder, explain.Explainer(Scripted))
         w.show()
         self.addCleanup(w.close)
+        self.addCleanup(lambda: (w.unsaved.clear(), setattr(w, "typing", None)))      # or closing it asks, and waits for an answer
         app.processEvents()
         return w
 
@@ -501,6 +631,59 @@ class Window(Base):
             self.button(w, "Create it again").click()
         self.assertEqual(w.summary(), "My own words.")
         self.assertTrue((w.space.folder / "report-3.pdf").exists())
+
+    def texts_of(self, w):
+        return {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}
+
+    def fields(self, w):
+        app.processEvents()
+        return [x for x in w.side.findChildren(QLineEdit) if x.isVisible()]
+
+    def test_a_finding_can_be_changed_and_taken_out(self):
+        self.with_issue()
+        w = self.open(None)
+        w.confirm(w.recon.issues[0])
+        self.assertEqual(self.texts_of(w)["What is wrong"].toPlainText(), "Secrets & keys.")
+        self.assertEqual(self.texts_of(w)["Why it matters"].toPlainText(), "")     # only the tester can say that
+        self.button(w, "Add it").click()
+        w.pick_issue(1)
+        self.button(w, "Change what the report says").click()
+        self.texts_of(w)["Why it matters"].setPlainText("One.\nTwo.")
+        next(b for b in w.side.findChildren(QCheckBox) if "Fixed" in b.text()).setChecked(True)
+        self.button(w, "Save it").click()
+        f = findings.every(w.space)[0]
+        self.assertEqual((f["impact"], f["id"], bool(f["fixed"]), f["evidence"]), ("One.\nTwo.", 1, True, "https://www.example.com:443/.env"))
+        w.edit(f)
+        with mock.patch.object(window.ui, "ask", return_value=True):
+            self.button(w, "Take it out of the report").click()
+        self.assertEqual((w.space.findings(), w.recon.issues[0]["reported"]), ([], False))
+
+    def test_text_that_is_not_saved_yet_is_not_lost(self):
+        self.with_issue()
+        w = self.open(None)
+        w.edit()
+        title, where = self.fields(w)[:2]
+        title.setText("My own")
+        w.pick("")                  # a click on something else
+        w.show_report()
+        self.assertEqual(list(w.unsaved), [0])
+        w.edit()
+        self.assertEqual(self.fields(w)[0].text(), "My own")
+        with mock.patch.object(window.ui, "ask", return_value=False) as asked:
+            w.go_back()
+        asked.assert_called_once()
+        self.assertIsNotNone(w.space)
+        w.edit()
+        title, where = self.fields(w)[:2]
+        with mock.patch.object(w, "tell") as told:
+            where.setText("other.test")
+            self.button(w, "Add it").click()
+        self.assertIn("not in the approved scope", told.call_args[0][1])
+        where.setText("www.example.com")
+        self.button(w, "Add it").click()
+        self.assertEqual((w.unsaved, w.typing, w.space.findings()[0]["run"]), ({}, None, 0))
+        w.edit()
+        self.assertEqual(self.fields(w)[0].text(), "")
 
     def test_a_report_without_confirmed_issues_asks_first(self):
         self.with_issue()
