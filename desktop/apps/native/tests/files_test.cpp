@@ -4,6 +4,7 @@
 #include "facts.h"
 #include "look.h"
 #include "model.h"
+#include "nearby.h"
 #include "network.h"
 #include "pane.h"
 #include "places.h"
@@ -20,6 +21,7 @@
 #include <KIO/FileUndoManager>
 #include <KIO/Paste>
 #include <KJob>
+#include <KUrlComboBox>
 #include <KUrlNavigator>
 #include <KZip>
 #include <QApplication>
@@ -51,9 +53,11 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabBar>
+#include <QTcpServer>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeView>
+#include <QUdpSocket>
 #include <QToolButton>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
@@ -1839,6 +1843,56 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(Network::withName(QUrl("smb://bob@pc/music")), QUrl("smb://bob@pc/music"));
 		QCOMPARE(Network::withName(QUrl("smb://other/music")), QUrl("smb://other/music"));
 		QCOMPARE(Network::withName(QUrl("smb:/")), QUrl("smb:/"));
+	}
+
+	void anAddressIsTypedOverTheOldOne()
+	{
+		Window window(QUrl::fromLocalFile(QDir::homePath()));
+		window.show();
+		auto *line = window.findChild<KUrlNavigator *>()->editor()->lineEdit();
+		window.findChild<QAction *>(u"address"_s)->trigger();
+		QVERIFY(!line->text().isEmpty());
+		QCOMPARE(line->selectedText(), line->text());
+	}
+
+	void computersNearby()
+	{
+		QTcpServer shares;
+		QVERIFY(shares.listen(QHostAddress::LocalHost));
+		QUdpSocket names;
+		QVERIFY(names.bind(QHostAddress::LocalHost));
+		const auto line = [](const char *name, char kind, char flags) {
+			return QByteArray(name).leftJustified(15, ' ') + kind + flags + '\0';
+		};
+		const QByteArray answer = QByteArray(56, 'x') + '\3' + line("HOME", 0, char(0x84)) + line("ANNAS-PC", 0x20, 4) + line("ANNAS-PC", 0, 4);
+		connect(&names, &QUdpSocket::readyRead, &names, [&names, &answer] {
+			QByteArray asked(names.pendingDatagramSize(), 0);
+			QHostAddress from;
+			quint16 port;
+			names.readDatagram(asked.data(), asked.size(), &from, &port);
+			QCOMPARE(asked.size(), 50);
+			names.writeDatagram(answer, from, port);
+		});
+		Nearby nearby;
+		QSignalSpy found(&nearby, &Nearby::found), named(&nearby, &Nearby::named), finished(&nearby, &Nearby::finished);
+		QList<QHostAddress> addresses;
+		for (int i = 2; i < 200; ++i)
+			addresses << QHostAddress(0x7f000000 + i);	// 127.0.0.2 and so on, where nothing listens
+		addresses << QHostAddress(QHostAddress::LocalHost);
+		nearby.look(addresses, shares.serverPort(), names.localPort());
+		QVERIFY(finished.wait(10000));
+		QCOMPARE(found.size(), 1);
+		QCOMPARE(found.at(0).at(0).toString(), u"127.0.0.1"_s);
+		QCOMPARE(named.size(), 1);
+		QCOMPARE(named.at(0).at(1).toString(), u"ANNAS-PC"_s);
+		Nearby alone;
+		QSignalSpy end(&alone, &Nearby::finished);
+		alone.look({});	// without a network
+		QVERIFY(end.wait(10000));
+
+		for (int size = 0; size < answer.size() - 1; ++size)
+			QVERIFY(Nearby::name(answer.left(size)).isEmpty());
+		QVERIFY(Nearby::name(QByteArray(56, 'x') + '\1' + line("a\nb", 0, 4)).isEmpty());
 	}
 
 	void aNetworkFolderIsKeptOnce()
