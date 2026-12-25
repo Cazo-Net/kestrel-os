@@ -383,10 +383,11 @@ class Home(ProtonPages, Stage):
             return Strip(card_fact(), self.monitor_fact(), fact("Connection", "25 Mbit/s", "For 1080p at 60 frames a second"),
                          fact("Plans", "By country", "Not every country has a free one"))
         limit, shown = frames.hud()
-        speed = round(self.monitor.speed) if self.monitor else 60
-        usual = {number for number in (30, 60, 120, speed) if number <= speed and (number > 30 or speed <= 75)}
+        limits = [n for n in frames.limits([self.monitor] if self.monitor else [], limit) if n]
+        if len(limits) > 3 and limit != 30:
+            limits.remove(30)  # there is no room for more
         picks = [Pick("None", "No limit", not limit, partial(self.set_frames, 0))]
-        picks += [Pick(str(n), f"{n} frames a second", n == limit, partial(self.set_frames, n)) for n in sorted(usual | {limit} - {0})]
+        picks += [Pick(str(n), f"{n} frames a second", n == limit, partial(self.set_frames, n)) for n in limits]
         other = Field("90", size=(54, 28))
         other.setAccessibleName("Another limit, in frames a second")
         other.setValidator(QIntValidator(10, 1000, other))
@@ -407,7 +408,7 @@ class Home(ProtonPages, Stage):
         if round(monitor.fastest) > round(monitor.speed):
             more = Link(f"Use {monitor.fastest:.0f} Hz", lambda: monitor.use_fastest() and self.ask_monitor())
         elif monitor.follows is not None:
-            more = Switch("Wait for each frame", monitor.follows, monitor.follow)
+            more = Switch("Wait for each frame", monitor.follows, lambda on: monitor.follow(on) and self.ask_monitor())
             more.setToolTip("Variable refresh: the monitor shows each frame of a full-screen game when it is ready.")
         else:
             more = Words("Its highest speed", "note")

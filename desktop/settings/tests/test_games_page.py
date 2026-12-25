@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
 
 app = QApplication([])
+import frames
 import library
 from pages import games
 
@@ -32,6 +33,18 @@ class TestGames(unittest.TestCase):
         with mock.patch.object(games, "open_app") as opened, mock.patch.object(page, "do", side_effect=lambda change: change()):
             next(button for button in page.findChildren(QAbstractButton) if button.text() == "Look up").click()
         opened.assert_called_once_with(games.TOOL, "can-run")
+
+    def test_the_frame_limits_fit_the_monitor(self):
+        page = games.Games(mock.Mock(modules={}))
+        self.addCleanup(page.deleteLater)
+        monitor = frames.Monitor("DP-1", 2560, 1440, 143.97, 143.97, "a", True)
+        fits = ["None", "30", "60", "120", "141"], "only below 144 Hz"
+        for found, words, note in (([], ["None", "30", "60"], "works at once"), ([monitor], *fits), ([], *fits)):  # the last: no answer
+            with mock.patch.object(library, "games", return_value=([], {})), mock.patch.object(frames, "ask", return_value=found):
+                page.show_state(page.load())
+            self.assertEqual([shown for _value, shown in page.limit.control.options], words)
+            self.assertEqual(page.limit.control.value(), 0)
+            self.assertTrue([label for label in page.limit.findChildren(QLabel) if note in label.text()], note)
 
 
 if __name__ == "__main__":
