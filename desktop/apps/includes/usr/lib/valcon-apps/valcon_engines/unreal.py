@@ -62,7 +62,18 @@ KIND_TEXT = """<?xml version="1.0" encoding="UTF-8"?>
 
 def folder():
     """Where Unreal Engine is, or None."""
-    return next(HOME.glob("unreal-*"), None)
+    here = sorted(HOME.glob("unreal-*"))
+    if len(here) > 1:  # a newer one was being put in place of an older one, and that was cut short
+        here = [path for path in here if path.name != replaced()] or here
+    return here[0] if here else None
+
+
+def replaced():
+    """The name of the engine that a newer one is taking the place of, while that goes on."""
+    try:
+        return (HOME / ".replaces").read_text().strip()
+    except OSError:
+        return ""
 
 
 def version():
@@ -181,6 +192,10 @@ def install(given=None):
 
 
 def clean():
+    old = HOME / replaced() if replaced() else None
+    if old and old.is_dir() and folder() != old:
+        old.rename(HOME / ".new-old")
+    (HOME / ".replaces").unlink(missing_ok=True)
     for left in HOME.glob(".new-*"):  # by an install or a removal that was cut short, when the power failed for example
         shutil.rmtree(left, ignore_errors=True)
 
@@ -206,9 +221,13 @@ def put(path):
             (engine / SHIPPED).write_text("\n".join(str(project.relative_to(engine)) for project in engine.rglob("*.uproject")))
             os.sync()  # or a power cut could leave empty files in an engine that looks complete
             stopped()
+            # The new one is in place before the old one goes, so that a stop between the two never leaves none.
+            if old:
+                (HOME / ".replaces").write_text(old.name)
+            engine.rename(HOME / f"unreal-{number}")
             if old:
                 old.rename(pathlib.Path(new, "old"))
-            engine.rename(HOME / f"unreal-{number}")
+                (HOME / ".replaces").unlink()
     show()
     say(f"\nUnreal Engine {number} is in the applications menu. It no longer needs the zip file, "
         f"which takes {path.stat().st_size / 10**9:.0f} GB: {path}")
