@@ -3,5 +3,5 @@ Type=Application
 Name=Gaming mode
 Comment=Play games in the separate gaming account
 Exec=valcon-gaming play
-Icon=valcon-gaming
+Icon=steam
 Categories=Game;
