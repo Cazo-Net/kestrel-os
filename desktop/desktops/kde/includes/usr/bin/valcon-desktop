@@ -569,11 +569,11 @@ def grouped_shortcuts():
                 if not entry:
                     continue
                 if keys == [None]:  # the application brings its own key
-                    keys = re.findall(r"^X-KDE-Shortcuts=(.*)", entry.read_text(), re.M)[:1]
+                    keys = [re.sub(r",(?=\w)", r"\\t", value) for value in re.findall(r"^X-KDE-Shortcuts=(.*)", entry.read_text(), re.M)[:1]]
             # Up to the first comma that is not a key itself. A backslash and a comma are escaped twice.
             keys = [re.match(r"(?:\\{4}|\\\\,|\\[^\\]|[^,\\])*", value)[0] for value in keys if value]
             keys = [key.replace("\\\\,", ",").replace("\\\\\\\\", "\\") for value in keys for key in value.split("\\t")]
-            rows.append((group, text, " or ".join(k for k in keys if k not in ("", "none", "Screensaver")) or "Not set"))
+            rows.append((group, text, " or ".join(k for k in keys if k not in ("", "none", "Screensaver", "Display")) or "Not set"))
     return rows
 
 
