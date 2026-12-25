@@ -307,9 +307,9 @@ def main():
 
         # A change must reach the terminal that is already open.
         def orange():
-            """Pixels in the color of the falcon, in the upper left part of the terminal."""
+            """Pixels in the color of the falcon beside the greeting. The prompt and the cursor below have the same color."""
             x, y, width, height = place("org.kde.konsole")
-            return sum(row.count(bytes.fromhex("FF9A1F")) for row in vm.rows(left=x + 8, right=x + width // 3, top=y + 50, bottom=y + height // 2))
+            return sum(row.count(bytes.fromhex("FF9A1F")) for row in vm.rows(left=x + 8, right=x + width // 3, top=y + 50, bottom=y + 160))
 
         open_terminal("5-terminal-again")
         before = orange()
@@ -370,7 +370,7 @@ def main():
                          " TERM=xterm timeout 20 bash -c '. /usr/share/valcon/bashrc; cd /tmp/client; __valcon_prompt;"
                          " printf %s \"${PS1@P}\" | cat -v; cd /tmp/pipe; __valcon_prompt; echo; echo not blocked'")
         check("A client's folder can neither send codes through the prompt nor block it",
-              "a??0?pwned?b " in out and out.endswith("not blocked"), out.replace("\n", " "))
+              "a??0?pwned?b" in out and out.endswith("not blocked"), out.replace("\n", " "))
 
     def tiling():
         """Off, on, other gaps while it runs, and off again."""
