@@ -53,6 +53,8 @@ build() {
 		echo 'usr/lib/*/qt6/plugins/plasma-integration/*.so' >> debian/plasma-integration.install
 	# The packages with only data, such as the wallpapers, stay Debian's own.
 	sed -i "s/^\(.*\(cursor-theme\|wallpaper\|-data\)\) (= [^)]*)/\1 (>= $version)/" debian/control
+	# Packages for compiling KDE programs need these in exactly Debian's version.
+	sed -i "s/^Package: \(libkf6icon\(themes\|widgets\)6\)$/&\nProvides: \1 (= $version)/" debian/control
 	dpkg-buildpackage -B -us -uc
 	for package; do
 		cp ../"$package"_*.deb "$out/"

@@ -12,19 +12,21 @@ cost time at the start:
   that use "from __feature__ import" need the answer, so now only they search
 
 The build runs it, and apt after each change of packages (50valcon-pyside-start). It does nothing
-while the library is the same. If a newer Qt for Python looks different, the folder goes away and
-programs start as they do on Debian.
+while the library and this file are the same. If a newer Qt for Python looks different, the folder
+goes away and programs start as they do on Debian.
 """
 import compileall
+import fcntl
+import hashlib
 import os
 import py_compile
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HOME = Path("/usr/lib/python3/dist-packages/shiboken6")
-FOLDER = HOME / "files.dir"
 UNPACK = """
 import sys
 sys.dont_write_bytecode = True
@@ -36,14 +38,12 @@ CHANGES = (
      "    # PYSIDE-1368: The `__name__` attribute does not need to exist in all modules.\n"
      "    if hasattr(module",
      "    if not _is_initialized:\n"
-     "        _waiting.append(module)  # Valcon: until __init__() needs them\n"
-     "        return\n"),
+     "        return  # Valcon: __init__() looks at every module that came before\n"),
+    # A module can be known by two names, and programs ask with its own one.
     ("feature.py", "        # Initialize all prior imported modules\n",
      "        _is_initialized = True\n"
-     "        for module in _waiting:\n"
-     "            feature_imported(module)\n"
-     "        _waiting.clear()\n"),
-    ("feature.py", "def __init__():\n", "_waiting = []\n\n\n"),
+     "        for module in list(sys.modules.values()):\n"
+     "            feature_imported(module)\n"),
     # Inside the library, these files have no source to search, and so count as not using it.
     ("feature.py", "    try:\n        source = inspect.getsource(module)\n",
      "    if (getattr(module, '__file__', None) or '').startswith(__file__[:-len('feature.py')]):\n"
@@ -53,16 +53,17 @@ CHANGES = (
 )
 
 
-def library():
-    """Size and time of the library that the files come from."""
+def made_from():
+    """What the folder depends on: the library, Python and this file."""
     found = sorted(HOME.glob("libshiboken6*.so*"))
     if not found:
         return ""
     s = found[0].stat()
-    return f"{found[0].name} {s.st_size} {int(s.st_mtime)}\n"
+    own = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    return f"{found[0].name} {s.st_size} {int(s.st_mtime)}\nPython {sys.version_info.major}.{sys.version_info.minor}\n{own}\n"
 
 
-def write(new):
+def write(new, folder):
     subprocess.run([sys.executable, "-I", "-c", UNPACK, new], check=True)
     for name, text, before in CHANGES:
         path = new / "shibokensupport" / name
@@ -71,36 +72,53 @@ def write(new):
             raise ValueError(f"{name} is not as expected")
         path.write_text(old.replace(text, before + text if before else ""))
     # The compiled files hold the path that the source has in the end.
-    if not compileall.compile_dir(new, stripdir=new, prependdir=FOLDER, quiet=1,
+    if not compileall.compile_dir(new, stripdir=new, prependdir=folder, quiet=1,
                                   invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH):
         raise ValueError("a file could not be compiled")
 
 
-def main():
-    now = library()
-    mark = FOLDER / "made-from"
+def take_away(folder):
+    """In one step, so that no program that starts now finds half of it."""
+    if folder.exists():
+        away = Path(tempfile.mkdtemp(prefix="files.old-", dir=HOME))
+        folder.rename(away / "files")
+
+
+def renew():
+    folder = HOME / "files.dir"
+    mark = folder / "made-from"
+    now = made_from()
     if mark.is_file() and mark.read_text() == now:
         return 0
-    if FOLDER.exists():
-        shutil.rmtree(FOLDER)
-    if not now:
-        return 0
-    new = HOME / "files.new"
-    shutil.rmtree(new, ignore_errors=True)
-    os.umask(0o022)
-    new.mkdir()
+    take_away(folder)
     try:
-        write(new)
-        (new / "made-from").write_text(now)
-        new.rename(FOLDER)
-        # Take it away again if Qt for Python does not start with it.
-        subprocess.run([sys.executable, "-I", "-c", "import PySide6.QtCore"], check=True)
+        if now:
+            os.umask(0o022)
+            new = Path(tempfile.mkdtemp(prefix="files.new-", dir=HOME))
+            new.chmod(0o755)
+            write(new, folder)
+            new.rename(folder)
+            # Does Qt for Python start with it? Only then it gets its mark, and is not made again.
+            subprocess.run([sys.executable, "-I", "-c", "import PySide6.QtCore"], check=True)
+            mark.write_text(now)
     except Exception as e:  # whatever it is, Debian's way still works
-        shutil.rmtree(new, ignore_errors=True)
-        shutil.rmtree(FOLDER, ignore_errors=True)
+        take_away(folder)
         print(f"pyside-start: {e}. Programs in Python start as on Debian.", file=sys.stderr)
         return 1
+    finally:
+        for left in (*HOME.glob("files.old-*"), *HOME.glob("files.new-*")):
+            shutil.rmtree(left, ignore_errors=True)
+        if not now and not any(HOME.iterdir()):
+            HOME.rmdir()
     return 0
+
+
+def main():
+    if not HOME.is_dir():
+        return 0
+    lock = os.open(HOME, os.O_RDONLY)
+    fcntl.flock(lock, fcntl.LOCK_EX)     # one at a time
+    return renew()
 
 
 if __name__ == "__main__":
