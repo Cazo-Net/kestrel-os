@@ -2,12 +2,12 @@
 import hashlib
 import math
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import (QColor, QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QPixmap, QRadialGradient, QTextBlockFormat, QTextCharFormat, QTextCursor,
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import (QColor, QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QPixmap, QTextBlockFormat, QTextCharFormat, QTextCursor,
                            QTextOption)
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QTextBrowser, QWidget
 
-from .look import SEVERITY, glow, surface, ui
+from .look import SEVERITY, surface, ui
 
 Left, Top, Bottom, Right = Qt.AlignmentFlag.AlignLeft, Qt.AlignmentFlag.AlignTop, Qt.AlignmentFlag.AlignBottom, Qt.AlignmentFlag.AlignRight
 Middle, Dots = Qt.AlignmentFlag.AlignVCenter, Qt.TextElideMode.ElideRight
@@ -27,7 +27,7 @@ _emblems = {}
 
 
 def emblem(name, tones, size, scale=1., letter=True):
-    """A sign of light that belongs to one program. It is made from the program's name, so it is always the same."""
+    """A sign that belongs to one program. It is made from the program's name, so it is always the same."""
     key = name, size, scale, tones.accent.rgb(), tones.dark, letter
     if key in _emblems:
         return _emblems[key]
@@ -39,17 +39,12 @@ def emblem(name, tones, size, scale=1., letter=True):
     seed, middle = hashlib.sha256(name.lower().encode()).digest(), QPointF(size / 2, size / 2)
     hot = surface.mix(tones.accent, QColor("#FFF4DC") if tones.dark else tones.text, .55 if tones.dark else .35)
     large = size > 100
-    light = QRadialGradient(middle, size / 2)
-    for k in range(9):
-        light.setColorAt(k / 8, surface.faint(tones.accent, (.30 if tones.dark else .16) * (1 - k / 8) ** 1.7))
-    paint.fillRect(QRectF(0, 0, size, size), light)
     paint.setBrush(Qt.BrushStyle.NoBrush)
 
     def stroke(path, strength, width):
-        for wide, part in ((7, .07), (3.4, .15), (1, 1)) if large else ((3, .14), (1, 1)):
-            pen = QPen(surface.faint(hot if wide == 1 else tones.accent, strength * part), width * wide)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            paint.strokePath(path, pen)
+        pen = QPen(surface.faint(hot, strength), width)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        paint.strokePath(path, pen)
     thin = size / (190 if large else 46)
     at = lambda radius, angle: middle + QPointF(math.cos(angle), math.sin(angle)) * radius  # noqa: E731
     nodes = []
@@ -72,7 +67,6 @@ def emblem(name, tones, size, scale=1., letter=True):
             path = QPainterPath(at(size * .17, angle))
             path.lineTo(at(radius, angle))
             stroke(path, .4, thin * .8)
-        glow(paint, at(radius, angle), size * (.045 if large else .11), tones.accent, 1)
         paint.setPen(Qt.PenStyle.NoPen)
         paint.setBrush(hot)
         dot = size * (.011 if large else .03)
@@ -194,7 +188,6 @@ class Reward(QWidget):
         paint.fillPath(path, surface.faint(color, .09))
         paint.setPen(QPen(surface.faint(color, .38), 1))
         paint.drawPath(path)
-        glow(paint, QPointF(22, 24), 15, color, .8)
         paint.setPen(Qt.PenStyle.NoPen)
         paint.setBrush(color)
         paint.drawEllipse(QPointF(22, 24), 4.5, 4.5)
@@ -237,8 +230,6 @@ class ReportRow(QAbstractButton):
             surface.sheet(paint, box.adjusted(4, 1, -4, -1), tones, 10, 12, lift=.03, focus=self.hasFocus())
         paint.setRenderHint(QPainter.RenderHint.Antialiasing)
         color, middle = QColor(SEVERITY[self.severity][0]) if self.severity else tones.quiet, QPointF(27, box.center().y())
-        if self.severity:
-            glow(paint, middle, 16, color, .8)
         paint.setPen(Qt.PenStyle.NoPen)
         paint.setBrush(color)
         paint.drawEllipse(middle, 4.5, 4.5)
@@ -262,7 +253,7 @@ class ReportRow(QAbstractButton):
 
 
 class EmblemHero(surface.Hero):
-    """The large card of one program, with its own sign of light instead of a picture."""
+    """The large card of one program, with its own sign instead of a picture."""
 
     def __init__(self, name, height=236):
         super().__init__("", height)
@@ -275,11 +266,7 @@ class EmblemHero(surface.Hero):
         else:
             x = box.right() - size * 1.03
         room = min(1., max(0., (box.width() - 480) / 260))
-        wide = QRadialGradient(QPointF(x + size / 2, box.center().y()), size * .95)
-        for k in range(9):
-            wide.setColorAt(k / 8, surface.faint(tones.accent, (.20 if tones.dark else .10) * (1 - k / 8) ** 1.6))
         paint.setOpacity(.22 + .78 * room)
-        paint.fillRect(box, wide)
         paint.drawPixmap(QPointF(x, box.center().y() - size / 2), emblem(self.name, tones, size, self.devicePixelRatioF(), room > .6))
 
 
@@ -327,6 +314,7 @@ class Facts(QWidget):
 
 class Preview(QTextBrowser):
     """A report as the program will read it. It loads nothing, and its links do nothing."""
+    text = ""
 
     def __init__(self):
         super().__init__()
@@ -343,7 +331,13 @@ class Preview(QTextBrowser):
     def loadResource(self, _kind, _name):
         return None
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and self.text:
+            self.show_text(self.text)       # the links have the color of the text, which is another one now
+
     def show_text(self, text):
+        self.text = text
         page = self.document()
         page.setMarkdown(text, page.MarkdownFeature.MarkdownNoHTML | page.MarkdownFeature.MarkdownDialectGitHub)
         plain, block = self.palette().color(QPalette.ColorRole.Text), page.begin()

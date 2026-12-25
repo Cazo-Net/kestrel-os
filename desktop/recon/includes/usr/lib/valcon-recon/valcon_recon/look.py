@@ -2,7 +2,7 @@
 import math
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFontMetrics, QIcon, QLinearGradient, QPainter, QPixmap, QRadialGradient, QTextOption
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPixmap, QTextOption
 from PySide6.QtWidgets import QFrame, QPlainTextEdit, QStyle, QWidget
 
 from valcon_apps import ui
@@ -104,7 +104,7 @@ class Step(QWidget):
         box = QRectF(self.rect())
         if running:
             surface.sheet(paint, box.adjusted(5, 5, -5, -5), tones, 10, 12, warm=.17)
-        inside = box.adjusted(18, 10, -14, 0)
+        inside = box.adjusted(18, 10, -8, 0)
         paint.setFont(self.large)
         measure = QFontMetrics(self.large)
         paint.setPen(tones.loud if self.number != "0" or running else tones.quiet)
@@ -112,7 +112,7 @@ class Step(QWidget):
         wide = measure.horizontalAdvance(self.number)
         paint.setFont(self.middle)
         paint.setPen(tones.soft)
-        room = inside.adjusted(wide + 9, measure.ascent() - QFontMetrics(self.middle).ascent(), 0, 0)
+        room = inside.adjusted(wide + (9 if box.width() > 170 else 6), measure.ascent() - QFontMetrics(self.middle).ascent(), 0, 0)
         paint.drawText(room, Qt.AlignmentFlag.AlignTop, QFontMetrics(self.middle).elidedText(self.title, Qt.TextElideMode.ElideRight, round(room.width())))
         paint.setFont(self.small)
         paint.setPen(ui.warning() if failed else tones.soft if running else tones.quiet)
@@ -122,49 +122,22 @@ class Step(QWidget):
         paint.setRenderHint(QPainter.RenderHint.Antialiasing)
         paint.fillPath(surface.outline(track, 1.5, 0), surface.faint(tones.text, .10))
         part = {"done": 1, "running": (self.percent or 0) / 100}.get(self.state, 0)
-        if running and self.percent is None:      # nobody knows how long it takes, so a light runs along
-            light = QLinearGradient(track.topLeft(), track.topRight())
-            middle = -.2 + 1.4 * self.phase
-            for at, strength in ((middle - .2, 0), (middle, 1), (middle + .06, 0)):
-                if 0 <= at <= 1:
-                    light.setColorAt(at, surface.faint(tones.accent, strength))
-            paint.fillPath(surface.outline(track, 1.5, 0), light)
+        if running and self.percent is None:      # nobody knows how long it takes, so a piece runs along
+            begin = track.left() + track.width() * (1.25 * self.phase - .25)
+            piece = QRectF(begin, track.top(), track.width() * .25, track.height()) & track
+            paint.fillPath(surface.outline(piece, 1.5), tones.accent)
         elif part:
             track.setWidth(max(3., track.width() * part))
             paint.fillPath(surface.outline(track, 1.5, 0), surface.faint(tones.accent, 1 if running else .55))
 
 
-_glows = {}
-
-
-def glow(paint, at, radius, color, strength=1.):
-    """Light around a point. It is made once for each color, because a gradient takes long without 3D graphics."""
-    key = QColor(color).rgb()
-    if key not in _glows:
-        pix = QPixmap(128, 128)
-        pix.fill(Qt.GlobalColor.transparent)
-        fade = QRadialGradient(64, 64, 64)
-        for k in range(9):
-            fade.setColorAt(k / 8, surface.faint(QColor(color), (1 - k / 8) ** 2.4))
-        p = QPainter(pix)
-        p.fillRect(pix.rect(), fade)
-        p.end()
-        _glows[key] = pix
-    paint.save()
-    paint.setOpacity(paint.opacity() * strength)
-    paint.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-    paint.drawPixmap(QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius), _glows[key], QRectF(0, 0, 128, 128))
-    paint.restore()
-
-
 def mark(severity):
-    """A lit point in the color of a severity, for lists."""
+    """A point in the color of a severity, for lists."""
     pix = QPixmap(40, 40)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     middle, color = QRectF(pix.rect()).center(), QColor(SEVERITY[severity][0])
-    glow(p, middle, 20, color, .8)
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(color)
     p.drawEllipse(middle, 8.5, 8.5)

@@ -1,7 +1,7 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
 import time
 
-from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget)
@@ -376,6 +376,11 @@ class Page(QWidget):
     def hideEvent(self, event):
         super().hideEvent(event)
         self.timer.stop()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and self.isVisible() and hasattr(self, "timer"):
+            QTimer.singleShot(1500, self, self.refresh)     # the theme was changed elsewhere, and its other parts follow the colors
 
     def refresh(self):
         if self.loading or self.jobs:

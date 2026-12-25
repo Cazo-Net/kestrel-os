@@ -213,7 +213,7 @@ Real-model results are in `tests/results/`:
 It is a small model. Check what it says before you rely on it.
 
 Changes of look, asked of the real model offline: "make it white", a pink accent, the user's own picture, bigger text
-and the dock on the left were done right, and "make it red" offered a red accent. "I want a dark look with red" set
+and the bar on the left were done right, and "make it red" offered a red accent. "I want a dark look with red" set
 the dark theme and only suggested the accent. In QEMU each change and its undo worked on the real desktop
 (`../tests/results-ai/`). Without KVM the model in the virtual machine is too slow to finish an answer in an hour.
 

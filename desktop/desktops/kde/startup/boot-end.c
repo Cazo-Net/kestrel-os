@@ -39,7 +39,7 @@
 #define PATIENCE 120 /* Seconds. Later something is wrong, and the console is more useful. */
 
 static int login; /* Whether this runs before the login screen. */
-static const char *theme = "dark"; /* The colors of that one. The boot screen's pictures have theirs already. */
+static const char *theme = "plume"; /* The colors of that one. The boot screen's pictures have theirs already. */
 static int framebuffer = -1;
 static Display *server; /* The login screen's X server. */
 static XImage *image;   /* "screen" in the words of that server. */

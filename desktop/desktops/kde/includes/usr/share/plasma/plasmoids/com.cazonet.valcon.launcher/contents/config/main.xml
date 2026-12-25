@@ -12,7 +12,7 @@
     </entry>
     <!-- What the Start menu opens with -->
     <entry name="favorites" type="StringList">
-      <default>firefox-esr.desktop,org.kde.konsole.desktop,valcon-files.desktop,valcon-store.desktop,valcon-recon.desktop,valcon-bounty.desktop,valcon-ai.desktop,valcon-gaming.desktop,valcon-settings.desktop,valcon-customize.desktop,valcon-monitor.desktop,org.kde.spectacle.desktop</default>
+      <default>firefox-esr.desktop,valcon-recon.desktop,valcon-bounty.desktop,valcon-gaming.desktop,org.kde.konsole.desktop,valcon-files.desktop,valcon-ai.desktop,valcon-store.desktop</default>
     </entry>
   </group>
 </kcfg>

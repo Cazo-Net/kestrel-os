@@ -16,11 +16,6 @@ PASSWORD = "zy-1"  # short: the owner may choose any
 class SetupVM(VM):
     button_area = .5, .7, .77, .9  # in the setup's window
 
-    def click(self, x, y):
-        super().click(x, y)
-        # A button under the pointer has a colour that OCR can't read.
-        self.qmp("input-send-event", events=[{"type": "abs", "data": {"axis": n, "value": 32767}} for n in "xy"])
-
 
 def main():
     p = argparse.ArgumentParser()

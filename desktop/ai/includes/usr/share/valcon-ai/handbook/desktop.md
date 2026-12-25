@@ -1,9 +1,8 @@
 # The desktop
 ## What is on the screen
 The desktop is KDE Plasma. The logo, wallpapers, launcher, window frames, start menu and login screen were made for Valcon.
-- Top bar: appears when the pointer touches the top edge. It has the Valcon OS button on the left, the date and time in the middle, and sound, network and power on the right.
-- Launcher: opens with the Valcon OS button or the Meta key, which is the Windows key on most keyboards. Type to find applications, files and settings.
-- Dock: the applications you use most, at the bottom. It hides when a window needs the space.
+- Bar: in three pieces along the lower edge. The falcon, which opens the Start menu, and your applications are on the left, the date and time in the middle, and sound, network and power on the right.
+- Launcher: opens with the falcon in the bar or the Meta key, which is the Windows key on most keyboards. Type to find applications, files and settings.
 - Workspaces: four separate desktops, so that each part of a job can have its own.
 ## Startup and shutdown
 One picture carries the whole start. A falcon of light flies in, lights the Valcon mark and circles it until the desktop is ready. It wears the colors of your theme once Valcon is installed. When you shut down, the falcon is there again.
@@ -22,7 +21,7 @@ A theme changes the wallpaper, the colors and the terminal together. Or choose f
 - Wallpaper: one of Valcon's, or your own picture. It also shows on the lock screen.
 - Color: any color you like for buttons, selections and the prompt.
 - Terminal: colors, font, transparency, prompt, tabs and split views, with a preview.
-- Windows and bars: move the dock, keep the top bar in view, change the number of workspaces, and turn on tiling, which arranges windows side by side for you.
+- Windows and bars: move the bar, choose when it hides, change the number of workspaces, and turn on tiling, which arranges windows side by side for you.
 - Shortcuts: change any of them.
 - Performance: on an older computer, one switch turns off animations, blur and file indexing.
 ## Settings
@@ -71,5 +70,4 @@ It has not been tried with a real phone yet.
 - Meta+L: Lock the screen
 All shortcuts are in a chapter of their own, with the keys in the terminal and in each app.
 ## What is still changing
-The new look — the dock, the thin top bar and the new Start menu — is now the default. What is left for it is a test on more real computers.
-A calmer look, Plume, comes next: dark feathers, warm colors, one bar at the bottom in three pieces, and a Start menu with two columns. This chapter changes when it is finished.
+The new look, called Plume, with the bar in three pieces and the new Start menu, is now the default. For the whole desktop, what is left is a test on real computers.
