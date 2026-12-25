@@ -1,12 +1,7 @@
 """What a downloaded program is, by its content and not by its name. The file is only read, and all of it is hostile."""
-import configparser
 import os
-import re
 import struct
-import subprocess
-import urllib.parse
 
-from valcon_apps import sandbox
 from valcon_windows.look import read
 
 ELF, X86_64 = b"\x7fELF", 62
@@ -49,6 +44,9 @@ def look(path):
 
 def flatpak(head):
     """Which app a .flatpakref file stands for, and where that comes from."""
+    import configparser   # here, because every file that is opened passes look(), and only these few files need the three
+    import re
+    import urllib.parse
     ref = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
     try:
         ref.read_string(head.decode("utf-8", "replace"))
@@ -61,6 +59,8 @@ def flatpak(head):
 
 def package(path):
     """What a .deb file says about itself. Debian's own tool reads it, where it can reach nothing else. Empty if it is damaged."""
+    import subprocess   # here, because only a package needs the two
+    from valcon_apps import sandbox
     fields = ("Package", "Version", "Architecture", "Description")
     try:
         with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:

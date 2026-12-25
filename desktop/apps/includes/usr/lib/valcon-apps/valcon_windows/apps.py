@@ -4,10 +4,8 @@ Each has a folder of its own in ~/.local/share/valcon-windows/apps: "home" belon
 opens a file in it. "app.json" beside it is what Valcon knows about the program.
 """
 import atexit
-import base64
 import contextlib
 import fcntl
-import html
 import json
 import os
 import pathlib
@@ -20,13 +18,13 @@ import sys
 import tempfile
 import threading
 import time
-import zlib
 
 from valcon_apps.addon import Problem
 from valcon_store import windows
 
 from . import look, seal, support
 from .guard import Guard
+from .look import clean
 
 APPS = support.PLACE / "apps"
 HOME = pathlib.Path.home()
@@ -56,11 +54,6 @@ def learn(name, way):
         new = LEARNED.with_suffix(f".{os.getpid()}")
         new.write_text(json.dumps(known | {name: way}, indent=1))
         new.replace(LEARNED)
-
-
-def clean(text, limit=60):
-    """A name that a program gave itself, for people to read."""
-    return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[:limit].strip()
 
 
 class App:
@@ -134,6 +127,7 @@ class App:
 
     def got_programs(self, programs):
         """An installer has added programs. Their names and pictures come from it, so they are cut down to what is harmless."""
+        import base64   # here, as html and zlib below: a program that only starts needs none of them
         kept = []
         for program in programs[:40] if isinstance(programs, list) else []:
             name, path = clean(program["name"]), str(program["path"])
@@ -190,6 +184,8 @@ class App:
 
 def png(pixels, width):
     """Write plain RGBA pixels as a PNG picture."""
+    import zlib
+
     def part(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     rows = b"".join(b"\0" + pixels[at:at + width * 4] for at in range(0, len(pixels), width * 4))
@@ -310,6 +306,7 @@ told = []
 
 def tell(title, text="", icon="valcon-store"):
     """Say something on the desktop. Its text is HTML, so names in it are made harmless."""
+    import html
     print(title, text, sep="\n", file=sys.stderr)
     told.append(subprocess.Popen(["notify-send", "--app-name=Windows apps", f"--icon={icon}", "--", title, html.escape(text)],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
@@ -411,6 +408,7 @@ def with_proton(app, title, text):
     if support.ready(proton=True):
         tell(f"Trying {app.name} with Proton", "It did not run in Wine.")
         return True
+    import html
     words = f"{text} Proton is another way to run it, and may help."
     print(title, words, sep="\n", file=sys.stderr)
     try:
@@ -566,6 +564,7 @@ def heard(app, word, file, folder):
             if app.counts(app.known.get("product"), app.known.get("way")):
                 learn(app.known.get("product"), word["way"])
             keep(app, word, file, folder)
+            import base64
             pixels = base64.b64decode(word.get("icon") or "")
             if app.known.get("alone") and len(pixels) == 128 * 128 * 4:
                 app.icon(0).write_bytes(png(pixels, 128))

@@ -2,10 +2,8 @@
 
 The file is only read. Each side knows its own files: valcon_windows, valcon_linux, and Valcon Gaming for protection against cheating.
 """
-import json
 import os
 import pathlib
-import subprocess
 
 from valcon_linux import look as linux
 from valcon_windows import look as windows
@@ -61,10 +59,11 @@ def at_once(path):
 
 def guarded(path, gaming=GAMING):
     """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
-    from valcon_windows.apps import clean
+    import json   # here, because only a program for Windows comes this far
+    import subprocess
     try:
         said = json.loads(subprocess.run([*gaming, "--json", path], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).stdout)
-        return "" if said["answer"] == "none" else ". ".join(filter(None, (clean(said["title"], 120), clean(said["text"], 400))))
+        return "" if said["answer"] == "none" else ". ".join(filter(None, (windows.clean(said["title"], 120), windows.clean(said["text"], 400))))
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         return ""
 
@@ -73,8 +72,7 @@ def decide(path):
     """The answer for this file: side, what it is, whether it can run, and how or why not. side is "" for everything that is no program from outside."""
     facts = look(path)
     if facts and (of := client(path)):
-        from valcon_windows.apps import clean
-        return {"side": "client", "what": f"A program in the folder of the client {clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
+        return {"side": "client", "what": f"A program in the folder of the client {windows.clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
     if not facts:
         return {"side": "", "what": "", "runs": None, "how": "Valcon opens it with the app for this kind of file."}
     run = facts.get("run", "")

@@ -4,7 +4,6 @@ An add-on writes down what it is about to change before it changes it. So removi
 after a finished install, and also after an install or a removal that was cut short.
 """
 import contextlib
-import hashlib
 import json
 import os
 import pathlib
@@ -120,7 +119,8 @@ def put(source, target):
 
 def download(url, checksum, target):
     """Get a file and make sure that it is the one with this SHA-256 checksum. That is None if its maker changes it at any time."""
-    import urllib.request   # here, because it takes 10 ms, and most programs that use this module never download
+    import hashlib   # here with the next one, because they take 4 and 10 ms, and most programs that use this module never download
+    import urllib.request
     digest, done, told = hashlib.sha256(), 0, 0
     try:
         with urllib.request.urlopen(url, timeout=60) as source, open(target, "wb") as file:

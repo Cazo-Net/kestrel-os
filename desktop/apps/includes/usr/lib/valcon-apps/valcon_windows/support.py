@@ -11,7 +11,6 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
-import zipfile
 
 from valcon_apps.addon import Problem, download, span, tell
 
@@ -176,6 +175,7 @@ def net_missing(kind, wanted):
 
 def add_net(kind, version):
     """Get a version of .NET. Programs that run already see it too, and its last part is the one that they look for first."""
+    import zipfile   # here, because only this needs it, and every start of a program loads this module
     number, place = NET_VERSIONS[version], net()
     tidy()
     if shutil.disk_usage(place).free < 10**9:

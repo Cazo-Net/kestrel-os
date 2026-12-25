@@ -4,11 +4,8 @@ Each has a folder of its own in ~/.local/share/valcon-linux/apps. "app" is the u
 runs. "python" has the compiled files of some programs. All four are hostile, so nothing here follows a path in them. "app.json" beside them
 is what Valcon knows about it.
 """
-import base64
 import contextlib
 import fcntl
-import hashlib
-import html
 import json
 import os
 import pathlib
@@ -25,8 +22,8 @@ import time
 
 from valcon_apps import way
 from valcon_apps.addon import Problem
-from valcon_windows.apps import clean, png
 from valcon_windows.guard import Guard
+from valcon_windows.look import clean
 
 from . import look, seal
 
@@ -112,6 +109,7 @@ def apps():
 
 def key_of(path):
     """All of the file counts: another program may begin in the same way, and it must not open in place of this one."""
+    import hashlib   # here, because it takes 4 ms, and an app that starts from the Start menu needs no key
     with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
         if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
             raise OSError("not a file")
@@ -133,6 +131,7 @@ def opens_at_once(path):
 
 def tell(title, text=""):
     """Say something on the desktop. Its text is HTML, so names in it are made harmless. Whoever started this may end its children with it."""
+    import html
     print(title, text, sep="\n", file=sys.stderr)
     with contextlib.suppress(OSError, subprocess.TimeoutExpired):
         subprocess.run(["notify-send", "--app-name=Valcon Store", "--icon=valcon-store", "--", title, html.escape(text)], stdin=subprocess.DEVNULL,
@@ -180,6 +179,8 @@ def needs_python_cache(folder):
 
 def facts(app, folder, what="facts"):
     """The name and the icon that the program gives itself, as the seal tells them. "name" leaves out the icon, which takes longer."""
+    import base64   # here with the picture below, because a program that only starts needs neither
+    from valcon_windows.apps import png
     found = {}
     with contextlib.suppress(OSError, ValueError, TypeError, AttributeError, RecursionError, subprocess.TimeoutExpired):
         with seal.start(seal.command(folder, ["/usr/bin/python3", "-I", seal.INSIDE, what]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

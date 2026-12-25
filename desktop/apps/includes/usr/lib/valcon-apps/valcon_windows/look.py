@@ -1,6 +1,5 @@
 """What a file for Windows is, by its content and not by its name. The file is only read, and all of it is hostile."""
 import functools
-import hashlib
 import os
 import pathlib
 import re
@@ -30,6 +29,7 @@ def key(path):
 
 @functools.lru_cache(20)
 def whole(path, *_state):
+    import hashlib   # here and in old_key(), because it takes 4 ms, and to say what a file is takes no key
     with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
         if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
             raise OSError("not a file")
@@ -38,6 +38,7 @@ def whole(path, *_state):
 
 def old_key(path):
     """How Valcon knew a program before, so that what is installed is found once more."""
+    import hashlib
     start, size = read(path, 1 << 20)
     return hashlib.sha256(start + str(size).encode()).hexdigest()[:24]
 
@@ -68,6 +69,11 @@ def look(path):
         return {**facts, "stop": "It is a driver, and drivers for Windows work only in Windows."}
     facts["bits"], facts["console"] = 32 if machine == 0x14C else 64, subsystem == 3
     return facts
+
+
+def clean(text, limit=60):
+    """A name that a program gave itself, for people to read."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[:limit].strip()
 
 
 def same_name(title):

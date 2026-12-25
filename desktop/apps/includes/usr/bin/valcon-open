@@ -5,10 +5,8 @@
     valcon-open --explain FILE    only say what it is and what would open it
     valcon-open --json FILE       the same for other programs: side, what, runs, how
 """
-import json
 import os
 import sys
-import urllib.parse
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
 
@@ -21,12 +19,14 @@ def main(words):
         return 2
     path = words[-1]
     if path.startswith("file://"):
+        import urllib.parse   # here and below: what only some calls need
         path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
     path = os.path.abspath(path)
     if not os.path.exists(path):
         print(f"There is no file {words[-1]}", file=sys.stderr)
         return 1
     if words[0] == "--json":
+        import json
         print(json.dumps(way.decide(path)))
     elif words[0] == "--explain":
         answer = way.decide(path)
