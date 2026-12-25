@@ -11,6 +11,7 @@ from system import Failed
 
 INPUT = pathlib.Path("/sys/class/input")
 USB = pathlib.Path("/sys/bus/usb/devices")
+RULE = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")     # "admin" writes it
 # Microsoft's adapters for its own radio. Linux has no driver for them.
 ADAPTERS = {"02e6", "02f9", "02fe", "091e"}
 MICROSOFT, NINTENDO = 0x045E, 0x057E
@@ -99,6 +100,11 @@ def adapter():
 def held_back():
     """Does security mode keep a USB device off?"""
     return any(allowed == "0" for _place, allowed in usb("authorized"))
+
+
+def steam_may():
+    """May Steam make virtual controllers? It needs them to change what buttons do."""
+    return RULE.exists()
 
 
 def shake(path):

@@ -6,8 +6,8 @@ from PySide6.QtGui import QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QWidget
 
 from pages.bluetooth import look
-from system import later
-from widgets import Page, Row, button, over
+from system import as_admin, later
+from widgets import Page, Row, Switch, button, over
 
 controllers = later("controllers")     # with evdev, which takes a while to load
 
@@ -149,6 +149,11 @@ class Controllers(Page):
         self.none.row("Over Bluetooth", "Xbox: hold the small button at the top until the light blinks fast. PlayStation: hold Create, or "
                       "Share, and the PS button. Nintendo: hold the small button at the top or between the rails.",
                       button("Open Bluetooth", lambda: self.window_.open("bluetooth")), words="pair wireless")
+        self.steam = self.card("Steam").row(
+            "Steam's own controller settings", "Lets Steam change what buttons do, and use motion and touchpads. Most games don't need it. While it is on, "
+            "every program that you run, also a game, can type and click in your other windows. Start Steam again after a change.",
+            Switch(), words="steam input remap buttons gyro motion touchpad layout uinput virtual")
+        self.steam.control.chosen.connect(lambda on: self.do(lambda: as_admin("controllers", "on" if on else "off")))
 
     def rows_of(self, found):
         for one in found:
@@ -166,7 +171,8 @@ class Controllers(Page):
         paired = []
         with contextlib.suppress(Exception):   # no Bluetooth here: then nothing can hang on it
             paired = look()[1]
-        return {"found": found, "silent": controllers.silent(found, paired), "adapter": controllers.adapter(), "held": controllers.held_back()}
+        return {"found": found, "silent": controllers.silent(found, paired), "adapter": controllers.adapter(), "held": controllers.held_back(),
+                "steam": controllers.steam_may()}
 
     def show_state(self, state):
         # A controller needs a moment after connecting, so only what stays silent for two looks counts.
@@ -180,6 +186,7 @@ class Controllers(Page):
                                  else "Remove it from Bluetooth and add it again. A cable usually works right away.")
         self.adapter.set_available(state["adapter"])
         self.held.set_available(state["held"])
+        self.steam.control.show_value(state["steam"])
         if state["found"] != self.shown:
             self.shown = state["found"]
             self.own.replace_rows(self.rows_of(self.shown))

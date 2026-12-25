@@ -555,7 +555,7 @@ class Chat:
         e = self.engagement
         found = e.findings()
         if found:
-            facts = "\n".join(f"- {f['severity']}: {f['title']} on {f['target']}. Impact: {f['impact']}" for f in found)
+            facts = "\n".join(f"- {f['severity']}: {f['title']} on {f['target']}. Impact: {f['impact']}{' It is fixed.' if f.get('fixed') else ''}" for f in found)
             text, _ = self.model.chat([
                 {"role": "system", "content": "You write the summary of a security test report for a company's managers. "
                  "Use only the findings given. Do not add findings, numbers or advice that they do not support."},

@@ -14,8 +14,22 @@ Use it only on systems that you have written permission to test.
 3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, httpx finds and describes the web servers, fingerprintx names the other services, and Nuclei
    checks for known weaknesses.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
+   Then you write what is wrong, why it matters, how to repeat it and how to fix it. Valcon fills in what the scan knows.
 5. **Report.** For a client, press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
    You can then change the summary, or add your name and logo, and create it again. Read it before you send it.
+
+### The findings and the report
+
+- **Add a finding of your own** is for what no scan reports. Its address must be in the scope too.
+- A finding can be changed or taken out at any time: press **Report** and choose it. Its number, such as F2, stays the same in every
+  version of the report, and no later finding gets the number of a removed one. Text that you have not saved waits in the form, and Valcon asks before it is lost.
+- **Pictures** come from the client's `screenshots` folder, or from any file that you add. A sandbox opens them.
+- The list of findings says what is still missing, and warns about passwords, keys and cookies in the text. Passwords in a
+  scan's answer are replaced with stars before you see them, from the setting's name to the end of its line. This works from patterns, so look for yourself too, also in the pictures.
+- After the client's repairs, test again, open the finding and tick **Fixed. I tested it again**. The report then says what is still open.
+
+The PDF has a summary for managers, the scope, each finding with its steps and proof, how it was tested, what the severities
+mean, the limits, the hosts and the runs. CVE, CWE and CVSS values are those of the check's author. Valcon calculates none.
 
 ## What the code enforces
 

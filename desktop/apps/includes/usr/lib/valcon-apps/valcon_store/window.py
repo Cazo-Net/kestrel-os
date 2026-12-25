@@ -13,7 +13,10 @@ from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QKeySequence, Q
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from valcon_apps import ui
+from valcon_apps import way as ways_to_run
 from valcon_apps.awake import Awake
+from valcon_linux import apps as for_linux
+from valcon_linux import look as linux_file
 from valcon_windows import apps as for_windows
 from valcon_windows import look as windows_file
 from valcon_windows import support
@@ -25,7 +28,9 @@ WORKER = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, sys.ar
           str(HERE.parent)]
 ROOT = ["/usr/bin/pkexec", "/usr/lib/valcon-apps/valcon_store/debian.py"]
 WINDOWS = ["/usr/bin/valcon-windows"]
-GAMING = ["/usr/bin/valcon-gaming", "can-run"]
+LINUX = ["/usr/bin/valcon-linux-app"]
+PACKAGE = [ROOT[0], "/usr/lib/valcon-apps/valcon_linux/package.py"]
+GAMING = ways_to_run.GAMING
 DEVICES = [ROOT[0], "/usr/lib/valcon-apps/valcon_store/devices.py"]
 LIVE = Path("/run/live/medium")
 PROGRAMS = Path("/usr/share/applications")
@@ -238,8 +243,18 @@ class Window(QMainWindow):
         for base in (catalog.FLATPAK, Path("/var/lib/flatpak")):
             for active in base.glob("app/*/x86_64/*/active"):
                 found.add(("flathub", f"app/{active.parts[-4]}/x86_64/{active.parts[-2]}"))
-        self.windows = self.for_windows()
-        self.installed = found | {("windows", offer["ref"]) for a in self.windows for offer in a["offers"]}
+        self.windows = self.for_windows() + self.for_linux()
+        self.installed = found | {(offer["source"], offer["ref"]) for a in self.windows for offer in a["offers"]}
+
+    @staticmethod
+    def for_linux():
+        """The programs that the user has opened or installed from a file, in the form that apps of the catalog have."""
+        def one(source, ref, name, icon, launch=""):
+            return {"key": f"{source}:{ref}", "name": name, "summary": "From a file that you opened", "about": "", "icon": icon, "launch": launch,
+                    "kind": "desktop-application", "categories": "", "shots": "", "offers": [{"source": source, "ref": ref, "maker": "", "license": "", "free": None,
+                                                                                              "verified": None, "homepage": "", "version": ""}]}
+        return [*(one("file", app.key, app.name, str(app.icon) if app.icon.exists() else "") for app in for_linux.apps()),
+                *(one("package", name, name, "", launch.name if launch else "") for name, launch in for_linux.packages().items())]
 
     @staticmethod
     def for_windows():
@@ -274,7 +289,7 @@ class Window(QMainWindow):
                 offers = [{"source": "valcon", "ref": own["key"], "maker": "", "license": "", "free": None, "verified": None, "homepage": "", "version": "",
                            "origin": own["origin"] if a["key"] in own["apps"] else "A part of Valcon."}]
             item = Item(a, offers, self.icon(a), self.picks["names"].get(a["key"], ""), self.picks["words"].get(a["key"], ""))
-            item.tag = "Windows" if offers and offers[0]["source"] == "windows" else self.picks["tags"].get(a["key"], item.tag)
+            item.tag = "Windows" if offers and offers[0]["source"] == "windows" else "File" if offers and offers[0]["source"] in ("file", "package") else self.picks["tags"].get(a["key"], item.tag)
             item.rating = self.ratings.get(a["key"])
             item.verified = bool(self.chosen(item)["verified"])
             found.append(item)
@@ -286,6 +301,8 @@ class Window(QMainWindow):
             pixmap = QPixmap(path) if path.startswith("/") and os.path.exists(path) else QPixmap()
             if pixmap.isNull():
                 name = "utilities-terminal" if app["kind"] == "package" else app["name"].lower()
+                if app["kind"] == "package" and QIcon.hasThemeIcon(f"valcon-tool-{app['name']}"):
+                    name = f"valcon-tool-{app['name']}"     # a security tool: Debian has no icon for it, Valcon's theme does
                 pixmap = QIcon.fromTheme(name, QIcon.fromTheme("application-x-executable")).pixmap(128, 128)
             self.icons[path] = pixmap
         return self.icons[path]
@@ -481,6 +498,9 @@ class Window(QMainWindow):
 
     def open_installer(self, path):
         """Someone opened an installer for Windows, or a file or link that needs another app: offer it. The file is only read."""
+        if facts := linux_file.look(path):
+            self.open_linux(path, facts)
+            return
         needs, thing = self.openers(path), "file" if path.startswith("/") else "link"
         kind, name, found = ("opens", "", needs) if needs else windows.match(path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
         entry = found if kind == "known" else {}
@@ -555,11 +575,7 @@ class Window(QMainWindow):
     @staticmethod
     def guarded(path):
         """What Valcon Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
-        try:
-            said = json.loads(subprocess.run([*GAMING, "--json", path], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).stdout)
-            return "" if said["answer"] == "none" else ". ".join(filter(None, (ui.plain(said["title"], 120), ui.plain(said["text"], 400))))
-        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
-            return ""
+        return ways_to_run.guarded(path, GAMING)
 
     def play(self, path):
         """Let Valcon Gaming show the ways to play a protected game. Its code 10 means that the user wants to try it here anyway."""
@@ -589,6 +605,72 @@ class Window(QMainWindow):
             go()
         elif not any(j and j.kind == "windows" for j in (self.job, *self.queue)):
             self.start(Job([*WINDOWS, "add"], "windows", then=go))
+
+    def open_linux(self, path, facts):
+        """Someone opened a program that was downloaded for Linux, or one for a system that Valcon can't stand in for."""
+        name, run, ways, says = os.path.basename(path), facts.get("run") if "stop" not in facts else "", [], []
+        package = linux_file.package(path) if run == "deb" else {}
+        if run == "flatpak":
+            kind, _name, found = "same", "", [a["key"]] if (a := self.catalog.by_ref("flathub", f"app/{facts['app']}/x86_64/stable")) else []
+            if facts["host"] != "flathub.org" and not facts["host"].endswith(".flathub.org"):
+                kind, found = "", []
+                says.append(f"This app comes from {ui.plain(facts['host'], 60) or 'an unknown place'}. Valcon Store can only get apps from Flathub and Debian.")
+        else:
+            kind, _name, found = windows.match(f"/{package['package']}.deb" if package else path, self.catalog.rows("SELECT key, name FROM app"), self.picks)
+        entry = found if kind == "known" else {}
+        apps = self.catalog.by_keys(entry.get("use", []) if entry else found)
+        better = bool(apps) and kind != "like"
+        if "stop" in facts:
+            says.append(facts["stop"])
+        if better:
+            says.append("Here is the app for Valcon." if "stop" in facts else "Here is the app from the store, which keeps it up to date.")
+        elif apps:
+            says.append("This app has a similar name." if len(apps) == 1 else "These apps have similar names.")
+        elif "stop" in facts:
+            says.append("The store knows no app that fits.")
+        elif run == "flatpak" and not says:
+            says.append(FETCHING if self.fetching else "The store doesn't have this app in its list.")
+        if run == "appimage":
+            app = for_linux.of_file(path)
+            says.append(f"The file itself can run here{' too' if better else ''}. It is kept apart: it sees only itself and your folder “Apps”. "
+                        "With your files, it can do everything that you can.")
+            if missing := app.known.get("missing"):
+                says.append(f"Last time it did not start: it needs {ui.plain(missing, 40)}, which is not here.")
+            ways += [look.Pill("Run it", lambda: self.run_linux(name, "open", "--apart", path), main=not better),
+                     look.Pill("Run it with your files", lambda: self.run_linux(name, "open", "--with-my-files", path))]
+        elif run == "deb":
+            if package:
+                title = f"{ui.plain(package['package'], 60)} {ui.plain(package.get('version', ''), 30)}"
+                says.append(f"The file installs {title}. A package can change everything on this computer, so only install it if you trust where it is from.")
+                ways.append(look.Pill("Install this file", lambda: self.install_package(path, package["package"]), main=not better))
+            else:
+                says.append("This package is damaged. Download it again.")
+        self.typing.stop()
+        self.find.clear()
+        ways.append(look.Pill("Inspect this file", lambda: QProcess.startDetached("/usr/bin/valcon-inspector", [path])))
+        self.show_found(apps, " ".join(says), *ways, title=name, installer=path)
+
+    def run_linux(self, name, *words):
+        """An AppImage gets a unit of its own, so that it doesn't end with the store."""
+        QProcess.startDetached("/usr/bin/systemd-run", ["--user", "--quiet", "--collect", "--slice=app.slice", *LINUX, *words])
+        self.notice.say(f"Opening {ui.plain(name, 40)}", "The first time takes a little longer." if words[0] == "open" else "")
+
+    def install_package(self, path, name):
+        if any(j and j.kind == "package" for j in (self.job, *self.queue)):
+            return
+        name = ui.plain(name, 40)
+
+        def done(job):
+            if job.answer.get("done"):
+                for_linux.remember(job.answer["package"])
+                self.read_installed()
+                launch = for_linux.packages().get(job.answer["package"])
+                self.notice.say(f"{name} is ready until you shut down" if LIVE.exists() else f"{name} is ready", "", "Open" if launch else "", launch and self.again(
+                    lambda: QProcess.startDetached("/usr/bin/kstart", ["--application", launch.stem])))
+            elif job.answer.get("error"):
+                self.notice.say(f"{name} couldn't be installed", ui.plain(job.answer["error"], 220), "Try again", self.again(lambda: self.install_package(path, name)), stay=True)
+        self.start(Job([*PACKAGE, path], "package", then=done))
+        self.notice.say(f"Installing {name}", "It asks for your password.")
 
     def own(self, text, key=False):
         """Valcon's own programs that this search is about, or the one with this key."""
@@ -662,7 +744,7 @@ class Window(QMainWindow):
         apps = {a["key"]: a for r in ready if (a := self.catalog.by_ref("flathub", r))}
         if apps:
             self.grid(page, apps.values())
-        mine = {a["key"]: a for s, r in self.installed if s != "windows" and (a := self.catalog.by_ref(s, r))}
+        mine = {a["key"]: a for s, r in self.installed if s not in ("windows", "file", "package") and (a := self.catalog.by_ref(s, r))}
         # What the user added comes before what the image brought along.
         added = {a["key"] for s, r in self.installed if s == "flathub" and (a := self.catalog.by_ref(s, r))} | {a["key"] for a in self.windows}
         mine |= {a["key"]: a for a in self.windows}
@@ -710,7 +792,7 @@ class Window(QMainWindow):
         page.go.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def opens(self, item, o):
-        return o["ref"] != "support" if o["source"] == "windows" else o["source"] != "debian" or bool(item.app["launch"]) and item.app["kind"] != "console-application"
+        return o["ref"] != "support" if o["source"] == "windows" else o["source"] not in ("debian", "package") or bool(item.app["launch"]) and item.app["kind"] != "console-application"
 
     def job_of(self, item):
         return next((j for j in [self.job, *self.queue] if j and j.item and j.item.key == item.key), None)
@@ -783,7 +865,7 @@ class Window(QMainWindow):
         self.start_removing(item, o)
 
     def start_removing(self, item, o):
-        way = {"debian": ROOT, "windows": WINDOWS}.get(o["source"], WORKER)
+        way = {"debian": ROOT, "package": ROOT, "windows": WINDOWS, "file": LINUX}.get(o["source"], WORKER)
         self.start(Job([*way, "remove", "--all" if way is WINDOWS and o["ref"] == "support" else o["ref"]], "remove", item, o, self.changed))
 
     def doubt(self):
@@ -797,6 +879,8 @@ class Window(QMainWindow):
         elif o["source"] == "windows":
             app = for_windows.App(o["ref"])
             QProcess.startDetached(*self.apart("start", app.key, "0") if app.known.get("programs") else self.apart("open", app.known.get("file", "")))
+        elif o["source"] == "file":
+            self.run_linux(item.name, "start", o["ref"])
         else:
             program = o["ref"] if o["source"] == "valcon" else item.app["launch"].removesuffix(".desktop")
             QProcess.startDetached("/usr/bin/kstart", ["--application", program])
@@ -807,7 +891,7 @@ class Window(QMainWindow):
     def learn(self, item):
         """Find an app's version and size, and show them once they are known."""
         o = self.chosen(item)
-        if o["source"] not in ("valcon", "windows") and o["ref"] not in self.facts:
+        if o["source"] not in ("valcon", "windows", "file", "package") and o["ref"] not in self.facts:
             self.facts[o["ref"]] = None
             if o["source"] == "flathub":
                 self.run(Job([*WORKER, "about", o["ref"]], then=lambda j: self.got_facts(o["ref"], j.answer if j.answer.get("done") else {"error": True})))
@@ -867,6 +951,10 @@ class Window(QMainWindow):
             return o["origin"]
         if o["source"] == "windows":
             return "Wine from winehq.org and Mono from its makers, both open source. Installed for you only." if o["ref"] == "support" else "From a file that you opened."
+        if o["source"] == "file":
+            return "From a file that you opened. It gets no updates by itself. Installed for you only."
+        if o["source"] == "package":
+            return "From a package file that you installed. It gets updates only if its maker has set that up."
         if o["source"] == "debian":
             return "Packaged by Debian and updated together with the system. Installing asks for your password."
         if o["verified"]:
@@ -895,6 +983,8 @@ class Window(QMainWindow):
         if o["source"] == "windows":
             folder = for_windows.App(o["ref"]).known.get("folder") if o["ref"] != "support" else ""
             reach = (f"What lies in {folder}, without changing it. " if folder else "") + REACH
+        if o["source"] == "file":
+            reach = "Everything that you can reach yourself" if for_linux.App(o["ref"]).known.get("everything") else REACH.replace("“Windows”", "“Apps”")
         if o["source"] == "flathub":
             reach = "Looking this up" if facts is None else "This could not be looked up. Is the internet connected?" if facts.get("error") else \
                 "\n".join(words for _, words in facts["permissions"])
@@ -907,7 +997,7 @@ class Window(QMainWindow):
         rows = [("Where from", self.origin(o)), ("Made by", o["maker"]), ("Can reach", reach), ("Size", sizes), ("Version", facts.get("version") or o["version"]),
                 ("Licence", o["license"]), ("", "Not open source, so nobody outside its maker can check what it does." if o["free"] == 0 else ""),
                 ("", "No longer maintained: " + facts["old"] if facts.get("old") else ""),
-                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] == "windows" else o["ref"])]
+                ("App ID", app_id(o["ref"])) if o["source"] == "flathub" else ("Package", "" if o["source"] in ("windows", "file") else o["ref"])]
         parts = []
         for name, words in rows:
             if words:
@@ -979,7 +1069,7 @@ class Window(QMainWindow):
                 self.devices("forbid" if job.kind == "remove" else "allow", job.item, job.offer)
                 return
             if job.kind == "remove":
-                if job.offer["source"] == "windows" and self.place() == "app" and self.item.key == job.item.key:
+                if job.offer["source"] in ("windows", "file", "package") and self.place() == "app" and self.item.key == job.item.key:
                     self.back()   # only its file can bring it back
                 self.notice.say(f"{name} is removed")
             else:

@@ -409,7 +409,13 @@ class Tile(Reached, QAbstractButton):
 
 
 def badge(paint, box, icon, tones, on=False, size=19):
-    """A drawing on a small square of its own. on fills the square with the accent color."""
+    """A drawing on a small square of its own. on fills the square with the accent color.
+
+    A program by others has a QIcon, its own icon, in place of a drawing's name. It fills the square.
+    """
+    if isinstance(icon, QIcon):
+        icon.paint(paint, box.toAlignedRect())
+        return
     paint.setRenderHint(QPainter.RenderHint.Antialiasing)
     path = outline(box, 9, 9)
     if on:
@@ -605,13 +611,18 @@ class Segments(Reached, QWidget):
     def __init__(self, options, room=32):
         """room is the space around the words of each."""
         super().__init__()
-        self.options = list(options)
-        self.at = -1
+        self.room = room
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.set_options(options)
+
+    def set_options(self, options):
+        self.options, self.at = list(options), -1
         measure = QFontMetrics(QApplication.font())
-        self.widths = [measure.horizontalAdvance(words) + room for _value, words in self.options]
+        self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
+        self.updateGeometry()
+        self.update()
 
     def sizeHint(self):
         return QSize(sum(self.widths) + 2, 32)

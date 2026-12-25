@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -223,11 +224,25 @@ class Gaming(AddonCase):
         first, second = frames.monitors(json.dumps({"outputs": outputs}))
         self.assertEqual((first.speed, first.fastest, first.fastest_mode, first.follows), (59.95, 143.97, "b", False))
         self.assertEqual((second.speed, second.fastest, second.follows), (60, 60, None))
+        self.assertEqual(frames.limits([]), [0, 30, 60])
+        self.assertEqual(frames.limits([second], 75), [0, 30, 60, 75])  # also one that the user typed
+        first.speed = first.fastest  # just below that, or it can't wait for the game, as it does from the next one on
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 141])
+        self.assertEqual(frames.limits([second, first]), [0, 30, 60, 120, 141])  # the faster one counts too
         frames.prepare()
-        frames.prepare()  # must not switch it on again, if the user switched it off
+        frames.follow_games()  # must not switch it on again, if the user switched it off
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 144])
         first.use_fastest()
         calls = [line for line in (folder / "calls").read_text().splitlines() if line != "--json"]
         self.assertEqual(calls, ["output.DP-1.vrrpolicy.automatic", "output.DP-1.mode.b"])
+
+        frames.SEEN.unlink()
+        always = frames.Monitor("DP-1", 2560, 1440, 144, 144, "b", True)
+        with mock.patch.object(frames, "ask", return_value=[always]):
+            frames.follow_games()  # leaves a monitor alone that waits already, also outside of games
+        self.assertEqual((len((folder / "calls").read_text().splitlines()), frames.seen()), (len(calls) + 2, ["DP-1"]))
+        with mock.patch.object(frames.subprocess, "run", side_effect=subprocess.TimeoutExpired("kscreen-doctor", 5)):
+            self.assertEqual((frames.ask(), always.follow(True)), ([], False))  # KDE is too busy to answer
 
     def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
         # Stand-ins for logind and the display manager, which a container does not have.
@@ -580,9 +595,38 @@ class Flatpaks(ContainerCase):
     def test_heroic_runs_when_flatpak_says_so(self):
         with mock.patch.object(self.flatpaks.subprocess, "run") as run:
             run.return_value.stdout = "812\torg.gimp.GIMP\n991\tcom.heroicgameslauncher.hgl\n"
-            self.assertEqual(self.heroic.running(), 991)
+            with mock.patch.object(self.flatpaks.pathlib.Path, "exists", return_value=True):
+                self.assertEqual(self.heroic.running(), 991)
             run.return_value.stdout = "812\torg.gimp.GIMP\n"
             self.assertIsNone(self.heroic.running())
+            # Flatpak names Heroic's own process after its end too, while a game that it started goes on.
+            ended = subprocess.Popen(["true"])
+            ended.wait()
+            run.return_value.stdout = f"{ended.pid}\tcom.heroicgameslauncher.hgl\n{os.getpid()}\tcom.heroicgameslauncher.hgl\n"
+            self.assertEqual(self.heroic.running(), os.getpid())
+
+    def test_a_game_that_outlives_heroic_is_waited_for(self):
+        script(self.home / "flatpak-program", "exit 0")
+        game = subprocess.Popen(["sleep", "2"])
+        threading.Thread(target=game.wait, daemon=True).start()
+        self.enterContext(mock.patch.object(self.flatpaks, "fastest", return_value=[self.home / "flatpak-program"]))
+        self.enterContext(mock.patch.object(self.flatpaks, "store"))
+        self.enterContext(mock.patch.multiple(self.heroic, showing=lambda: False, games=set, running=lambda: game.pid if game.poll() is None else None))
+        self.assertEqual(self.heroic.run([]), 0)
+        self.assertIsNotNone(game.poll())
+
+    def test_a_link_goes_to_the_heroic_that_is_open(self):
+        tool, asked = load(), self.home / "asked"
+        script(self.home / "flatpak", f"echo \"$@\" >> {asked}")
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
+        self.enterContext(mock.patch.multiple(tool, playing=lambda: True, window=mock.Mock(side_effect=AssertionError("a window"))))
+        self.enterContext(mock.patch.multiple(tool.HEROIC, ready=lambda: True, showing=lambda: True))
+        for links in (["heroic://launch?appName=a&runner=gog"], []):
+            with self.assertRaises(SystemExit) as end:
+                tool.play(["heroic", *links])
+            self.assertEqual(end.exception.code, 0)
+        self.assertEqual(asked.read_text().splitlines(), ["run --user com.heroicgameslauncher.hgl heroic://launch?appName=a&runner=gog",
+                                                          "run --user com.heroicgameslauncher.hgl"])
 
 
 class Sandboxed(ContainerCase):
@@ -737,6 +781,8 @@ class Proton(ContainerCase):
         self.assertEqual(self.proton.fixes("God of War: Ragnarok"), ("umu-2322010", "egs"))
         for name in ("Another game", "", "!"):
             self.assertEqual(self.proton.fixes(name), ("umu-default", "none"))
+        for name, store in (("Battle.net", "battlenet"), ("EA app", "ea"), ("EAapp", "ea"), ("Ubisoft Connect", "ubisoft")):
+            self.assertEqual(self.proton.fixes(name), ("umu-default", store))
 
     def test_the_name_is_guessed_from_the_file(self):
         for file, told in {"/a/setup_dead_space_1.0.2_(64bit).exe": ("Dead Space", True), "/a/Dead Space/game.msi": ("Game", True),
@@ -851,6 +897,34 @@ class Proton(ContainerCase):
             (drive / name).parent.mkdir(parents=True, exist_ok=True)
             (drive / name).write_bytes(bytes(size))
         self.assertEqual(list(game.programs()), ["Game", "Small"])
+
+    def test_the_ea_app_starts_with_its_own_entry(self):
+        game = self.proton.add("EA app", "/setup.exe", True)
+        menu = game.folder / "drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/EA"
+        menu.mkdir(parents=True)
+        for name in ("App Recovery", "EA", "EA app Updater", "EA Error Reporter"):
+            (menu / f"{name}.lnk").touch()
+        self.assertEqual(list(game.programs()), ["EA"])
+
+    def test_a_stopped_installer_can_run_again(self):
+        """Battle.net's leaves programs that can't start, and the EA app's a note that makes the next try fail."""
+        self.have("""cp "$WINEPREFIX/system.reg" "$WINEPREFIX/seen"
+            place="$WINEPREFIX/drive_c/Program Files (x86)/Battle.net"; mkdir -p "$place/.battle.net/.extract"
+            touch "$place/.battle.net/.extract/Battle.net Launcher.exe"\n[ ! -e "$WINEPREFIX/more" ] || touch "$place/Half.exe"\n""")
+        setup = self.home / "setup.exe"
+        setup.touch()
+        game = self.proton.add("EA app", setup, True)
+        others = b'[Software\\\\RunOnce] 1\n"Other"="C:\\\\other.exe /burn"\n'
+        note = b'"{3776fc02}"="\\"C:\\\\ProgramData\\\\Package Cache\\\\EAappInstaller.exe\\" /burn.runonce"\n'
+        (game.folder / "system.reg").write_bytes(others + note + b"\n[Next] 2\n")
+        self.proton.run([game.key])
+        self.assertEqual((game.folder / "seen").read_bytes(), others + b"\n[Next] 2\n")
+        game, = self.proton.games()
+        self.assertEqual((game.start, game.programs()), (None, {}))
+        (game.folder / "more").touch()
+        self.proton.run([game.key])
+        game, = self.proton.games()
+        self.assertEqual((game.start, list(game.programs())), (None, ["Half"]))  # so the window asks
 
     def test_a_damaged_note_hides_only_its_game(self):
         self.proton.add("One", "/one.exe", False)
@@ -1277,7 +1351,12 @@ class Window(WindowCase):
             place.parent.mkdir(parents=True, exist_ok=True)
             place.touch()
         self.window.come("proton")
-        self.assertIn("Dead Space is installed.", self.reads())
+        self.assertIn("If its installer was stopped, run it again.", self.reads())
+        self.press("Choose")
+        self.press("Run its installer again")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton dead-space again")
+        self.window.come("proton")
         self.press("Choose")
         self.press("Dead Space")
         self.assertIn("Dead Space is ready.", self.reads())

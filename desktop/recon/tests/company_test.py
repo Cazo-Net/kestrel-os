@@ -31,7 +31,7 @@ sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # wh
 
 import fake_company  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.cli import create  # noqa: E402
 from valcon_recon import bounty, settings, window  # noqa: E402
@@ -185,18 +185,27 @@ def main():
             w.pick_issue(issue["id"])
         w.confirm(issue)
         app.processEvents()
+        shot("7-finding")
+        form = {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}
+        check("The form says how to repeat it", issue["at"] in form["How to repeat it"].toPlainText(), form["How to repeat it"].toPlainText())
+        form["Why it matters"].setPlainText("Someone who gets into the network could read all orders.\nOthers may have read the file already.")
+        form["How to fix it"].setPlainText("1. Remove the file from the web folder.\n2. Change every password in it.")
+        for box in w.side.findChildren(QCheckBox):      # the same file, as other checks saw it
+            box.setChecked(box.isVisible() and "/.env" in box.toolTip())
         press("Add it")
+        check("One file is one finding", not [i for i in r.issues if i["at"].endswith("/.env") and not i["reported"]])
         settings.save(settings.DEFAULTS | {"company": "Falcon Testing", "tester": "A. Tester", "contact": "tester@falcon.test"})
         opened = []
         w.open_file = opened.append
         w.report_button.click()
         if a.bounty:
             press("Make a PDF instead")
-        shot("7-report")
+        shot("8-report")
         check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
         pdf = folder / "report-1.pdf"
         text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
         check("The report holds the confirmed finding", issue["title"] in " ".join(text.split()) and "Falcon Testing" in text)
+        check("The report hides the password that the server gave away", "lab-only-not-real" not in text and ("DB_PASSWORD=****" in text or "DB_PASSWORD" not in text))
         (a.results / "report.pdf").write_bytes(pdf.read_bytes())
     for name in ("scope.toml", "recon.json"):       # for ../../tests/recon_test.py
         (a.results / name).write_bytes((folder / name).read_bytes())
