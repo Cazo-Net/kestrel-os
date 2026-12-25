@@ -1,0 +1,237 @@
+{
+  "iso": "valcon-desktop-0.1.0-alpha-amd64.iso",
+  "version": "0.1.0-alpha",
+  "firmware": "uefi",
+  "encrypted": true,
+  "beside_windows": true,
+  "keyboard": "us",
+  "accelerator": "tcg (no KVM)",
+  "seconds": 2128,
+  "checks": [
+    {
+      "check": "The start menu offers Valcon and Windows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Choosing Windows starts Microsoft's boot file (a stand-in)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its bar",
+      "passed": true,
+      "detail": "Dec 25"
+    },
+    {
+      "check": "It runs from the disk",
+      "passed": true,
+      "detail": "/dev/mapper/luks-a9e47fc4-8999-4860-ae3c-84c9b369a7bb[/@] btrfs"
+    },
+    {
+      "check": "Valcon's partitions start at full MiB, and the installer's own tools are gone",
+      "passed": true,
+      "detail": "62420992\n66615296"
+    },
+    {
+      "check": "Swap is on, and undo is ready with nothing saved yet",
+      "passed": true,
+      "detail": "5\n/dev/zram0     3.8G\n/swap/swapfile 512M\n{\"available\": true, \"why\": null, \"planned\": null, \"blocked\": [], \"points\": []}"
+    },
+    {
+      "check": "The owner's files are changed in place, for speed",
+      "passed": true,
+      "detail": "---------------C------ /home/robin/fast"
+    },
+    {
+      "check": "Valcon Settings shows the system's disk once",
+      "passed": true,
+      "detail": "[('valcon', '/')]"
+    },
+    {
+      "check": "The Windows files are unchanged and its partition is healthy",
+      "passed": true,
+      "detail": "7512d99cd46f288be16569d08732e42cea3a67c099d2250d639f32034025e328  -\n7512d99cd46f288be16569d08732e42cea3a67c099d2250d639f32034025e328  -\n31835816448"
+    },
+    {
+      "check": "The Windows partition gave space to Valcon",
+      "passed": true,
+      "detail": "29.6 GiB of 59.3 left"
+    },
+    {
+      "check": "The clock works for both, and Microsoft's boot files are there",
+      "passed": true,
+      "detail": "LOCAL /boot/efi/EFI: BOOT debian Microsoft valcon  /boot/efi/EFI/Microsoft/Boot: BCD bootmgfw.efi"
+    },
+    {
+      "check": "The disk is encrypted with LUKS2, AES-XTS and a 512-bit key",
+      "passed": true,
+      "detail": "Version: 2 cipher: aes-xts-plain64 Cipher key: 512 bits PBKDF: argon2id"
+    },
+    {
+      "check": "The firmware has a Valcon entry",
+      "passed": true,
+      "detail": "BootCurrent: 0004; Timeout: 0 seconds; BootOrder: 0004,0002,0000,0003; Boot0000* UiApp\tFvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(462caa21-7614-4503-836e-8ab6f4662331); Boot0002* UEFI Misc Device\tPciRoot(0x0)/Pci(0x5,0x0){auto_created_boot_option}; Boot0003* EFI Internal Shell\tFvVol(7cb8bdc9-f8eb-4f34-aaea-3ee4af6516a1)/FvFile(7c04a583-9e3e-4f1c-ad65-e05268d0b4d1)"
+    },
+    {
+      "check": "Only the owner can log in",
+      "passed": true,
+      "detail": "accounts with a password: ['robin']"
+    },
+    {
+      "check": "sudo takes the owner's password and not the old one",
+      "passed": true,
+      "detail": "0 [sudo] password for robin: [sudo] password for robin: Sorry, try again. [sudo] password for robin:  sudo: no password was provided sudo: 1 incorrect password attempt"
+    },
+    {
+      "check": "The installer and live packages are gone",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "No failed services in the session",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "Valcon theme and the chosen keyboard layout",
+      "passed": true,
+      "detail": "com.cazonet.valcon.dark; us"
+    },
+    {
+      "check": "Identity and network",
+      "passed": true,
+      "detail": "valcon; America/New_York; Valcon OS 0.1.0-alpha; dd5b898814cb4b51a82e9a21b00cacbf; enp0s1:connected; lo:connected (externally)"
+    },
+    {
+      "check": "Security updates install by themselves",
+      "passed": true,
+      "detail": "Allowed origins are: origin=Debian,codename=trixie-security,label=Debian-Security, origin=Debian Backports,codename=trixie-backports; enabled; APT::Periodic::Unattended-Upgrade \"1\";"
+    },
+    {
+      "check": "The newest Linux runs, and the start menu offers the older one",
+      "passed": true,
+      "detail": "7.3.8+deb13-amd64; 6.12.122+deb13-amd64; 7.3.8+deb13-amd64;   Installed: 7.3.8-1~bpo13+1;   Installed: 26.1.6-1~bpo13+1; vmlinuz-6.12.122+deb13-amd64; 0"
+    },
+    {
+      "check": "Package lists update from Debian",
+      "passed": true,
+      "detail": "Get:4 http://deb.debian.org/debian trixie-backports InRelease [54.0 kB]; Get:5 http://deb.debian.org/debian forky InRelease [151 kB]; Fetched 252 kB in 2s (111 kB/s); Reading package lists..."
+    },
+    {
+      "check": "Packages install and update, with GRUB and the kernel",
+      "passed": true,
+      "detail": "Processing triggers for shim-signed:amd64 (1.51~1+deb13u1+16.1-2~deb13u1) ..."
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its bar",
+      "passed": true,
+      "detail": "Dec 25"
+    },
+    {
+      "check": "Files and updates are still there after a restart",
+      "passed": true,
+      "detail": "kept; Status: install ok installed"
+    },
+    {
+      "check": "The updates can be undone in Valcon Settings",
+      "passed": true,
+      "detail": "{\"available\": true, \"why\": null, \"planned\": 1, \"blocked\": [], \"points\": [{\"id\": 2, \"time\": 1798238724, \"kind\": \"update\", \"note\": \"\", \"packages\": [[\"linux-image-7.3.8+deb13-amd64\", \"7.3.8-1~bpo13+1\", \"7.3.8-1~bpo13+1\"], [\"grub-efi-amd64\", \"2.12-9+deb13u4\", \"2.12-9+deb13u4\"]], \"process\": [], \"title\": \"Before updating grub-efi-amd64 and 1 more (25 December, 17:45)\"}, {\"id\": 1, \"time\": 1798238686, \"kind\": \"update\", \"note\": \"\", \"packages\": [[\"tree\", \"-\", \"2.2.1-1\"]], \"process\": [], \"title\": \"Before installing tree (25 December, 17:44)\"}]}"
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its bar",
+      "passed": true,
+      "detail": "Dec 25"
+    },
+    {
+      "check": "Going back removes the update and keeps the owner's files",
+      "passed": true,
+      "detail": "kept; dpkg-query: package 'tree' is not installed and no information is available; {\"ok\": true, \"error\": \"\", \"problems\": [], \"interrupted\": false, \"title\": \"Before installing tree (25 December, 17:44)\"}"
+    },
+    {
+      "check": "AppArmor has the rules of then",
+      "passed": true,
+      "detail": "then a358e6d9d443, later fdff8cc61225, now a358e6d9d443"
+    },
+    {
+      "check": "A message on the desktop says so",
+      "passed": true,
+      "detail": "/run/user/1000/valcon-undo-told"
+    },
+    {
+      "check": "The owner's password is enough to use undo from the desktop",
+      "passed": true,
+      "detail": "4  from the desktop (25 December, 18:02)"
+    },
+    {
+      "check": "The update that is meant to break the system installs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "After a start that failed, the menu offers the way back",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The installed system asks for a login",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The owner logs in with the chosen password",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "The desktop shows its bar",
+      "passed": true,
+      "detail": "Dec 25"
+    },
+    {
+      "check": "The menu entry repairs a system that no longer starts",
+      "passed": true,
+      "detail": "kept; dpkg-query: package 'tree' is not installed and no information is available;    6  As it was before going back (25 December, 18:08);    5  Before installing tree (25 December, 18:03);    4  from the desktop (25 December, 18:02);    3  As it was before going back (25 December, 17:59);    2  Before updating grub-efi-amd64 and 1 more (25 December, 17:45);    1  Before installing tree (25 December, 17:44)"
+    },
+    {
+      "check": "It shuts down",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}
