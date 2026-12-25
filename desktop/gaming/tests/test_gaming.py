@@ -764,10 +764,22 @@ class Proton(ContainerCase):
         self.assertTrue(old.exists())
         self.assertFalse(self.proton.ready())
         shutil.rmtree(self.home / "source")
-        with self.pack('mkdir "$WINEPREFIX"') as download, redirect_stdout(io.StringIO()):
+        with self.pack('mkdir "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"') as download, redirect_stdout(io.StringIO()):
             self.proton.fetch()
         self.assertEqual(download.call_count, 1)  # the big part was here already
         self.assertTrue(self.proton.current())
+        self.assertEqual(sorted(os.listdir(self.home / "place")), [self.version.name, "umu-run"])
+
+    def test_valve_s_container_has_to_arrive(self):
+        with self.pack("exit 0"), redirect_stdout(io.StringIO()):  # umu says that all is well, even when it could not get it
+            with self.assertRaisesRegex(load().Problem, "did not arrive"):
+                self.proton.fetch()
+        self.assertFalse(self.proton.ready())
+
+    def test_what_a_power_cut_left_behind_goes(self):
+        (self.home / "place/new-cut/GE-Proton").mkdir(parents=True)
+        with self.pack('mkdir "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"'), redirect_stdout(io.StringIO()):
+            self.proton.fetch()
         self.assertEqual(sorted(os.listdir(self.home / "place")), [self.version.name, "umu-run"])
 
     def test_a_full_disk_is_said_first(self):

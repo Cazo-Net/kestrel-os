@@ -68,6 +68,8 @@ def environment(folder, number="umu-default", store="none"):
 def fetch():
     say(f"\n== Getting {NAME}")
     PLACE.mkdir(parents=True, exist_ok=True)
+    for left in PLACE.glob("new-*"):  # after a power cut, up to 3 GB
+        shutil.rmtree(left, ignore_errors=True)
     if shutil.disk_usage(PLACE).free < FREE_GB * 10**9:
         raise Problem(f"At least {FREE_GB} GB of free disk space is needed, before any games.")
     with tempfile.TemporaryDirectory(dir=PLACE, prefix="new-") as new:
@@ -84,7 +86,9 @@ def fetch():
             (new / VERSION).rename(PLACE / VERSION)
         # umu gets Valve's container the first time it starts, and checks it.
         tell(.8, "Getting Valve's container")
-        if subprocess.run([new / "umu/umu-run", "wineboot"], env=environment(new / "windows"), stdin=subprocess.DEVNULL).returncode:
+        failed = subprocess.run([new / "umu/umu-run", "wineboot"], env=environment(new / "windows"), stdin=subprocess.DEVNULL).returncode
+        # umu ends with 0 also when it got nothing. Only Proton makes this file, and it runs in the container.
+        if failed or not (new / "windows/system.reg").exists():
             raise Problem("Valve's container did not arrive. Check your connection and try again.")
         (new / "umu/umu-run").replace(UMU)
     for folder in versions()[1:]:
