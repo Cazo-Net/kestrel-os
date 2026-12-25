@@ -62,9 +62,6 @@ tool() {
 # package NAME VERSION DEPENDS ROOT: make valcon-NAME from the files in ROOT
 package() {
 	local name=$1 version=$2 depends=$3 root=$4 clash= over=
-	# These changed since the image of 24 December 2026 without a new release of their own. An installed
-	# system only takes a higher version. Take a name out here when its version in tools.list goes up.
-	case $name in dnsx|naabu|httpx|katana|nuclei|gau|gowitness|bloodhound|msfconsole) version=$version+valcon1 ;; esac
 	# Debian has its own, older packages of these two, with the same command.
 	case $name in ffuf|gobuster) clash=$name ;; esac
 	# Systems from before 25 December 2026 have Debian's package of these. An update removes no
