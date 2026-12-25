@@ -241,6 +241,12 @@ def main():
         sh("dpkg", "--unpack", f"{folder}/{NAMES[4]}_2_all.deb")     # as after a power cut: unpacked, not set up
     case("an install was cut off earlier", before=unpacked)
 
+    def damaged():
+        sh("apt-get", "-q", "-y", "-d", "upgrade")
+        file = pathlib.Path(f"/var/cache/apt/archives/{NAMES[8]}_2_all.deb")
+        file.write_bytes(os.urandom(file.stat().st_size))     # as after a power cut: the right size, the wrong content
+    case("a downloaded file was damaged on the disk", before=damaged)
+
     flag = f"{work}/once"
     fails_once = f"#!/bin/sh\n[ -e {flag} ] || {{ touch {flag}; exit 1; }}\n"
     case("one package fails while it is set up, the first time", before=lambda: serve(folder, 2, **{"07": fails_once}))
