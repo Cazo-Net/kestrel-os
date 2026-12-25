@@ -539,9 +539,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add(*(ReportRow(f["title"], " ".join(doubts[f["id"]]) or f["target"], f["severity"], "Fixed" if f.get("fixed") else "",
                              action=lambda f=f: self.edit(f)) for f in found))
         for key, f in self.unsaved.items():
-            again = next((i for i in self.recon.issues if tuple(findings.origin(i)) == key), None)
+            again = None if isinstance(key, int) else self.still_there(key)
             if again:
-                action = lambda f=f, i=again: self.write_finding(f, i)
+                action = lambda f=f, i=again, k=key: self.write_finding(f, i, key=k)
             elif isinstance(key, int):
                 action = lambda f=f, n=key: self.write_finding(f, number=n)
             else:       # the last scan didn't report it, so the tester says where it is
@@ -599,8 +599,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         key is where its unsaved text waits, if the issue that it began with is gone.
         """
         self.clear_panel()
-        if key:
-            f = f | {"target": f.get("target") or key[2], "from": [list(key)]}
+        if key and not issue:
+            f = f | {"target": f.get("target") or key[2], "from": [findings.source(key, f.get("alone"))]}
             self.unsaved[key] = f
         key = key or (tuple(findings.origin(issue)) if issue else number)
         self.picked = ("finding", key)
@@ -663,6 +663,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         def changed():
             now = values()
             return None if now == before and key not in self.restored else f | now
+        if issue and "alone" not in f:
+            f = f | {"alone": findings.alone(issue, self.recon.issues)}       # known now, but not if a new scan lacks it
         self.typing = key, changed
 
         def bring():
@@ -676,7 +678,7 @@ class Window(ui.ThemeWatch, QMainWindow):
                 return
             now = f | values()
             self.done_typing()
-            self.write_finding(now | {"pictures": [*now["pictures"], name]}, issue, number, key if isinstance(key, tuple) and not issue else None)
+            self.write_finding(now | {"pictures": [*now["pictures"], name]}, issue, number, key if isinstance(key, tuple) else None)
             self.restored.add(key)
         self.add(button("Add a picture...", bring))
         if number:
@@ -686,7 +688,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             v = values()
             try:
                 if issue:
-                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]],
+                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if tuple(findings.origin(i)) in v["ticked"]], alone=f.get("alone", False),
                                          **{k: v[k] for k in (*texts, "pictures")})
                 elif own:
                     kept = {k: f[k] for k in ("also", "from") if k in f}
@@ -694,8 +696,11 @@ class Window(ui.ThemeWatch, QMainWindow):
                     if number:
                         findings.put(self.space, number, new)
                     else:
+                        if key and sum(findings.kind(i) == list(key[:3]) for i in self.recon.issues) > 1:
+                            new["from"] = [list(key)]
                         self.space.add_finding(new)
                         self.space.log("finding added", finding=new)
+                        self.recon.confirmed(new)
                 else:
                     if not v["title"].strip():
                         raise ValueError("Give it a title.")
@@ -709,7 +714,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
         def leave():
             self.done_typing()
-            here = next((i for i in self.recon.issues if issue and findings.origin(i) == findings.origin(issue)), None)      # a new scan has its own list
+            here = issue and self.still_there(findings.origin(issue))      # a new scan has its own list
             self.pick_issue(here["id"]) if here else self.show_report()
 
         def remove():
@@ -726,6 +731,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add(button("Cancel", leave))
         if number:
             self.add(button("Take it out of the report", remove))
+
+    def still_there(self, origin):
+        """The issue with this origin in the present list, also if it shows something else now, or None."""
+        issues = self.recon.issues
+        return next((i for i in issues if findings.origin(i) == list(origin)), None) or \
+            next((i for i in issues if findings.kind(i) == list(origin[:3]) and findings.alone(i, issues)), None)
 
     def done_typing(self):
         """The text in the form is saved, or isn't wanted."""
@@ -976,7 +987,7 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(button("Write a report", lambda: self.write_about(i), main=True))
         elif i["reported"]:
             self.add(label("You confirmed this, and it is in the findings for the report.", "muted"))
-            if f := next((f for f in findings.every(self.space) if findings.results(f, [i])), None):
+            if f := next((f for f in findings.every(self.space) if i in findings.results(f, self.recon.issues)), None):
                 self.add(button("Change what the report says", lambda: self.edit(f), main=True))
         else:
             self.add(button("I checked this. Add it to the report", lambda: self.confirm(i), main=True))

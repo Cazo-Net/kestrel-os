@@ -663,16 +663,19 @@ class Flatpaks(ContainerCase):
 
     def test_heroic_runs_when_flatpak_says_so(self):
         with mock.patch.object(self.flatpaks.subprocess, "run") as run:
-            run.return_value.stdout = "812\torg.gimp.GIMP\n991\tcom.heroicgameslauncher.hgl\n"
+            run.return_value.stdout = "812\t813\torg.gimp.GIMP\n991\t992\tcom.heroicgameslauncher.hgl\n"
             with mock.patch.object(self.flatpaks.pathlib.Path, "exists", return_value=True):
                 self.assertEqual(self.heroic.running(), 991)
-            run.return_value.stdout = "812\torg.gimp.GIMP\n"
+            run.return_value.stdout = "812\t813\torg.gimp.GIMP\n"
             self.assertIsNone(self.heroic.running())
             # Flatpak names Heroic's own process after its end too, while a game that it started goes on.
             ended = subprocess.Popen(["true"])
             ended.wait()
-            run.return_value.stdout = f"{ended.pid}\tcom.heroicgameslauncher.hgl\n{os.getpid()}\tcom.heroicgameslauncher.hgl\n"
-            self.assertEqual(self.heroic.running(), os.getpid())
+            for told in ("{0}\t{0}\t{2}\n{1}\t{1}\t{2}\n", "{0}\t{1}\t{2}\n"):  # in a sandbox of its own, or in Heroic's
+                run.return_value.stdout = told.format(ended.pid, os.getpid(), self.heroic.app)
+                self.assertEqual(self.heroic.running(), os.getpid())
+            run.return_value.stdout = f"{ended.pid}\t{ended.pid}\t{self.heroic.app}\n"
+            self.assertIsNone(self.heroic.running())
 
     def test_a_game_that_outlives_heroic_is_waited_for(self):
         script(self.home / "flatpak-program", "exit 0")
