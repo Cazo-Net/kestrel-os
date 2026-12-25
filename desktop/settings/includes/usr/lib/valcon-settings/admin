@@ -11,6 +11,8 @@
   name NAME                  rename the computer
   reading LANGUAGE           install what recognizing its text in scans needs
   language LOCALE            make a language ready, such as ar_EG: its dates, and Firefox and the spelling in it
+  vpn ikev2|l2tp             install what a company's VPN of this kind needs
+  proxy NAME:NUMBER|off      get updates through a company's proxy
   controllers on|off         let Steam change what controllers do, which lets every program type
 """
 import http.client
@@ -30,6 +32,8 @@ os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
 READING = tuple("ara chi-sim chi-tra deu fra hin ind ita jpn kor msa nld pol por rus spa tur ukr".split())
+VPNS = {"ikev2": "network-manager-strongswan", "l2tp": "network-manager-l2tp"}
+PROXY = pathlib.Path("/etc/apt/apt.conf.d/98valcon-proxy")
 SCANNERS = pathlib.Path("/etc/sane.d/airscan.d")   # sane-airscan reads every .conf in it
 LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
@@ -75,8 +79,10 @@ def queue(name, uri):
     """Give a printer that needs no driver a lasting queue. CUPS would leave a passing one of that name as it is, so that goes first."""
     run("lpadmin", "-x", name, check=False)
     made = run("lpadmin", "-p", name, "-v", uri, "-m", "everywhere", "-o", "printer-is-shared=false", "-D", name.replace("_", " "), "-E", check=False)
+    if made.returncode:   # CUPS leaves a queue without a driver, which looks ready and is in the way of the next try
+        run("lpadmin", "-x", name, check=False)
     # Without a printer to use by default, Firefox offers only to save a PDF at first.
-    if not made.returncode and "destination: " not in run("lpstat", "-d", check=False).stdout:
+    elif "destination: " not in run("lpstat", "-d", check=False).stdout:
         run("lpadmin", "-d", name, check=False)
     return made
 
@@ -271,6 +277,22 @@ def reading(language):
     install(lambda: [f"tesseract-ocr-{language}"])
 
 
+def vpn(kind):
+    install(lambda: [VPNS[kind]])
+    # It would wait for calls from outside at every start. NetworkManager starts its own when a VPN is turned on.
+    run("systemctl", "disable", "--now", "strongswan-starter.service", check=False)
+
+
+def proxy(address):
+    if address == "off":
+        PROXY.unlink(missing_ok=True)
+        return
+    if not re.fullmatch(r"([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):\d{1,5}", address):
+        sys.exit("That is not the address of a proxy.")
+    PROXY.write_text("// Written by Valcon Settings\n" + "".join(f'Acquire::{kind}::Proxy "http://{address}";\n' for kind in ("http", "https")))
+    PROXY.chmod(0o644)
+
+
 def rename(name):
     if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", name):
         sys.exit("Use letters, digits and hyphens, with a letter or digit at both ends.")
@@ -316,9 +338,9 @@ def controllers(state):
 
 COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", None): discovery, ("printer", None): printer,
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
-            ("typing", 1): typing, ("reading", 1): reading, ("name", 1): rename, ("language", 1): language, ("controllers", 1): controllers}
+            ("typing", 1): typing, ("vpn", 1): vpn, ("proxy", 1): proxy, ("reading", 1): reading, ("name", 1): rename, ("language", 1): language, ("controllers", 1): controllers}
 VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"), "printer": ("add", "remove", "resume"),
-          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING), "reading": READING, "language": tuple(locales()),
+          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING), "vpn": tuple(VPNS), "reading": READING, "language": tuple(locales()),
           "controllers": ("on", "off")}
 
 if __name__ == "__main__":

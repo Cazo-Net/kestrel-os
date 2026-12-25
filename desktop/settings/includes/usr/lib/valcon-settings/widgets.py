@@ -111,7 +111,8 @@ class Choice(QComboBox):
 
 
 class Tabs(Segments):
-    """The pages of a group, side by side. They move closer together where there is little room."""
+    """The pages of a group, side by side. They move closer together where there is little room, and then into a second line."""
+    HIGH = 38
 
     def __init__(self):
         super().__init__((), room=28)
@@ -124,16 +125,15 @@ class Tabs(Segments):
         """room is what is best around the words, and width is how much all tabs may take."""
         measure = QFontMetrics(QApplication.font())
         spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
-        room = max(8, min(room, spare // max(1, len(self.options))))
-        if room == self.room:
-            return
-        open_one = self.value() if self.at >= 0 else None
-        self.room = room
-        self.set_options(self.options)
-        self.show_value(open_one)
-
-    def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 38)
+        fitting = spare // max(1, len(self.options))
+        if fitting >= 8:     # or they stand in two lines, with all the room around them
+            room = min(room, fitting)
+        if room != self.room:
+            open_one = self.value() if self.at >= 0 else None
+            self.room = room
+            self.set_options(self.options)
+            self.show_value(open_one)
+        self.arrange(width)
 
 
 def button(words, action, icon=None, main=False):
@@ -157,6 +157,10 @@ class Row(surface.Row):
         self.title_text, self.advanced = title, advanced
         self.available = True
         self.flash = 0
+        # An Arabic network's name would otherwise stand at the far end of the row, away from what is said about it.
+        side = Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft
+        for label in (self.title, self.note):
+            label.setAlignment(side | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter)
 
     def set_available(self, available):
         """Hide a control that this computer has no hardware for."""

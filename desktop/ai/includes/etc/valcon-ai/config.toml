@@ -15,10 +15,6 @@ context = 12288
 # Processor threads. 0 picks one per physical core.
 threads = 0
 
-# Run the model on the graphics card, as much of it as fits in the card's memory. It needs the
-# package libggml1-backend-vulkan. If it does not start that way, it runs on the processor.
-graphics_card = false
-
 # How hard the assistant works on an answer: "low" (quick and short), "medium", or "high"
 # (it thinks first, which is several times slower).
 effort = "medium"

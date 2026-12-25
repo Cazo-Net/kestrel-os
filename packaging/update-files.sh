@@ -66,9 +66,11 @@ list() {
 				[ "$(git -C "$top" show "$base:$file")" = "$(sed '/^# Two indexes/,/^update-desktop-database /d' "$top/$file")" ] && continue
 				stop "$file" "an update only carries the indexes of the kinds of files" ;;
 			desktop/common/hooks/0530-valcon-fonts.hook.chroot) continue ;;    # valcon-system.postinst does it
-			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes this one line
-				git -C "$top" show "$base:$file" | sed 's/^AnimationDuration=700$/AnimationDuration=460/' | cmp -s - "$top/$file" && continue
-				stop "$file" "an update only carries the time of the minimize motion" ;;
+			desktop/desktops/kde/includes/etc/xdg/kwinrc)    # valcon-system.postinst changes these two lines
+				grep -v '^#' "$top/$file" > "$kept"
+				git -C "$top" show "$base:$file" | sed '/^#/d; s/^AnimationDuration=700$/AnimationDuration=460/; s/^ElectricBorderPushbackPixels=0$/&\nSeparateScreenFocus=false/' |
+					cmp -s - "$kept" && continue
+				stop "$file" "an update only carries the time of the minimize motion and the keyboard between screens" ;;
 			desktop/desktops/kde/hooks/0670-valcon-start.hook.chroot)    # valcon-system.postinst moves thermald
 				git -C "$top" show "$base:$file" | sed 's/switcheroo-control udisks2/switcheroo-control thermald udisks2/; s/= 7 \]/= 8 ]/' |
 					cmp -s - "$top/$file" && continue
@@ -88,7 +90,7 @@ list() {
 			# in place where the owner has not changed them, see known().
 			desktop/apps/includes/etc/xdg/mimeapps.list | desktop/common/includes/usr/local/bin/xdg-open | desktop/ai/includes/etc/valcon-ai/config.toml | \
 				$kde/includes/etc/skel/.config/okularpartrc | $kde/includes/etc/xdg/haruna/haruna.conf | $kde/includes/etc/xdg/kde.org/krecorder.conf | \
-				$kde/includes/etc/xdg/kwinrulesrc | $kde/includes/usr/local/bin/haruna)
+				$kde/includes/etc/xdg/kwinrulesrc | $kde/includes/etc/xdg/klipperrc | $kde/includes/usr/local/bin/haruna)
 				path=$files_in/${file#*/includes/} ;;
 			$kde/shell/LockScreen.qml) path=$files_in/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml ;;
 			$kde/shell/Clock.qml) path=/usr/share/plasma/plasmoids/com.cazonet.valcon.clock/contents/ui/DigitalClock.qml ;;

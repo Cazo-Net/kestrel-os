@@ -30,6 +30,7 @@ kwin	Window Fullscreen	Full screen
 kwin	Show Desktop	Show the desktop
 kwin	Window Quick Tile Left	Fill the left half of the screen
 kwin	Window Quick Tile Right	Fill the right half of the screen
+services][org.kde.kscreen.desktop	ShowOSD	Choose what a projector or second screen shows
 kwin	Switch Window Left	Go to the window on the left
 kwin	Switch Window Right	Go to the window on the right
 kwin	Switch Window Up	Go to the window above
@@ -38,8 +39,8 @@ kwin	Switch Window Down	Go to the window below
 services][valcon-toggle-tiling.desktop	_launch	Snap windows side by side, or stop
 kwin	KrohnkiteToggleFloat	Let this window float, or snap it
 kwin	KrohnkiteNextLayout	Arrange the snapped windows in another way
-kwin	KrohnkiteShiftLeft	Move the snapped window left
-kwin	KrohnkiteShiftRight	Move the snapped window right
+kwin	KrohnkiteShiftLeft	Move the snapped window left, also to another screen
+kwin	KrohnkiteShiftRight	Move the snapped window right, also to another screen
 kwin	KrohnkiteShiftUp	Move the snapped window up
 kwin	KrohnkiteShiftDown	Move the snapped window down
 == Workspaces

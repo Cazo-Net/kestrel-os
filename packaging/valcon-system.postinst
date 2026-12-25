@@ -39,6 +39,9 @@ fi
 
 # Systems from before 25 December 2026: a shorter minimize motion with 3D. The image's kwinrc is in no package.
 [ ! -f /etc/xdg/kwinrc ] || sed -i 's/^AnimationDuration=700$/AnimationDuration=460/' /etc/xdg/kwinrc
+# The same file: closing a menu gives the keyboard back to the window in use, also on another screen.
+[ ! -f /etc/xdg/kwinrc ] || grep -q '^SeparateScreenFocus=' /etc/xdg/kwinrc ||
+	sed -i 's/^ElectricBorderPushbackPixels=0$/&\nSeparateScreenFocus=false/' /etc/xdg/kwinrc
 
 # Systems from before 26 December 2026: where the firmware and drivers for laptops come from. Only where the image's
 # file is unchanged, and so only once. The firmware itself comes with the next update. The second number is
@@ -57,16 +60,21 @@ esac
 /usr/lib/valcon-apps/pyside-start || true    # without it, they start as before
 # Files that the image has in no package, such as the list of what opens what. Only where the owner has not changed or
 # deleted them: files.known has every content that Valcon gave them so far.
+# "placed" names those that an update already brought, so that one which came later than the image stays deleted, too.
+placed=/var/lib/valcon-system/placed
+mkdir -p "${placed%/*}"
+touch "$placed"
 (cd "$new/files" && find . -type f) | while read -r file; do
 	to=${file#.}
 	if [ -e "$to" ]; then
 		grep -qxF "$(sha256sum < "$to" | cut -d' ' -f1)  $to" "$new/files.known" || continue
 	else
-		! grep -qxF "image  $to" "$new/files.known" || continue
+		! grep -qxF "image  $to" "$new/files.known" && ! grep -qxF "$to" "$placed" || continue
 	fi
 	mkdir -p "$(dirname "$to")"
 	cp --preserve=mode "$new/files$to" "$to.valcon-new"
 	mv "$to.valcon-new" "$to"
+	grep -qxF "$to" "$placed" || echo "$to" >> "$placed"
 done
 # The names of KDE's programs in the Start menu.
 "$new/app-names" > /dev/null || true

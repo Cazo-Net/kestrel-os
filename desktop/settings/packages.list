@@ -81,6 +81,8 @@ skanpage
 # VPNs that companies use
 network-manager-openvpn
 network-manager-openconnect
+# The code that phones read to join a Wi-Fi network
+libqrencode4
 # What gaming mice keep in their own memory: sensitivity, reports per second, lights, buttons
 ratbagd
 # Reads the buttons of game controllers

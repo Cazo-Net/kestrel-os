@@ -32,7 +32,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QLabel, QLineEdi
 
 from valcon_ai.engagement import Engagement  # noqa: E402
 from valcon_ai.scope import ScopeError  # noqa: E402
-from valcon_recon import drafts, explain, findings, recon as core, report, settings, space as spaces, window  # noqa: E402
+from valcon_recon import drafts, explain, findings, look, recon as core, report, settings, space as spaces, window  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 locale.setlocale(locale.LC_TIME, "C")      # as the window does it
@@ -508,7 +508,9 @@ class Findings(Base):
         r.done["checks"] = "stopped"
         text = report.body(self.space, r, "", settings.DEFAULTS)
         self.assertNotIn("full set", text)
-        self.assertIn("100 most common TCP ports", text)
+        self.assertIn("100 most common TCP ports were tried.", text)     # a scan from before the ports of databases were added
+        r.approve({"www.example.com"}, "full", "1000")
+        self.assertIn("1,000 most common TCP ports were tried, and those of common databases", report.body(self.space, r, "", settings.DEFAULTS))
         r.done["ports"] = "stopped"
         self.assertNotIn("most common TCP ports were", report.body(self.space, r, "", settings.DEFAULTS))
 
@@ -567,14 +569,28 @@ class Findings(Base):
                      "machine a login b password Hu", "snmp-server community Hu RO", "root:$6$salt$Hu:19000", "net use x: /user:a Hu password", "Proxy-Authorization: Negotiate Hu", "AccountKey=Hu;", "string(8) password => Hu", "encryption key: Hu",
                      "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nHu", "https://hooks.test/?sig=Hu", "client.credentials(Hu)", "eyJhbGciOiJIUzI1NiJ9.Hu",
                      "a\nb\nghp_" + "a" * 32 + " Hu\npassword\nx\ny\nz\nz", "pw: Hu", "db_pw Hu", "pswd Hu", "mdp Hu", "clave Hu", "Basic YWRtaW46SHU Hu", "AIzaSyA Hu", "$P$Babc Hu", "admin:500:aad3b435b51404eeaad3b435b51404ee:Hu",
-                     "+---+---+\n| user | password |\n+---+---+\n" + "| a | b |\n" * 9 + "| admin | Hu |", "user,password\n" + "a,b\n" * 9 + "admin,Hu", "USER   PASSWORD\n" + "a   b\n" * 9 + "admin  Hu", "The password is:\n\n\nHu"):
+                     "+---+---+\n| user | password |\n+---+---+\n" + "| a | b |\n" * 9 + "| admin | Hu |", "user,password\n" + "a,b\n" * 9 + "admin,Hu", "USER   PASSWORD\n" + "a   b\n" * 9 + "admin  Hu", "The password is:\n\n\nHu",
+                     "email:password\n" + "a@b.test:c\n" * 9 + "d:Hu", "Table: passwords\n[9 entries]\n+--+--+\n| id | value |\n+--+--+\n" + "| 1 | a |\n" * 9 + "| 2 | Hu |", "Table: passwords\n\n+--+--+\n| id | value |\n+--+--+\n" + "| 1 | a |\n" * 9 + "| 2 | Hu |",
+                     "Passwords found\n" + "a\n" * 9 + "Hu", '"passwords": [\n' + '"a",\n' * 9 + '"Hu"]', "<th>Password</th>\n" + "<tr><td>a</td></tr>\n" * 9 + "<td>Hu</td>", "USER PASSWORD\n" + "a b\n" * 9 + "c Hu",
+                     "passwords: [\n\n" + '"a#b",\n\n' * 9 + '"Hu"\n\n]', "<th>Password</th>\n\n" + "<tr><td>a</td></tr>\n\n" * 9 + "<tr><td>Hu</td></tr>", "Passwords\n\n" + "a!b\n\n" * 9 + "Hu",
+                     "SCRAM-SHA-256$4096:Hu", "{SSHA}Hu", "{crypt}Hu", "github_pat_11ABCDEFG Hu", "glpat-abcdef Hu", "sk-proj-abc Hu", "rk_live_abc Hu", "npm_abc Hu", "https://hooks.slack.com/services/T0/B0/Hu", "x 9fKq2LmZ8Rt4Vw7Yp3Ns Hu"):
             with self.subTest(text):
                 self.assertIn("Hu", "\n".join(drafts.to_look_at(text)))
         for text in ("The server shows its version, Apache 2.4.49.", "Anyone who passes by can bypass the check.", "GET /passage HTTP/1.1", "nmap -p 443 a.test", "Update to version 2. Then test again.", "https://a.test:8443/x?id=1", "PWN"):
             self.assertEqual(drafts.to_look_at(text), [], text)
         self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b", "c"])
+        self.assertEqual(drafts.to_look_at("password\na\nb\nc\nd\n\ne"), ["password", "a", "b", "c", "d"])
+        self.assertEqual(drafts.to_look_at("password\na password:\n\nb"), ["password", "a password:", "b"])
         began = time.monotonic()
-        for part in ("password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
+        for text in ("github_pat_" + "a1" * 20, "glpat-" + "a1" * 10, "sk-proj-" + "a1-" * 10, "rk_live_" + "a1" * 10, "npm_" + "a1" * 18, "https://hooks.slack.com/services/T01/B01/abcdef12"):
+            self.assertNotIn("a1", drafts.mask(text))
+            self.assertEqual(drafts.held(text), ["an access key"])
+        for text in ("SCRAM-SHA-256$4096:c2FsdHNhbHQ=$c3RvcmVk:c2VydmVy", "{SSHA}c2FsdHNhbHRzYWx0", "$6$salt$abcdefghijkl", "$2b$12$abcdefghijklmnop"):
+            self.assertEqual((drafts.held(text), drafts.mask(text)), (["a password hash"], "********"))
+        for text in ("5f4dcc3b5aa765d61d8327deb882cf99", "admin:500:aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c:::"):       # it can also be something else, so it only warns
+            self.assertEqual((drafts.held(text), drafts.mask(text)), (["what can be a password hash"], text))
+        self.assertEqual(drafts.to_look_at("a\nbackground: url(data:image/png;base64," + "aA1/" * 900 + ")\nb"), [])
+        for part in ("password\n\n", "password\n\na\n\n", "a1", "password,\n", "\n", "|\n", "a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
             drafts.to_look_at(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
 
@@ -1237,6 +1253,66 @@ class Window(Screen):
             app.processEvents()
             self.assertIn(many, [c.toPlainText() for c in w.side.findChildren(QPlainTextEdit)])
 
+    def test_what_comes_while_the_report_is_made_does_not_get_in_unseen(self):
+        self.with_issue()
+        w = self.open(None)
+        about = {"title": "Open door", "severity": "low", "target": "www.example.com"}
+        w.space.add_finding(findings.by_hand(w.space, about))
+        from valcon_recon import report as made
+        make = made.make
+
+        def slow(*args):
+            w.space.add_finding(findings.by_hand(w.space, about | {"proof": "password: Hu"}))
+            return make(*args)
+        with mock.patch.object(w, "open_file") as opened, mock.patch.object(made, "make", slow):
+            w.report_button.click()
+        opened.assert_not_called()
+        self.assertEqual(list(w.space.folder.glob("*.pdf")), [])
+        self.assertIn("There is no new PDF yet", self.texts(w))
+
+    def test_a_list_with_empty_values_still_makes_a_report(self):
+        self.with_issue()
+        w = self.open(None)
+        (w.space.folder / "findings.json").write_text('[{"title": "x", "target": "www.example.com", "severity": "low", "about": null, "impact": null, "pictures": null, "also": null}]')
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()
+        opened.assert_called_once()
+
+    def test_a_box_shows_its_last_line(self):
+        for text in ("पासवर्ड की जाँच\n" * 200 + "x", "password\n" * 200 + "x", "a" * 5000):
+            for size in range(8, 17):
+                box = look.Code(text)
+                font = box.font()
+                font.setPointSizeF(size)
+                box.setFont(font)
+                box.resize(300, 100)
+                box.show()
+                app.processEvents()
+                box.resize(301, 100)
+                app.processEvents()
+                last = box.document().lastBlock()
+                self.assertLessEqual(box.blockBoundingGeometry(last).translated(box.contentOffset()).bottom(), box.viewport().height() + 1, (text[:5], size))
+                self.assertEqual(box.verticalScrollBar().maximum(), 0)
+                box.close()
+
+    def test_a_hostile_file_among_the_pictures(self):
+        r = self.with_issue()
+        shelf = self.space.folder / "screenshots"
+        shelf.mkdir(exist_ok=True)
+        os.mkfifo(shelf / "pipe.png")
+        (self.space.folder / "private.png").write_bytes(b"x")
+        (shelf / "link.png").symlink_to(self.space.folder / "private.png")
+        with open(shelf / "huge.png", "wb") as f:
+            f.truncate(3_000_000_000)
+        names = ["pipe.png", "link.png", "huge.png"]
+        self.space.add_finding(findings.by_hand(self.space, self.own if hasattr(self, "own") else {"title": "x", "severity": "low", "target": "www.example.com"}) | {"pictures": names})
+        began = time.monotonic()
+        findings.to_look_at(self.space, r, "")
+        for n in names:
+            with self.assertRaises(ValueError):
+                findings.pixels(shelf / n)
+        self.assertLess(time.monotonic() - began, 2)
+
     def test_the_report_waits_until_someone_saw_the_pictures(self):
         self.with_issue()
         w = self.open(None)
@@ -1383,7 +1459,7 @@ class Window(Screen):
         w = self.open(None)
         path = w.space.folder / "findings.json"
         first = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
-        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', "\0" * 40)):
+        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', '[{"title": "x", "target": "y", "severity": "low", "proof": 5}]', '[{"title": "x", "target": "y", "severity": "low", "pictures": "a"}]', "\0" * 40)):
             with self.subTest(text):
                 path.write_text(text)
                 w.report_button.click()

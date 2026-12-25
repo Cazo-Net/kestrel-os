@@ -64,7 +64,7 @@ It has been tested on made-up networks, not on a real home or office network yet
 Press Meta+Esc for live charts of the processor, memory, network and disks, and the programs that use them most.
 - Every program, with its background. See where it comes from, what it started, what is unusual about it and who it talks to. End it, or open its file in Inspector.
 - Why it is slow. Processor shows each core, and whether programs wait for the processor, memory or the disk.
-- Every connection. See which programs accept connections from other computers.
+- Every connection. See which programs accept connections from other computers, how each connection is encrypted, and what is new or out of date. A history also keeps the short ones.
 - Live traffic. A map shows which program talks to which computer, and how much it sends. Save it for your work notes. It covers only the traffic of your own computer.
 ## Valcon Files: your folders
 Meta+E opens the file manager. Beside each file it shows what the file is, where a download came from, and whether its name fits what is inside.
@@ -91,9 +91,15 @@ For the daily backup, the passphrase is kept in your home folder, where only you
 Type an app's name, look at its pictures and choose Install. The store covers about 5,000 apps from Debian and Flathub.
 - You see who made it. Each app says who packaged it and what it can reach on your computer.
 - Security tools come from Debian. Other apps come from Flathub when their maker publishes them there.
-- It knows Windows programs. Double-click an installer for Windows, and the store shows the same app for Valcon, or the closest one. It runs the Windows program only when you press "Run it" or "Run the Windows version".
+- It knows Windows programs. Double-click an installer for Windows, and the store shows the same app for Valcon, or the closest one. The Windows version can run here too.
 - It keeps Valcon whole. The store refuses to remove parts of the system.
 About a third of the apps have no pictures. When you run Valcon from a USB stick, added apps are gone after a shutdown, unless you keep your files on the stick.
+## Programs for Windows: many run here too
+Double-click an installer or program for Windows. The store shows the same app for Valcon first, or the closest one. If you want the Windows version, press its button. The first time, that also gets Windows support, 113 MB.
+- Each program has its own small Windows. It sees one folder of yours, `~/Windows`, and no other files. It can reach the network, the sound and the microphone.
+- It tries on its own. If a program doesn't start, Valcon tries settings of older Windows versions, and remembers what worked.
+- They are apps like others. They appear in the Start menu, and My apps in the store removes them with everything they wrote.
+Drivers, Microsoft's app packages and some large programs, such as the newest Office and Adobe's, don't work. Look at a file that you don't trust with Inspector or the sandbox instead. It came with the update of 24 December 2026 and was tried in a virtual machine, with 7-Zip and Notepad++ among others.
 ## Move from Windows: bring your files along
 Choose the Windows disk, then the person and what should come along: documents, pictures, music, videos, downloads, OneDrive and the bookmarks of your browsers. It finds Windows on this computer, on a second disk and on a USB disk.
 - Nothing on the Windows disk changes. It is opened for reading only.
@@ -110,6 +116,7 @@ Choose Steam in the launcher. The first time, one click gets it. After that it o
 - Your files stay out of reach. Steam and its games run in a sandbox and can't open them. They can still reach the network, the microphone and the camera.
 - Game mode starts by itself. With each game you get full power, the screen stays on, and backups wait. It ends with the game. The switch is in Valcon Gaming, with the frame limit and the frame counter.
 - An account just for games, if you want. It keeps games further away from your work. There you can also have Epic, GOG and Amazon games, Battle.net, GeForce NOW, and the start for strict anti-cheat.
+- Does my game run? Some online games refuse Linux, because their makers don't allow their anti-cheat here. Valcon looks a game up in a list of about 1,000 games, or recognizes it by its file, and shows the ways to play it. Players keep that list, so it can be wrong or late.
 - Easy to remove. Remove Steam deletes it and its games.
 Don't play while you are connected to a client's network or VPN, because games share it. Steam comes from Valve, in a package that the community makes. It was tested up to its sign-in window. No real game has been run on Valcon yet.
 ## Graphics: the right driver for your card

@@ -169,6 +169,13 @@ def internet():
     said = answer()
     if said != "yes" and has("valcon-privacy") and run("valcon-privacy", "signin", "--check", check=False, timeout=45) == "portal":
         said = "portal"   # also seen where the lookups above don't work before the sign-in
+    import proxy
+    kind, way = proxy.now()
+    if kind == "address" and said != "portal":
+        if not proxy.answers(way):
+            return f"Your programs go through the proxy {way}, which does not answer in this network. Turn it off under Proxy in the advanced settings.", False
+        if said != "yes":
+            return f"This network lets nothing out except through a proxy. {way} answers, and your programs use it.", False
     if said == "yes":
         return "The internet works.", False
     if said == "portal":

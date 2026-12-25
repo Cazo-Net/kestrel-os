@@ -46,6 +46,13 @@ class OtherFile(unittest.TestCase):
             self.assertIn(os.path.splitext(pattern)[1], other.WORDS)
         self.assertEqual(other.say("/a/B.ACCDB"), other.WORDS[".mdb"])
 
+    def test_keys_of_servers_leave_pgp_alone(self):
+        starts = [match.get("value") for kind in ElementTree.parse(INCLUDES / "usr/share/mime/packages/valcon-office.xml").getroot()
+                  if kind.get("type") == "application/x-pem-key" for match in kind.iterfind(".//{*}match")]
+        for line, is_key in {"-----BEGIN PRIVATE KEY-----": True, "-----BEGIN RSA PRIVATE KEY-----": True, "-----BEGIN PGP MESSAGE-----": False,
+                             "-----BEGIN PGP SIGNATURE-----": False, "-----BEGIN PGP PRIVATE KEY BLOCK-----": False}.items():
+            self.assertEqual(any(line.startswith(start) for start in starts), is_key, line)
+
 
 if __name__ == "__main__":
     unittest.main()

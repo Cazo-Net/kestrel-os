@@ -55,6 +55,25 @@ def downloads():
     return folder
 
 
+def look():
+    """The desktop's font, size of text and window buttons, as a file for GTK. Firefox can't ask for them inside: it
+    came up in another font, and without the buttons for minimize and maximize."""
+    text = ""
+    for schema in ("org.gnome.desktop.interface", "org.gnome.desktop.wm.preferences"):
+        try:
+            said = subprocess.run(["gsettings", "list-recursively", schema], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        text += f"[{schema.replace('.', '/')}]\n"
+        for line in said.splitlines():
+            _, key, value = line.split(" ", 2)
+            text += f"{key}={value}\n"
+    file = os.memfd_create("look", 0)
+    os.write(file, text.encode())
+    os.lseek(file, 0, os.SEEK_SET)
+    return file
+
+
 def main():
     args = ["bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--new-session",
             "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/sys", "/sys"]
@@ -79,6 +98,7 @@ def main():
         args += ["--bind", str(HOME / name), str(HOME / name)]
     for name in LOOKS:
         args += ["--ro-bind-try", str(HOME / name), str(HOME / name)]
+    args += ["--ro-bind-data", str(look()), str(HOME / ".config/glib-2.0/settings/keyfile")]
     folder = downloads()
     folder.mkdir(parents=True, exist_ok=True)
     args += ["--bind", str(folder), str(folder), "--chdir", str(folder)]
@@ -97,7 +117,8 @@ def main():
     args += ["--sync-fd", str(ready), "--bind", str(socket), str(RUN / "bus")]
     # bwrap stays visible inside as the first process, so it must not get the rest of the environment either.
     clean = {k: v for k, v in os.environ.items() if KEEP.fullmatch(k)}
-    clean |= {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUN}/bus", "XDG_RUNTIME_DIR": str(RUN), "NO_AT_BRIDGE": "1"}
+    clean |= {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUN}/bus", "XDG_RUNTIME_DIR": str(RUN), "NO_AT_BRIDGE": "1",
+              "GSETTINGS_BACKEND": "keyfile"}
     os.execvpe("bwrap", [*args, "--", FIREFOX, *sys.argv[1:]], clean)
 
 

@@ -631,6 +631,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.show_report()      # it shows the lines
                 return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
+            if findings.not_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
+                path.unlink()       # Valcon AI added something while the report was being made
+                self.show_report()
+                return
         except (OSError, ValueError) as e:
             self.show_report()
             self.tell("The report was not written", clean(surface.reason(e)))
@@ -994,8 +998,8 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.depth, self.ports, self.rate = QComboBox(), QComboBox(), QSpinBox()
         self.depth.addItem("Quick: the most urgent", "quick")
         self.depth.addItem("Full: can take hours", "full")
-        self.ports.addItem("100 most common", "100")
-        self.ports.addItem("1,000 most common", "1000")
+        self.ports.addItem("100 most common, and databases", "100")
+        self.ports.addItem("1,000 most common, and databases", "1000")
         self.rate.setRange(1, self.recon.program["rate"] if self.recon.program else 1000)
         self.rate.setValue(self.recon.rate)
         self.rate.setSuffix(" a second")

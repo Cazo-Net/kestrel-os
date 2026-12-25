@@ -10,7 +10,7 @@ import re
 import subprocess
 import time
 
-from vpn import TUNNEL, NM
+from vpn import TUNNEL, NM, is_ours
 
 # Addresses to ask the routing table about. Nothing is sent to them. Two for each kind, because
 # some VPNs replace the default route with two halves.
@@ -104,6 +104,13 @@ def diverted(active):
     return leaking
 
 
+def others(switch):
+    """Names of the VPNs that are on and were not added here, such as a company's."""
+    return [a.get_id() for a in switch.client.get_active_connections()
+            if (a.get_vpn() or a.get_connection_type() == "wireguard") and a.get_state() == NM.ActiveConnectionState.ACTIVATED
+            and a.get_connection() and not is_ours(a.get_connection())]
+
+
 def address():
     """This computer's own address inside the VPN, or None. A VPN started in a terminal counts too."""
     p = subprocess.run(["ip", "-j", "-d", "address", "show", "up"], capture_output=True, text=True)
@@ -183,6 +190,8 @@ def read(switch):
         kind, title, detail = "waiting", "Connecting", "Until it is connected, traffic goes over your normal connection."
     elif not connected:
         kind, title, detail = "off", "Off", "Traffic goes over your normal connection."
+        if foreign := others(switch):
+            detail = f"{', '.join(foreign)} is on. This switch does not check what goes through it, and the block would cut it off."
     elif answers is False:
         kind, title, detail = "waiting", "The VPN server is not answering", "Traffic sent into the VPN is not getting through."
     elif "vpn" not in routes.values() or outside:

@@ -89,6 +89,10 @@ Valcon asks which screen or window you want to share. If that question didn't co
 - `nmcli device` lists the network card. If there is no line with `wifi`, Valcon has no driver for it. A cable or a phone on USB helps meanwhile. Send us the line of `lspci -k` or `lsusb` that names it.
 ### The network wants a sign-in
 Hotels, trains and cafés show a page first. Valcon notices most of them, and a message has a button for the page. If none appears, choose Sign in in Settings, Internet. While the page is open, the VPN and its block rest, for ten minutes at most.
+### The Wi-Fi wants a user name, such as eduroam
+Settings, Internet, Connect beside the network. Get the file from cat.eduroam.org, for Linux, and choose Use a file. Valcon only reads it. The file says how to recognize the real network, so nobody else gets your password. A company gives you a certificate or the name of its server instead.
+### Nothing works in the company's network without a proxy
+Turn on Advanced settings, then Internet, Proxy, Change. Turn it off again in other networks.
 ### The internet is slow
 Choose Test beside Slow internet? in Settings, Internet. It says whether the way to your router or the way after it is slow.
 ### No name is found
@@ -140,7 +144,7 @@ It needs the internet, and the first time it gets a list of about 115 MB. If an 
 ### A file opens in the wrong app
 Right-click it in Valcon Files, and choose Open With. For all files of a kind: Settings, Apps.
 ### A Windows program doesn't start
-Double-click it. Valcon Store shows the same app for Valcon first, if there is one, and "Run it" runs the Windows program behind a seal. Drivers, the newest Office and Adobe's programs don't work. For games, see below.
+Many run in Valcon Store, but not all of them. Install CAZO's updates first. If it still doesn't start, take the app for Valcon that the store shows. For games, see below.
 ### The backup doesn't run
 - Open Valcon Backup. It says what is missing, mostly the disk or the passphrase.
 - During a game or a heavy scan, no backup starts by itself.
@@ -190,7 +194,7 @@ NVIDIA's driver works with the newest Linux only, not with the older one in the 
 - In a virtual machine, most Windows games don't start, because its graphics card lacks Vulkan.
 - In Steam, right-click the game, Properties, Compatibility, and try another version of Proton.
 ### An online game refuses me
-Its maker doesn't allow Linux, and nothing in Valcon can change that. Valcon Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
+Its maker doesn't allow Linux, and nothing in Valcon can change that. Does my game run? in Valcon Gaming shows the ways that are allowed: GeForce NOW, or a restart into Windows. Don't try to trick it. That costs you the account.
 ### The controller does nothing
 Turn off security mode, because it blocks new USB devices and Bluetooth. Try a cable. The Xbox wireless adapter has no driver in Valcon.
 ### A game stutters

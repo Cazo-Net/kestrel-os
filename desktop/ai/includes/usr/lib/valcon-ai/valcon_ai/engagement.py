@@ -289,11 +289,15 @@ class Engagement(Workspace):
         path = self.folder / "findings.json"
         try:
             found = json.loads(path.read_text())
-            if isinstance(found, list) and all(isinstance(f["title"], str) and isinstance(f["target"], str) and f["severity"] in SEVERITIES for f in found):
-                return found
+            if isinstance(found, list):
+                found = [{"run": 0, "evidence": "", "impact": "", "fix": "", **{k: v for k, v in f.items() if v is not None}} for f in found]
+                if all(isinstance(f["run"], int) and f["severity"] in SEVERITIES and all(isinstance(f.get(k, []), list) for k in ("also", "from", "pictures"))
+                       and all(isinstance(f.get(k, ""), str) for k in ("title", "target", "evidence", "about", "impact", "steps", "proof", "fix", "refs", "fixed"))
+                       and isinstance(f["title"], str) and isinstance(f["target"], str) for f in found):
+                    return found
         except FileNotFoundError:
             return []
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, AttributeError):
             pass
         raise Damaged(f"The list of findings is damaged: {path}. Valcon has not changed it. Put a copy from a backup in its place, "
                       "or move the file away to begin a new list.")

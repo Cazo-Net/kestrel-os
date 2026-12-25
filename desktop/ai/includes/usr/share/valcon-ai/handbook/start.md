@@ -3,7 +3,7 @@
 - Virtual machine : The safest first look, inside the system you have now: Yes
 - USB stick : Trying Valcon on a PC without changing its disk: If you want, encrypted on the stick
 - Installed on a disk : Daily work, once it has been tried on physical computers: Yes
-All three have run in virtual machines only. No physical computer has been tested yet.
+All three are tested in virtual machines. So far, Valcon has been installed on one real laptop.
 ## What you need
 - A computer with a 64-bit Intel or AMD processor. Macs with an Apple chip can't run it.
 - 4 GB of memory for Valcon, or 8 GB with the AI assistant. In a virtual machine, that is what you give the machine.
@@ -76,8 +76,8 @@ In a virtual machine or on a disk, added software stays. When Valcon runs from t
 The Valcon Store finds, installs and removes apps with a click.
 ## Updates
 Valcon gets its updates from two places.
-- Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest in Settings, Security, Updates, "Install all", or with `sudo apt update && sudo apt upgrade`. It never restarts by itself.
-- CAZO will update Valcon's own apps and most of the security tools, because Debian doesn't carry them. These updates will be signed, so that a computer can refuse anything that CAZO did not make.
+- Debian updates the base system, the desktop and Firefox. An installed Valcon gets Debian's security updates by itself every day. You install the rest in Settings, Security, Updates, with Install all, or with `sudo apt update && sudo apt upgrade`. It never restarts by itself.
+- CAZO updates Valcon's own parts, because Debian doesn't carry them. Each update is signed, so your computer refuses anything that CAZO did not make. The first one came out on 24 December 2026. To get it, open Valcon Settings, Security, Updates, and press Check now. The first time, that switches CAZO's updates on, so press it once more.
 On a USB stick, Valcon updates itself only when it keeps your files there. Otherwise you get newer software by writing a newer image.
 ### Undo an update
 Valcon keeps the system as it was before every update. If something breaks, open Valcon Settings, then Security and Updates, and press Go back beside the update. Then restart. Your files, accounts and passwords stay as they are now.
