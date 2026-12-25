@@ -1,5 +1,5 @@
 /* A text that is not a file yet is kept here every few seconds, so that a crash or a power cut doesn't take it.
- * For texts that are files, KTextEditor does the same. */
+ * For most texts that are files, KTextEditor does the same. */
 #pragma once
 #include <QObject>
 #include <QTimer>
@@ -13,7 +13,7 @@ class Shelf : public QObject
 {
 	Q_OBJECT
 public:
-	/** Keeps this text until it is a file, empty, or closed. */
+	/** Keeps this text until it is saved, empty, or closed. */
 	explicit Shelf(KTextEditor::Document *document);
 	~Shelf() override;
 	/** Write it down now. */
@@ -31,6 +31,7 @@ public:
 
 private:
 	void changed();
+	bool isNeeded() const;
 	void forget();
 
 	KTextEditor::Document *const m_document;

@@ -3,13 +3,17 @@
 #include "details.h"
 #include "facts.h"
 #include "look.h"
+#include "nearby.h"
+#include "network.h"
 #include "places.h"
 #include "quick.h"
 #include "settings.h"
 #include "start.h"
 #include "terminal.h"
+#include "unfinished.h"
 
 #include <KApplicationTrader>
+#include <KDirNotify>
 #include <KFileItemActions>
 #include <KFileItemListProperties>
 #include <KFilePlacesModel>
@@ -31,15 +35,23 @@
 #include <KPropertiesDialog>
 #include <KProtocolManager>
 #include <KTerminalLauncherJob>
+#include <KUrlComboBox>
+#include <KUrlMimeData>
 #include <KUrlNavigator>
 #include <KWindowSystem>
 #include <QActionGroup>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
@@ -47,7 +59,9 @@
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QProcess>
+#include <QPushButton>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -55,14 +69,25 @@
 #include <QToolButton>
 #include <QWindow>
 
+#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <utility>
+
 using namespace std::chrono_literals;
 using Ask = KIO::AskUserActionInterface;
 
 static const int WIDE = 900, MIDDLE = 620;	// from these widths on there is room for the details, and for the places
+static const int MANY_COPIED = 1000;
+static const QString HINT = QStringLiteral("x-kde-passwordManagerHint");
 static const int MANY = 8;	// so many files open at once without a question
 static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
 static QList<Window *> s_windows;
+
+// What was cut and is being moved now
+static QPointer<KJob> s_moving;
+static QList<QUrl> s_moved;
 
 // The last thing that someone did, while it goes on. And that same job, when "Undo" waits for it
 static QPointer<KJob> s_latest, s_unwanted;
@@ -71,6 +96,39 @@ static QPointer<KJob> s_latest, s_unwanted;
 static bool hasTrash(const Pane *pane, const KFileItemListProperties &files)
 {
 	return !pane->isTrash() && files.isLocal();
+}
+
+/** Whether all these files are in this folder already. */
+static bool areIn(const QList<QUrl> &urls, const QUrl &folder)
+{
+	return !urls.isEmpty() && std::all_of(urls.begin(), urls.end(), [&folder](const QUrl &url) {
+		return KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash);
+	});
+}
+
+/**
+ * A picture that was copied in a browser comes with a piece of its page, and KDE offers that first: the picture became a
+ * web page without a picture. This has the picture first. Nothing if no picture was copied that way.
+ */
+static QMimeData *pictureFirst(const QMimeData *data)
+{
+	const QString png = QStringLiteral("image/png"), page = QStringLiteral("text/html");
+	if (!data || data->hasUrls() || !data->hasFormat(png) || !data->hasFormat(page))
+		return nullptr;
+	auto *sorted = new QMimeData;
+	for (const QString &kind : {png, QStringLiteral("image/jpeg"), page}) {
+		if (data->hasFormat(kind))
+			sorted->setData(kind, data->data(kind));
+	}
+	return sorted;
+}
+
+/** Copies beside their originals get a new name without a question, as in other file managers. */
+static void nameQuietly(KIO::CopyJob *copy)
+{
+	Unfinished::watch(copy);
+	if (copy->operationMode() != KIO::CopyJob::Move)
+		copy->setAutoRename(true);
 }
 
 // A tab
@@ -151,7 +209,11 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 		pane()->notice()->say(message);
 	});
 	connect(m_model, &KFilePlacesModel::errorMessage, this, [this](const QString &message) {
-		pane()->notice()->say(message);
+		pane()->notice()->say(PlacesModel::plain(message));
+	});
+	connect(m_model, &KFilePlacesModel::teardownDone, this, [this](const QModelIndex &index, Solid::ErrorType error) {
+		if (error == Solid::NoError && index.isValid() && m_model->groupType(index) == KFilePlacesModel::RemovableDevicesType)
+			pane()->notice()->say(QStringLiteral("You can take out “%1” now.").arg(Look::plain(m_ejected.isEmpty() ? m_model->text(index) : m_ejected, 60)), false);
 	});
 	m_soon.setSingleShot(true);
 	connect(&m_soon, &QTimer::timeout, this, &Window::count);
@@ -163,7 +225,7 @@ Window::Window(const QUrl &url, const QList<QUrl> &choose)
 	const auto sizes = [&settings](const char *name, int usual) {
 		return settings.value(QString::fromLatin1(name), usual).toInt();
 	};
-	const int places = sizes("placesWidth", 204), details = sizes("detailsWidth", 280);
+	const int places = sizes("placesWidth", 204 * std::max(11, QApplication::font().pointSize()) / 11), details = sizes("detailsWidth", 280);
 	m_across->setSizes({places, width() - places - details, details});
 	arrange();
 	s_windows += this;
@@ -332,7 +394,8 @@ void Window::buildBars()
 	connect(m_places, &Places::urlsDropped, this, [this](const QUrl &folder, QDropEvent *event) {
 		drop(event, folder);
 	});
-	connect(m_places, &Places::leaving, this, [this](const QUrl &disk) {
+	connect(m_places, &Places::leaving, this, [this](const QUrl &disk, const QString &name) {
+		m_ejected = name;	// that of an encrypted disk is not known any more once it is locked
 		const QUrl home = QUrl::fromLocalFile(QDir::homePath());
 		eachPane([&](Pane *p) {
 			if (disk.isParentOf(p->folder()) || disk.matches(p->folder(), QUrl::StripTrailingSlash))
@@ -407,6 +470,7 @@ QAction *Window::add(const QString &name, const QString &text, const QString &ic
 	});
 	if (files) {	// not while someone types in the terminal: Shift+Del there must not mean a file here
 		a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+		a->setAutoRepeat(false);	// a key held a little too long must not delete the next files, or paste again and again
 		m_tabs->addAction(a);
 	} else {
 		addAction(a);
@@ -448,6 +512,10 @@ void Window::buildActions()
 		m_where->setCurrentIndex(0);
 		m_address->setUrlEditable(true);
 		m_address->setFocus();
+		m_address->editor()->lineEdit()->selectAll();
+	});
+	add(s("connect"), s("Connect to a network folder …"), s("folder-remote"), {}, [this] {
+		connectFolder();
 	});
 	add(s("find"), s("Search"), s("edit-find"), {key("Ctrl+F")}, [this] {
 		if (pane()->isFinding() && !pane()->isSearch() && pane()->field()->hasFocus()) {
@@ -620,7 +688,7 @@ void Window::buildActions()
 		changed();
 	});
 	hidden->setCheckable(true);
-	QAction *pictures = add(s("pictures"), s("Show what is in pictures and PDFs"), s("view-preview"), none, [this] {
+	QAction *pictures = add(s("pictures"), s("Show what is in the files"), s("view-preview"), none, [this] {
 		const bool show = !pane()->view()->showsPictures();
 		eachPane([show](Pane *p) {
 			p->view()->setShowPictures(show);
@@ -715,7 +783,7 @@ void Window::buildMenu()
 	order->addSeparator();
 	order->addAction(act("reverse"));
 	m_menu->addSeparator();
-	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "reload", "terminal-here", "", "quit"})
+	for (const char *name : {"start", "split", "places", "details", "terminal", "", "address", "connect", "reload", "terminal-here", "", "quit"})
 		*name ? m_menu->addAction(act(name)) : (void)m_menu->addSeparator();
 	connect(m_menu, &QMenu::aboutToShow, this, [this] {
 		m_new->checkUpToDate();
@@ -891,6 +959,19 @@ void Window::connectPane(Pane *p)
 		}
 		if (p == pane())
 			moved();
+		const bool overview = Network::isOverview(p->url());	// looking for computers takes long
+		if (overview)
+			offerChanges(p);
+		p->setProperty("offered", overview);
+	});
+	connect(p->model(), &FolderModel::listed, this, [this, p] {	// by then the disks are known, also in a new window
+		if (!p->property("offered").toBool())
+			offerChanges(p);
+		p->setProperty("offered", true);	// not again each time something changes in there
+		if (const QUrl url = p->url(); !m_keep.isEmpty() && url.host() == m_keep.host() && url.path() == m_keep.path()) {
+			m_keep.clear();
+			m_model->keep(p->title(), url.adjusted(QUrl::RemovePassword));
+		}
 	});
 	m_fields->addWidget(p->field());
 	connect(p, &Pane::fileAsked, this, [this](const KFileItem &item) {
@@ -931,6 +1012,141 @@ void Window::connectPane(Pane *p)
 		else if (!p->isSearch())
 			drop(event, p->url());
 	});
+}
+
+/** A stick with a file system of Linux that was set up on another computer belongs to its administrator. */
+void Window::offerChanges(QPointer<Pane> pane)
+{
+	const QUrl folder = pane->url();
+	if (Network::isOverview(folder)) {
+		pane->notice()->offer(QStringLiteral("You can look for computers that share folders, or type an address."), QStringLiteral("Connect"), [this] {
+			connectFolder();
+		});
+		return;
+	}
+	if (const QStringList cut = Unfinished::in(folder); !cut.isEmpty()) {
+		const QString text = cut.size() == 1 ? QStringLiteral("“%1” is not complete: its copy was cut off. Copy it again from the original.").arg(Look::plain(cut.first(), 60))
+											 : QStringLiteral("%1 files here are not complete: their copy was cut off. Copy them again from the originals.").arg(cut.size());
+		pane->notice()->offer(text, cut.size() == 1 ? QStringLiteral("Move it to the trash") : QStringLiteral("Move them to the trash"), [this, folder, cut] {
+			QList<QUrl> urls;
+			for (const QString &name : cut)
+				urls << QUrl::fromLocalFile(folder.toLocalFile() + QLatin1Char('/') + name);
+			erase(urls, Ask::Trash)->start();	// what is gone is forgotten by itself
+		});
+		return;
+	}
+	struct stat s;
+	const QByteArray path = QFile::encodeName(folder.toLocalFile());
+	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
+		return;
+	const QString disk = m_model->removable(folder);
+	if (disk.isEmpty() || PlacesModel::hasSystem(folder.toLocalFile()))
+		return;
+	pane->notice()->offer(QStringLiteral("You can only read what is on this disk, because it was set up on another computer."), QStringLiteral("Allow changes"), [this, pane, folder, disk] {
+		QDBusMessage ask = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.UDisks2"), disk, QStringLiteral("org.freedesktop.UDisks2.Filesystem"), QStringLiteral("TakeOwnership"));
+		ask << QVariantMap();
+		ask.setInteractiveAuthorizationAllowed(true);
+		auto *answer = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(ask, 300'000), this);	// time for the password
+		connect(answer, &QDBusPendingCallWatcher::finished, this, [this, pane, folder](QDBusPendingCallWatcher *answer) {
+			answer->deleteLater();
+			if (!pane || pane->url() != folder)
+				return;
+			if (!answer->isError()) {
+				m_details->show({}, {}, {});	// it would keep what was true before
+				pane->reload();
+			} else if (!answer->error().name().contains(QLatin1String("NotAuthorized"))) {
+				pane->notice()->say(QStringLiteral("This disk still can't be changed: %1").arg(answer->error().message()));
+			}
+		});
+	});
+}
+
+/** Valcon's firewall drops the answers with which computers of Windows show themselves, so there has to be a way by hand. */
+void Window::connectFolder()
+{
+	auto *dialog = new QDialog(this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(QStringLiteral("Connect to a network folder"));
+	auto *address = new QLineEdit;
+	address->setPlaceholderText(QStringLiteral("\\\\computer\\folder"));
+	address->setAccessibleName(QStringLiteral("Address of the folder"));
+	auto *hint = Look::label(QStringLiteral("Type the name of the computer and of the folder it shares. If the name isn't found, use the computer's number instead, "
+											"such as 192.168.1.20/Photos. Windows shows it in its settings under Network, as the IPv4 address."), Look::Normal, true);
+	hint->setWordWrap(true);
+	auto *computers = new QListWidget;
+	computers->setAccessibleName(QStringLiteral("Computers that share folders"));
+	computers->setMinimumHeight(130);
+	computers->hide();
+	auto *result = Look::label(QString(), Look::Normal, true);
+	result->setWordWrap(true);
+	result->hide();
+	auto *keep = new QCheckBox(QStringLiteral("Keep it in the list on the left"));
+	keep->setChecked(true);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	QPushButton *ok = buttons->button(QDialogButtonBox::Ok);
+	ok->setText(QStringLiteral("Connect"));
+	ok->setEnabled(false);
+	connect(address, &QLineEdit::textChanged, ok, [ok](const QString &text) {
+		ok->setEnabled(!Network::address(text).isEmpty());
+	});
+	QPushButton *look = buttons->addButton(QStringLiteral("Look for computers"), QDialogButtonBox::ActionRole);
+	look->setAutoDefault(false);
+	look->setToolTip(QStringLiteral("Asks every address of your network whether it shares folders"));
+	connect(look, &QPushButton::clicked, dialog, [dialog, hint, computers, result, look] {
+		look->setEnabled(false);
+		hint->hide();
+		computers->clear();
+		computers->show();
+		result->setText(QStringLiteral("Looking for computers …"));
+		result->show();
+		dialog->adjustSize();
+		auto *nearby = new Nearby(dialog);
+		const auto entry = [computers](const QString &address) {
+			for (int row = 0; row < computers->count(); ++row) {
+				if (computers->item(row)->data(Qt::UserRole) == address)
+					return computers->item(row);
+			}
+			return static_cast<QListWidgetItem *>(nullptr);
+		};
+		connect(nearby, &Nearby::found, computers, [computers](const QString &address) {
+			auto *item = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("computer")), address, computers);
+			item->setData(Qt::UserRole, address);
+		});
+		connect(nearby, &Nearby::named, computers, [entry](const QString &address, const QString &name) {
+			if (QListWidgetItem *item = entry(address))	// anyone can send a name
+				item->setText(QStringLiteral("%1 (%2)").arg(name, address));
+		});
+		connect(nearby, &Nearby::finished, dialog, [dialog, nearby, computers, result, look] {
+			nearby->deleteLater();
+			look->setEnabled(true);
+			computers->setVisible(computers->count());
+			result->setText(computers->count() ? QStringLiteral("Choose a computer to see its folders.")
+											   : QStringLiteral("No computer here shares folders. In Windows, turn on “File and printer sharing” and set the network to “Private”."));
+			dialog->adjustSize();
+		});
+		nearby->look(Nearby::addresses());
+	});
+	connect(computers, &QListWidget::currentItemChanged, address, [address](QListWidgetItem *item) {
+		if (item)
+			address->setText(item->data(Qt::UserRole).toString());
+	});
+	connect(computers, &QListWidget::itemDoubleClicked, dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	connect(dialog, &QDialog::accepted, this, [this, address, keep] {
+		const QUrl url = Network::address(address->text()).adjusted(QUrl::StripTrailingSlash);
+		m_keep = keep->isChecked() ? url : QUrl();
+		go(url);
+	});
+	auto *layout = new QVBoxLayout(dialog);
+	layout->addWidget(address);
+	layout->addWidget(hint);
+	layout->addWidget(result);
+	layout->addWidget(computers);
+	layout->addWidget(keep);
+	layout->addWidget(buttons);
+	dialog->setMinimumWidth(460);
+	dialog->open();
 }
 
 // Tabs
@@ -1269,6 +1485,8 @@ void Window::raiseHere()
 
 void Window::go(const QUrl &url)
 {
+	if (url.isEmpty())	// a disk that did not open
+		return;
 	if (Start::is(url)) {
 		pane()->go(Start::url());
 		return;
@@ -1320,10 +1538,16 @@ void Window::open(const KFileItemList &items)
 	Notice *notice = pane()->notice();
 	if (items.size() > MANY) {
 		notice->offer(QStringLiteral("That opens %1 files at once.").arg(items.size()), QStringLiteral("Open them"), [this, items] {
-			openHere(items);
+			openAll(items);
 		});
 		return;
 	}
+	openAll(items);
+}
+
+void Window::openAll(const KFileItemList &items)
+{
+	Notice *notice = pane()->notice();
 	// A name can pretend to be harmless. Who sees that before the file opens, can still stop
 	for (const KFileItem &item : items) {
 		if (!item.isRegularFile())
@@ -1343,10 +1567,30 @@ void Window::open(const KFileItemList &items)
 
 static bool forTheStore(const QString &type)
 {
-	if (!QMimeDatabase().mimeTypeForName(type).inherits(QStringLiteral("application/x-ms-dos-executable")))
+	const KService::Ptr with = KApplicationTrader::preferredService(type);	// for .exe not if it is Wine, which runs the program
+	if (!with)
 		return false;
-	const KService::Ptr with = KApplicationTrader::preferredService(type);	// not if it is Wine, which runs the program
-	return with && with->desktopEntryName() == QLatin1String("valcon-store");
+	if (with->desktopEntryName() == QLatin1String("valcon-open"))	// a program downloaded for Linux, which may not be marked as one
+		return true;
+	return with->desktopEntryName() == QLatin1String("valcon-store") && QMimeDatabase().mimeTypeForName(type).inherits(QStringLiteral("application/x-ms-dos-executable"));
+}
+
+// A program that was taken over can write into these folders of a client's workspace, so nothing in them may be run outside
+static bool ofClient(const QString &path)
+{
+	const QDir clients(QDir::homePath() + QStringLiteral("/engagements"));
+	const QString real = QFileInfo(path).canonicalFilePath();
+	for (const QString &name : clients.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
+		if (!QFileInfo::exists(clients.filePath(name + QStringLiteral("/scope.toml"))))
+			continue;
+		for (const char *part : {"home", "work", "inbox", "tool-home"}) {
+			const QString folder = clients.filePath(name + QLatin1Char('/') + QLatin1String(part));
+			const QString place = QFileInfo(folder).canonicalFilePath();
+			if (path.startsWith(folder + QLatin1Char('/')) || (!place.isEmpty() && real.startsWith(place + QLatin1Char('/'))))
+				return true;
+		}
+	}
+	return false;
 }
 
 void Window::openHere(const KFileItemList &items)
@@ -1362,14 +1606,14 @@ void Window::openHere(const KFileItemList &items)
 	}
 	if (files.size() == 1) {
 		const KFileItem item = files.first();
-		// KIO asks whether to execute a program for Windows. The store only looks for the same app for Valcon
+		// KIO asks whether to execute a program. The store first looks for the same app and shows the ways to run the file
 		if (forTheStore(item.mimetype())) {
 			m_with->runPreferredApplications(files);
 			return;
 		}
 		auto *job = new KIO::OpenUrlJob(item.targetUrl(), item.mimetype());
 		job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
-		job->setShowOpenOrExecuteDialog(true);
+		job->setShowOpenOrExecuteDialog(!ofClient(item.localPath()));	// without the question it is never run
 		job->start();
 	} else if (!files.isEmpty()) {
 		m_with->runPreferredApplications(files);
@@ -1477,6 +1721,15 @@ QMenu *Window::menu(bool onFile)
 
 // Work on files. KIO does it, asks before it replaces something, and keeps it for "Undo"
 
+/** KIO tells the list of a search nothing about files that are gone. Delete there again, and it would be an error. */
+static void forgetGone()
+{
+	for (const Window *w : Window::all()) {
+		for (FolderModel *m : w->findChildren<FolderModel *>())
+			m->forgetGone();
+	}
+}
+
 void Window::latest(KJob *job)
 {
 	const auto offer = [] {
@@ -1486,6 +1739,7 @@ void Window::latest(KJob *job)
 	s_latest = job;
 	offer();
 	connect(job, &KJob::finished, qApp, [job, offer] {
+		forgetGone();
 		if (s_latest == job) {
 			s_latest = nullptr;
 			offer();
@@ -1519,6 +1773,19 @@ void Window::undo()
 	}
 }
 
+/** The history does not keep so many files. So without a window, this program goes on until something else is copied. */
+static void stay()
+{
+	static QEventLoopLocker *s_stay = nullptr;
+	static const auto s_until = QObject::connect(QApplication::clipboard(), &QClipboard::dataChanged, qApp, [] {
+		const QClipboard *board = QApplication::clipboard();
+		if (!board->ownsClipboard() || !board->mimeData()->hasFormat(HINT))
+			delete std::exchange(s_stay, nullptr);
+	});
+	if (!s_stay)
+		s_stay = new QEventLoopLocker;
+}
+
 void Window::copy(bool cut)
 {
 	const KFileItemList items = pane()->view()->chosen();
@@ -1526,7 +1793,12 @@ void Window::copy(bool cut)
 		return;
 	QMimeData *data = FolderModel::mimeData(items);
 	KIO::setClipboardDataCut(data, cut);
+	const bool many = items.size() > MANY_COPIED;
+	if (many)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
+		data->setData(HINT, QByteArrayLiteral("secret"));
 	QApplication::clipboard()->setMimeData(data);
+	if (many)
+		stay();
 }
 
 /** Files that were cut look pale until they are pasted. */
@@ -1545,29 +1817,59 @@ void Window::clipboard()
 	changed();
 }
 
+/** KIO stops before a file that is too large, but does not say what helps. */
+static void tell(KJob *done)
+{
+	if (done->error() == KIO::ERR_FILE_TOO_LARGE_FOR_FAT32) {
+		const QString text = QStringLiteral("“%1” is larger than 4 GB, and this disk can't hold files of that size. The copy stopped there.\n\n"
+			"To use the disk for large files, move everything on it to another place. Then format it as exFAT in the Partition Manager. "
+			"Windows and Macs can read that too.").arg(Look::plain(QUrl(done->errorText()).fileName(), 60));
+		QMessageBox::warning(KJobWidgets::window(done), QStringLiteral("File too large for this disk"), text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+	} else if (done->error() && done->error() != KIO::ERR_NO_CONTENT) {	// that is a "Cancel" at the name, and has no text
+		done->uiDelegate()->showErrorMessage();
+	}
+}
+
 void Window::paste(const QUrl &folder)
 {
-	KIO::PasteJob *job = KIO::paste(QApplication::clipboard()->mimeData(), folder);
+	const QMimeData *data = QApplication::clipboard()->mimeData();
+	const QList<QUrl> from = data ? data->urls() : QList<QUrl>();	// none while it is empty
+	const bool beside = areIn(from, folder), cut = !from.isEmpty() && KIO::isClipboardDataCut(data);
+	if (cut && (beside || (s_moving && s_moved == from)))
+		return;	// they are there already, or on their way
+	QMimeData *sorted = pictureFirst(data);
+	KIO::PasteJob *job = KIO::paste(sorted ? sorted : data, folder);
+	if (sorted)
+		sorted->setParent(job);
+	if (cut) {
+		s_moving = job;
+		s_moved = from;
+	}
+	connect(job, &KIO::PasteJob::copyJobStarted, this, beside ? &nameQuietly : &Unfinished::watch);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	connect(job, &KJob::result, this, &tell);
 	QPointer<Pane> p = pane();
-	connect(job, &KIO::PasteJob::itemCreated, this, [p](const QUrl &url) {
-		if (p)
-			p->chooseLater({url});
+	p->expect();
+	connect(job, &KIO::PasteJob::itemCreated, this, [p, folder](const QUrl &url) {
+		if (p && KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash))	// not what is inside the folders that come
+			p->made(url);
 	});
 }
 
 void Window::drop(QDropEvent *event, const QUrl &folder)
 {
+	const bool beside = areIn(KUrlMimeData::urlsFromMimeData(event->mimeData()), folder);
 	KIO::DropJob *job = KIO::drop(event, folder);
+	connect(job, &KIO::DropJob::copyJobStarted, this, beside ? &nameQuietly : &Unfinished::watch);
 	latest(job);
 	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	connect(job, &KJob::result, this, &tell);
 	QPointer<Pane> p = pane();
-	connect(job, &KIO::DropJob::itemCreated, this, [p](const QUrl &url) {
-		if (p)
-			p->chooseLater({url});
+	p->expect();
+	connect(job, &KIO::DropJob::itemCreated, this, [p, folder](const QUrl &url) {
+		if (p && KIO::upUrl(url).matches(folder, QUrl::StripTrailingSlash))	// not what is inside the folders that come
+			p->made(url);
 	});
 }
 
@@ -1578,7 +1880,11 @@ KJob *Window::erase(const QList<QUrl> &urls, Ask::DeletionType how)
 	if (how == Ask::Trash)
 		latest(job);
 	++m_erasing;
-	connect(job, &KJob::finished, this, [this] {
+	const QSet<QUrl> these(urls.begin(), urls.end());
+	m_leaving += these;
+	connect(job, &KJob::finished, this, [this, these] {
+		m_leaving -= these;
+		forgetGone();
 		if (!--m_erasing && !testAttribute(Qt::WA_DeleteOnClose))
 			deleteLater();
 	});
@@ -1597,7 +1903,12 @@ void Window::remove(bool forGood)
 	for (const QModelIndex &i : p->view()->selection()->selectedRows())
 		last = std::max(last, i.row());
 	const QUrl next = p->model()->item(p->model()->index(last + 1, 0)).url();
-	const QList<QUrl> urls = items.urlList();
+	QList<QUrl> urls = items.urlList();
+	urls.removeIf([this](const QUrl &url) {	// a key pressed twice, before the first time is done
+		return m_leaving.contains(url);
+	});
+	if (urls.isEmpty())
+		return;
 	KJob *job = erase(urls, forGood ? Ask::Delete : Ask::Trash);
 	connect(job, &KJob::result, this, [p, next, urls, job] {
 		if (!p || job->error() || !next.isValid())
@@ -1611,11 +1922,36 @@ void Window::remove(bool forGood)
 	job->start();
 }
 
+/** KIO stops at the first file whose place is taken, and would leave all others in the trash. So go on after that one. */
+static void putBack(QPointer<Pane> pane, KFileItemList items, int all, QStringList failed)
+{
+	KIO::RestoreJob *job = KIO::restoreFromTrash(items.urlList());
+	if (pane)
+		KJobWidgets::setWindow(job, pane->window());
+	QObject::connect(job, &KJob::result, qApp, [pane, items, all, failed](KJob *job) mutable {
+		if (job->error() == KIO::ERR_USER_CANCELED)
+			return;
+		if (job->error()) {
+			failed += job->errorString();
+			QList<QUrl> back;
+			while (items.size() > 1 && !items.first().localPath().isEmpty() && !QFileInfo(items.first().localPath()).isSymLink() && !QFileInfo::exists(items.first().localPath()))
+				back += items.takeFirst().url();
+			if (!back.isEmpty())	// KIO only says so when all went well
+				org::kde::KDirNotify::emitFilesRemoved(back);
+			items.removeFirst();
+		}
+		if (job->error() && !items.isEmpty())
+			putBack(pane, items, all, failed);
+		else if (pane && !failed.isEmpty())
+			pane->notice()->say(failed.size() == 1 ? failed.first() : QStringLiteral("%1 of %2 were not put back. The first one: %3").arg(QString::number(failed.size()), QString::number(all), failed.first()));
+	});
+}
+
 void Window::restore()
 {
-	KIO::RestoreJob *job = KIO::restoreFromTrash(chosenUrls());
-	KJobWidgets::setWindow(job, this);
-	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	const KFileItemList items = pane()->view()->chosen();
+	if (!items.isEmpty())
+		putBack(pane(), items, int(items.size()), {});
 }
 
 void Window::rename()
@@ -1644,9 +1980,16 @@ void Window::toOther(bool move)
 	if (other->isStart())
 		return;
 	const QUrl folder = other->folder();
+	const bool beside = areIn(urls, folder);
+	if (beside && move)
+		return;	// they are there already
 	KIO::CopyJob *job = move ? KIO::move(urls, folder) : KIO::copy(urls, folder);
 	KJobWidgets::setWindow(job, this);
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
+	if (beside)
+		nameQuietly(job);
+	else
+		Unfinished::watch(job);
 	KIO::FileUndoManager::self()->recordCopyJob(job);
 	latest(job);
 }

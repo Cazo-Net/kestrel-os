@@ -7,8 +7,8 @@ Before=plasma-plasmashell.service
 [Service]
 Type=oneshot
 # The whole login waits here, so skip this when the saved scales are whole. At the first login
-# KWin has not saved any yet.
-ExecCondition=/bin/sh -c "[ ! -e %E/kwinoutputconfig.json ] || grep -qE 'scale.: [0-9]+[.]' %E/kwinoutputconfig.json"
+# KWin has not saved any yet. With 3D there is nothing to do.
+ExecCondition=/bin/sh -c "[ \"$$VALCON_GRAPHICS\" = software ] && { [ ! -e %E/kwinoutputconfig.json ] || grep -qE 'scale.: [0-9]+[.]' %E/kwinoutputconfig.json; }"
 # "-": when KWin is too busy to answer, its own scale stays, and the login goes on.
 ExecStart=-/usr/libexec/valcon-screen-scale
 TimeoutStartSec=90

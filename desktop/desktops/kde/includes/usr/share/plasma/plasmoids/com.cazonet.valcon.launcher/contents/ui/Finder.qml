@@ -8,9 +8,14 @@ import com.cazonet.valcon as Valcon
 FocusScope {
     id: sheet
 
+    // In Arabic, Hebrew, Persian and Urdu everything stands the other way round, as in the bar.
+    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.enabled: mirrored
+    LayoutMirroring.childrenInherit: true
+
     readonly property bool searching: launcher.query.trim().length > 0
     readonly property real size: Kirigami.Theme.defaultFont.pointSize
-    readonly property int row: 54
+    readonly property int row: Math.max(54, sheet.size * 4.9)
     readonly property int most: 8          // results without scrolling
     readonly property int line: 64          // the height of the line to type in
     readonly property int high: line + most * row + 18
@@ -67,7 +72,7 @@ FocusScope {
         MouseArea { anchors.fill: parent }
 
         Valcon.LineIcon {
-            x: 22
+            anchors { left: parent.left; leftMargin: 22 }
             y: Math.round((sheet.line - height) / 2)
             width: 24
             height: 24
@@ -76,8 +81,8 @@ FocusScope {
         }
         PC3.TextField {
             id: search
-            x: 58
-            width: parent.width - x - 20
+            anchors { left: parent.left; leftMargin: 58 }
+            width: parent.width - 78
             height: sheet.line
             focus: true
             leftPadding: 0

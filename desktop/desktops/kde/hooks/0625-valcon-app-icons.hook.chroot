@@ -15,5 +15,13 @@ found = [(icon, directory) for source, directory in (("apps", "apps"), ("status"
 for icon, directory in found:
     (theme / directory / icon.name).symlink_to(os.path.relpath(icon, theme / directory))
 
+# These two are also line icons of Valcon, for menus and buttons. KDE's Terminal and System Settings keep their own.
+for name in ("utilities-terminal", "systemsettings"):
+    icon = icons / f"breeze-dark/apps/48/{name}.svg"
+    assert icon.exists()
+    link = theme / "apps" / icon.name
+    link.unlink(missing_ok=True)
+    link.symlink_to(os.path.relpath(icon, link.parent))
+
 assert (theme / "apps/valcon-settings.svg").exists()
 print(f"{len(found)} icons of programs are in Valcon's theme")

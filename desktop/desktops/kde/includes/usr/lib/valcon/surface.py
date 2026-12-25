@@ -3,13 +3,16 @@
 Colors come from the desktop's palette, so every theme and accent color works. Nothing here moves
 while nobody touches it, and nothing needs 3D graphics.
 """
+import errno
 import os
+import sys
+import threading
 
-from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Property, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
+    QAbstractButton, QApplication, QComboBox, QHBoxLayout, QLabel, QMessageBox, QScrollArea, QScrollBar, QSizePolicy, QSlider, QStyle, QStyledItemDelegate, QVBoxLayout,
     QWidget)
 
 LIGHT = "/usr/share/valcon/light/"
@@ -17,6 +20,41 @@ LINES = "/usr/share/valcon/lines/"
 CARD, CARD_CUT = 14, 22             # how round a card's corners are, and how much its last one is cut
 SMALL, SMALL_CUT = 9, 11            # the same for buttons and other small parts
 Role = QPalette.ColorRole
+
+
+def tell_when_the_disk_is_full():
+    """Say so in a window's words when something could not be saved and the part that wrote it does not.
+
+    Without this, a button that saves a choice does nothing on a full disk, and nobody learns why.
+    Every fault still goes to the journal first.
+    """
+    before, shown = sys.excepthook, []
+
+    def show():
+        box = QMessageBox(QMessageBox.Icon.Warning, "The disk is full", "The disk is full, so that was not saved.", parent=QApplication.activeWindow())
+        box.setInformativeText("Make room, for example by emptying the trash, then try again.")
+        box.exec()
+        shown.clear()
+
+    def hook(kind, error, trace):
+        before(kind, error, trace)
+        full = isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT)
+        if full and not shown and QApplication.instance() and threading.current_thread() is threading.main_thread():
+            shown.append(True)
+            QTimer.singleShot(0, show)
+    sys.excepthook = hook
+
+
+REASONS = {errno.ENOSPC: "The disk is full", errno.EDQUOT: "The disk is full", errno.EACCES: "You may not open or change that place",
+           errno.EPERM: "You may not open or change that place", errno.EROFS: "That place can only be read", errno.ENAMETOOLONG: "That name is too long",
+           errno.ENOENT: "It is not there any more", errno.EIO: "The disk did not answer. It may be damaged or was pulled out"}
+
+
+def reason(error):
+    """An error in the user's words. The system's own begin with a number, such as "[Errno 36] File name too long"."""
+    if isinstance(error, OSError) and error.errno:
+        return REASONS.get(error.errno) or error.strerror or str(error)
+    return str(error)
 
 
 def mix(a, b, part):
@@ -146,6 +184,19 @@ def sized(factor, weight=None):
     if weight:
         font.setWeight(QFont.Weight(weight))
     return font
+
+
+def more(lines=1):
+    """How much higher so many lines are than with letters of the usual size, for parts with a height of their own."""
+    usual = QFont(QApplication.font())
+    usual.setPointSizeF(11)
+    return lines * max(0, QFontMetrics(QApplication.font()).height() - QFontMetrics(usual).height())
+
+
+def beside(names, room=75, least=236):
+    """How wide a list of pages has to be for the longest name in it."""
+    measure = QFontMetrics(QApplication.font())
+    return max(least, room + max(map(measure.horizontalAdvance, names)))
 
 
 def words(text="", factor=1., weight=None, tone="text", wrap=True):
@@ -308,7 +359,7 @@ class Tag(QLabel):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self):
-        return QSize(QFontMetrics(self.font()).horizontalAdvance(self.text()) + 24, 25)
+        return QSize(QFontMetrics(self.font()).horizontalAdvance(self.text()) + 24, 25 + more())
 
     def paintEvent(self, _event):
         paint = QPainter(self)
@@ -376,14 +427,14 @@ class Tile(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(150, 108)
+        self.setMinimumSize(150, 108 + more(2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.big, self.small = sized(1.02, 600), sized(.88)
         if action:
             self.clicked.connect(lambda: action())
 
     def sizeHint(self):
-        return QSize(190, 108)
+        return QSize(190, 108 + more(2))
 
     def say(self, state, alarm=False):
         self.state, self.alarm = state, alarm
@@ -409,7 +460,13 @@ class Tile(Reached, QAbstractButton):
 
 
 def badge(paint, box, icon, tones, on=False, size=19):
-    """A drawing on a small square of its own. on fills the square with the accent color."""
+    """A drawing on a small square of its own. on fills the square with the accent color.
+
+    A program by others has a QIcon, its own icon, in place of a drawing's name. It fills the square.
+    """
+    if isinstance(icon, QIcon):
+        icon.paint(paint, box.toAlignedRect())
+        return
     paint.setRenderHint(QPainter.RenderHint.Antialiasing)
     path = outline(box, 9, 9)
     if on:
@@ -464,10 +521,19 @@ class Row(QWidget):
             self.line.addWidget(control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if not control.accessibleName():
                 (control.focusProxy() or control).setAccessibleName(title)
+            if isinstance(control, QComboBox) and "&" not in title:     # its name on Linux is its value, so it needs a label. A & would be drawn as an underline
+                self.title.setBuddy(control)
+        self.describe(note)
+
+    def describe(self, note):
+        """A screen reader says the explanation after the name. Segments say there which one is chosen."""
+        if self.control is not None and not isinstance(self.control, Segments):
+            (self.control.focusProxy() or self.control).setAccessibleDescription(note)
 
     def set_note(self, note):
         self.note.setText(note)
         self.note.setVisible(bool(note))
+        self.describe(note)
 
     def paintEvent(self, _event):
         if not self.first:
@@ -501,13 +567,13 @@ class Toggle(Reached, QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(title)
-        self.setMinimumSize(170, 64)
+        self.setMinimumSize(170, 64 + more(2))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.big, self.small = sized(1, 600), sized(.86)
         self.clicked.connect(self.chosen)
 
     def sizeHint(self):
-        return QSize(190, 64)
+        return QSize(190, 64 + more(2))
 
     def show_value(self, on):
         self.setChecked(bool(on))
@@ -598,28 +664,69 @@ class Switch(Reached, QAbstractButton):
         paint.fillPath(outline(QRectF(track.left() + 3 + 20 * on, track.top() + 3, 17, 17), 5.5, 5.5), mix(tones.soft, tones.ink, on))
 
 
+class _Part(QAbstractButton):
+    """One of the words of Segments, for screen readers. Segments draws it and answers the mouse and the keyboard."""
+
+    def __init__(self, parent, name, action):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setAutoExclusive(True)     # which makes it a radio button for them
+        self.setAccessibleName(name)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # Segments has it. Tab would stop once more, where nothing shows it
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.clicked.connect(lambda: action())
+
+    def paintEvent(self, _event):
+        pass
+
+
 class Segments(Reached, QWidget):
     """A few (value, words) side by side, for a choice that is good to see at once."""
     chosen = Signal(object)
+    HIGH = 32
 
     def __init__(self, options, room=32):
         """room is the space around the words of each."""
         super().__init__()
-        self.options = list(options)
-        self.at = -1
+        self.room, self.parts = room, []
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.set_options(options)
+
+    def set_options(self, options):
+        self.options, self.at = list(options), -1
         measure = QFontMetrics(QApplication.font())
-        self.widths = [measure.horizontalAdvance(words) + room for _value, words in self.options]
+        self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
+        for part in self.parts:
+            part.hide()
+            part.deleteLater()
+        self.parts = [_Part(self, words, lambda i=i: self.choose(i)) for i, (_value, words) in enumerate(self.options)]
+        self.arrange()
+        for part in self.parts:
+            part.show()
+
+    def arrange(self, most=None):
+        """Put the words side by side, and into a further line where they would be wider than most."""
+        self.boxes, left, line = [], 1, 0
+        for width in self.widths:
+            if most and left > 1 and left + width + 1 > most:
+                left, line = 1, line + 1
+            self.boxes.append(QRect(left, line * self.HIGH, width, self.HIGH))
+            left += width
+        for part, box in zip(self.parts, self.boxes):
+            part.setGeometry(box)
+        self.updateGeometry()
+        self.update()
 
     def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 32)
+        return QSize(max((box.x() + box.width() for box in self.boxes), default=1) + 1, max((box.y() + box.height() for box in self.boxes), default=self.HIGH))
 
     def show_value(self, value):
         self.at = next((i for i, (known, _words) in enumerate(self.options) if known == value), -1)
         if self.at >= 0:
             self.setAccessibleDescription(self.options[self.at][1])
+            self.parts[self.at].setChecked(True)
         self.update()
 
     def value(self):
@@ -631,11 +738,7 @@ class Segments(Reached, QWidget):
             self.chosen.emit(self.options[i][0])
 
     def mousePressEvent(self, event):
-        left = 1
-        for i, width in enumerate(self.widths):
-            if left <= event.position().x() < left + width:
-                self.choose(i)
-            left += width
+        self.choose(next((i for i, box in enumerate(self.boxes) if box.contains(event.position().toPoint())), -1))
 
     def keyPressEvent(self, event):
         step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
@@ -655,14 +758,12 @@ class Segments(Reached, QWidget):
         paint.fillPath(frame, tones.over(.045))
         paint.setPen(QPen(tones.accent if self.reached() else tones.edge, 1))
         paint.drawPath(frame)
-        left = 1
-        for i, ((_value, words), width) in enumerate(zip(self.options, self.widths)):
-            box = QRectF(left, 1, width, self.height() - 2)
+        for i, ((_value, words), place) in enumerate(zip(self.options, self.boxes)):
+            box = QRectF(place).adjusted(0, 1, 0, -1)
             if i == self.at:
                 sheet(paint, box.adjusted(2, 2, -2, -2), tones, 8, 8, warm=.17)
             paint.setPen(tones.loud if i == self.at else tones.soft)
             paint.drawText(box, Qt.AlignmentFlag.AlignCenter, words)
-            left += width
 
 
 class Slider(QWidget):

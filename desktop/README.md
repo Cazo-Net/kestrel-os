@@ -12,9 +12,34 @@ You need root, about 12 GB of free disk, `debootstrap` and `debian-archive-keyri
     sudo ./build.sh
     ./run-qemu.sh            # boot the result in a virtual machine
 
+### Build the same image again
+
+Two builds of the same commit give the same image, byte for byte, when Debian's packages come from the same day:
+
+    SNAPSHOT=20261224T000000Z PICTURES=pictures.yml.xz sudo -E ./build.sh
+
+- `SNAPSHOT` takes the packages from [Debian's archive of the past](https://snapshot.debian.org). Without it the build
+  takes today's, which change with every update of Debian. The finished system gets its updates from Debian's usual
+  servers in both cases.
+- `PICTURES` is the list of app pictures for Valcon Store, which Debian changes about once a month without keeping
+  old ones. Each build puts the one that it used into `output-desktop/pictures.yml.xz`.
+- With `TOOLS=1`, build the tool packages with the same `SNAPSHOT` as well.
+
+`output-desktop/built-from.txt` names all of this for each image, with the checksums. Everything made by the build
+carries the time of the commit. To see what differs between two images:
+
+    sudo tests/compare_images.py FIRST.iso SECOND.iso
+
+A few rules keep it that way: a program is always compiled in the same folder, because its name ends up in the
+program; nothing in the image may hold today's time, a random number or the order in which a folder lists its files. A file
+that a build keeps for the next one, such as the model, must not bring its own date: `build.sh` gives every file it
+adds the commit's time.
+A commit that only changes how the image is built, and not what is in it, ends with the line
+`Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
+
 A live session first asks for the language, keyboard and time zone, and then whether to install
-or to try. Ready-made machines ask for the owner's account and encrypt their disk at the first
-start. See [`setup/`](setup/README.md).
+or to try. Ready-made machines ask for the owner's account at the first start, and
+encrypt their disk if the owner turns that on. See [`setup/`](setup/README.md).
 
 The live session logs in as `valcon` by itself. That user has no password: press Enter if
 the login screen asks for one, and `sudo` does not ask. An empty password works only at the
@@ -224,7 +249,8 @@ needs a restart.
 
 To ask somebody for help, open Valcon Settings, **System**, **About Valcon**, and press **Make a
 report**. It writes one text file with the computer's parts, its crashes and the errors of the last
-seven days, without names, addresses and clients, and opens it. Nothing is sent.
+seven days, without names, addresses and clients, and opens it. Nothing is sent. **Check this
+computer's parts** on the same page shows what works and what doesn't, as the installer does.
 
 ## Welcome tour
 
@@ -330,6 +356,9 @@ tools and applications must start when they are opened.
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
 
+`9910-valcon-qml` compiles the QML files of the bars, which a live system would otherwise do at
+every start. Qt takes a `.qmlc` file only while its source has the time that is written in it.
+
 The login screen draws without OpenGL, and its user starts no sound system or other helpers
 (`0670-valcon-start`). After the password, the bars start first. Everything else waits until
 the desktop is drawn and the loading screen has closed: programs in `/etc/xdg/autostart` do so
@@ -367,11 +396,11 @@ store on disk, and they never show a picture in the colors of the previous theme
 | `desktops/kde/kpipewire/` | Builds KDE's KPipeWire library with a fix: ending a screen recording could hang, and the recording was lost |
 | `desktops/kde/apps/` | [KDE's programs in Valcon's look](desktops/kde/apps/README.md): Archive Manager, Calculator, Image Viewer, Screenshot |
 | `desktops/kde/screenshot/` | [Screenshots without 3D graphics](desktops/kde/screenshot/README.md), a KWin effect in C++ |
-| `desktops/kde/icons/` | Writes the icon theme: application, status bar and toolbar icons on top of Breeze |
+| `desktops/kde/icons/` | Writes the icon theme: icons of Valcon's own applications, the status bar and toolbars on top of Breeze. `brands/` has the official icons of the security tools |
 | `desktops/kde/files/` | Finds files by name for the launcher, a KRunner plugin in C++ |
 | `desktops/kde/plasma-style/` | Writes the Plasma style: shapes of the panels, menus and controls |
 | `desktops/kde/includes/usr/share/plasma/plasmoids/` | The launcher and the parts of the bar |
-| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
+| `desktops/kde/includes/usr/share/kwin/scripts/` | Small scripts for KWin: hiding the bar, bringing the browser to the front when a link opens in it, and what KWin itself can't do without 3D: the list of windows, the icon at the pointer while an application opens, and the motion of a minimized window |
 | `desktops/kde/includes/usr/share/kwin/tabbox/` | The window switcher, Alt+Tab |
 | `desktops/kde/includes/usr/share/sddm/themes/` | The login screen |
 | `desktops/kde/fonts/` | Cuts "Saira Valcon", the letters of the login screen, from the font Saira |
@@ -527,6 +556,12 @@ some room, on the disk part that undo leaves alone, and adds `resume=` to the st
 encrypted when the disk is. Before the computer turns off, `system-sleep/valcon-disks` puts away the
 partitions that another system could write to meanwhile. Linux forbids it while Secure Boot is on.
 
+With 5 % of battery left Plasma warns, and a minute later the computer sleeps, or hibernates if that is on. At 2 %
+UPower shuts it down or, with hibernation on, saves the memory to the disk and sleeps.
+
+Many laptops forget the charge limit that Plasma sets for the battery when they restart. `valcon-charge-limit.service`
+notes it at shutdown and sets it again.
+
 ### Gaming mice
 
 Devices, Mouse shows what a gaming mouse keeps in its own memory: sensitivity, reports per second and
@@ -564,6 +599,27 @@ Printers of the last ten years need no driver. For older ones the image has Debi
 download), and `system-config-printer-udev` sets a USB printer up when it is plugged in, with a message once it is
 ready. `settings/tests/usb_printer.py` plugs in a pretended one. Some printers have no free driver, such as
 Canon's LBP2900, and some small HP LaserJets also need HP's own plug-in, which Valcon doesn't bring.
+`libsane-hpaio` scans with HP's all-in-one devices from before scanning without a driver.
+
+Valcon Settings shows what is wrong with a printer, what waits, and adds one by its address. KDE's own page for printers
+can't: it asks for root's password, and root has none. So drivers and options open `system-config-printer`, which asks
+the owner. CUPS forgets a printer that it only found on the network. When the search is turned off, `admin discovery off`
+gives those in use a queue with the name that the router knows them by. Without such a name it is their address (IPv4), which
+lasts until the router hands the printer another one. The
+scanner of such a printer gets a line in `/etc/sane.d/airscan.d/valcon-*.conf`. `settings/tests/net_scanner.py` is a
+pretended one. Text in scans is recognized in English, and in other languages after a choice in Valcon Settings.
+`lib/valcon-settings/print-watch` waits, with 5 MB, for something to be printed. Then `print-tell` looks at the printer until
+nothing waits, and tells the user when it is out of paper, doesn't answer or refuses.
+
+New USB printers are found through Avahi. While "Look for printers on the network" is off, Avahi runs only for them
+and stays inside the computer. `libnss-mdns` finds the addresses of printers on the network, which end in `.local`.
+
+### Sound on laptops with SoundWire
+
+Without a sound profile for its chips, such a laptop has neither speakers nor microphone, and Debian 13's
+`alsa-ucm-conf` doesn't know many chips since 2025. `common/includes/usr/share/alsa/ucm2/valcon-soundwire` has the
+profiles of a newer version, changed for Debian 13's sound library. `common/tests/test_sound_profiles.py` loads
+them for pretended sound cards. No real laptop has tried them.
 
 ### Clear voice
 
@@ -579,8 +635,16 @@ Devices, Controllers shows every game controller, wheel and flight stick with it
 lights up what is pressed, so a broken button or a drifting stick is seen at once, and a button makes it
 vibrate. The page also says why a controller does nothing: it is connected over Bluetooth but sends
 nothing, mostly because its own software is too old; it needs Microsoft's own wireless adapter, for which
-Linux has no driver of its own; or security mode keeps it off. Copies of a controller that Steam makes are left out.
+Linux has no driver of its own; it is for the Switch 2, which Linux 7.3 doesn't know either; or security mode keeps it off. The Steam
+Controller of 2026 moves the mouse until its Start button is held, and only Linux 7.3 knows it, not the older 6.12. Copies of a controller that Steam makes are left out.
 `settings/tests/uhid_pad.py` connects pretended controllers to a test machine.
+
+**Steam's own controller settings** is off at first. Turned on, it writes `share/valcon-settings/steam-controllers.rules` to `/etc/udev/rules.d`,
+so that the user at the screen may make virtual devices (`/dev/uinput`) and talk directly to the controllers that the
+file names: Valve's, Sony's, Nintendo's and the usual ones of 8BitDo, Flydigi and HORI. Steam
+needs both for other buttons, motion and touchpads. The price: every program of that user can then type and click in other windows, so
+the switch says so and asks for the password. Turned off, the rights end at once, but a program that already opened a device keeps it until it closes.
+Security mode doesn't change this switch.
 
 ### Graphics card power
 
@@ -611,7 +675,8 @@ its text messages. It is off until the user turns it on, and then runs only in t
 ## Known gaps
 
 - Versions are not pinned: each build takes the current Debian 13 packages.
-- Firefox keeps its own icon, because the name and logo are Mozilla's trademarks.
+- Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
+  testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
 - Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
   them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
@@ -633,6 +698,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - No real iPhone, foldable laptop or tablet was tried.
 - Clear voice was tried with made-up sounds, never with a real voice and microphone.
 - Typing Chinese, Japanese, Korean and Vietnamese was not tried in apps that still use X11, nor in Electron apps.
-- Game controllers were tried with pretended ones for Xbox and PlayStation, never with a real one.
+- Game controllers were tried with pretended ones for Xbox, PlayStation, 8BitDo and Steam, never with a real one. Steam's own controller settings were
+  tried only up to the rights that Steam needs, never in Steam itself.
 - The power limit of graphics cards was only tried with pretended cards.
 - Valcon Settings is not tested with real Wi-Fi, Bluetooth, battery, backlight, touchpad or printer hardware.

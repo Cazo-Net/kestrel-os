@@ -1,5 +1,6 @@
 """The report window. It shows checked results only; the file itself never reaches Qt."""
 import json
+import locale
 import os
 import sys
 
@@ -31,11 +32,17 @@ class Work(QThread):
 
     def run(self):
         try:
-            self.done.emit(inspector.inspect(self.path, self.progress.emit))
+            self.done.emit(inspector.inspect(self.path, self.tell))
         except InspectorError as e:
             self.failed.emit(str(e))
         except Exception as e:
             self.failed.emit(f"The Inspector itself failed, so there is no report ({type(e).__name__}).")
+
+
+    def tell(self, text):
+        if self.isInterruptionRequested():      # copying a very large file, or waiting for another check, can take long
+            raise InspectorError("The inspection was stopped.")
+        self.progress.emit(text)
 
 
 class Update(QThread):
@@ -269,7 +276,9 @@ class Window(ui.ThemeWatch, QWidget):
 
 def main(args):
     app = QApplication(args[:1])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     app.setApplicationName("valcon-inspector")
     app.setApplicationDisplayName("Valcon Inspector")
     app.setDesktopFileName("valcon-inspector")

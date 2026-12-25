@@ -4,22 +4,48 @@ A scan has two halves. The first looks names up, and touches only public sources
 Then the tester sees which hosts would be tested and approves the second half, which
 connects to them. Every target passes the scope check again just before its command runs.
 """
+import collections
 import datetime
+import functools
 import ipaddress
 import json
+import re
 from dataclasses import dataclass
 
-from valcon_ai.program import no_header, pace
+from valcon_ai.engagement import Damaged
+from valcon_ai.program import EXPOSED, TEMPLATES, elsewhere, harmless, no_header, pace, tries_a_list
 from valcon_ai.scope import ScopeError, Target, is_net, matches, parse_host
 from valcon_ai.text import clean, line
 
-from . import bounty
-from .space import TARGETS, nameservers
+from . import bounty, findings
+from .findings import join
+from .space import BLOCKED, TARGETS, nameservers
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
+ISSUE = {"id", "check", "title", "host", "port", "at", "about", "fix", "shown", "links", "run", "reported"}
 LARGEST_NETWORK = 1024     # addresses in one approved network
 SHOWN_PORTS = 60           # a host with more open ports than this is a firewall that answers for all of them
-NEVER = "dos,fuzz,intrusive,default-login,brute-force,bruteforce"  # checks that could cause harm or lock accounts
+NO_ANSWER = "the DNS servers gave no answer"
+REFUSED = "slowed or blocked the scan"
+REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
+# What subfinder says about each source, with its results, requests and errors, and nuclei about a host that it gave up on.
+SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
+SKIPPED = re.compile(r"\[INF\] Skipped (\S+) from target list as found unresponsive")
+
+# What is usually behind a port. fingerprintx doesn't know several of these, and on others httpx sees only a web server without a title.
+USUAL = {"1099": "Java RMI", "1521": "Oracle Database", "1883": "MQTT", "2049": "NFS", "2181": "ZooKeeper", "2375": "Docker", "2376": "Docker", "2379": "etcd",
+         "4369": "Erlang's port mapper", "4848": "GlassFish", "5555": "Android Debug Bridge", "5601": "Kibana", "5672": "RabbitMQ", "5984": "CouchDB",
+         "5985": "Windows Remote Management", "5986": "Windows Remote Management", "6000": "an X11 screen", "6066": "Spark", "6379": "Redis", "6443": "Kubernetes",
+         "7001": "WebLogic", "7474": "Neo4j", "8086": "InfluxDB", "8089": "Splunk", "8123": "ClickHouse", "8161": "ActiveMQ", "8200": "Vault", "8291": "MikroTik",
+         "8500": "Consul", "8834": "Nessus", "8983": "Solr", "9042": "Cassandra", "9090": "Prometheus", "9092": "Kafka", "9200": "Elasticsearch",
+         "9300": "Elasticsearch", "10250": "Kubernetes (kubelet)", "10255": "Kubernetes (kubelet)", "11211": "memcached", "11434": "Ollama", "15672": "RabbitMQ",
+         "27017": "MongoDB", "61616": "ActiveMQ"}
+
+
+def asked_for(saved):
+    """The ports and checks of a saved scan. An older Recon, after an undo, reads only the first two."""
+    asked = saved.get("asked")
+    return asked and [*asked[:2], *(["exposed"] if saved.get("exposed") else [])]
 
 
 @dataclass(frozen=True)
@@ -32,15 +58,21 @@ class Stage:
 
 FIRST = [Stage("names", "Subdomains", "subfinder", "asks public sources for the domain's names"),
          Stage("dns", "DNS", "dnsx", "looks up the address of each name")]
-SECOND = [Stage("ports", "Ports", "naabu", "connects to the most common ports of each host"),
+SECOND = [Stage("ports", "Ports", "naabu", "connects to common ports of each host"),
           Stage("web", "Web", "httpx", "requests the front page of each open port, to find the web servers"),
           Stage("services", "Services", "fingerprintx", "exchanges a few messages with each port that isn't a web server"),
-          Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses")]
+          Stage("checks", "Checks", "nuclei", "sends test requests for known weaknesses, then asks for the front pages again to see if a server blocked the scan")]
 STAGES = FIRST + SECOND
 AGAIN = Stage("again", "DNS again", "dnsx", "looks the approved names up again, as they can point elsewhere by now")
+LISTS = Stage("lists", "Checks", "nuclei", "runs the checks that try a list")
+LOOK = Stage("look", "Blocked", "httpx", "asks for the front pages again, to see if a server blocked the scan")
 CAZO = Stage("cazo", "CAZO EASM", "valcon", "scans the domain from CAZO's servers")
-DEPTHS = {   # what the last stage tries
-    "quick": ["-severity", "critical,high,medium", "-tags", "exposure,misconfig,kev"],
+# Checks for services that anyone can use without a login. Nuclei files them under other tags than "quick" asks for, or as low or info.
+OPEN = ("couchdb-adminparty", "elasticsearch", "jenkins-script", "kafka-topics-list", "memcached-stats", "nfs-v3-exposed", "rsync-list-modules",
+        "unauth-mqtt-broker", "unauthenticated-jenkins", "x11-unauth-access")
+DEPTHS = {   # what the last stage tries. -severity, -tags and -id would all have to fit at once, so "quick" is one condition
+    "quick": ["-tc", "severity in ('critical','high','medium') && regex('[[ ](exposure|misconfig|kev)[] ]', tags)"      # tags look like [a b c] here
+                     f" || id in ({','.join(map(repr, OPEN))})"],
     "full": ["-severity", "critical,high,medium,low,info"]}
 
 
@@ -58,6 +90,13 @@ def without(network, excluded):
     return parts
 
 
+def usual(port, p):
+    """What is usually behind a port, if the scan could not tell what this one is. Only a hint."""
+    known = p.get("title") or p.get("product") or p.get("tech") or p.get("service", "http") not in ("http", "https")
+    return None if known else USUAL.get(port)
+
+
+@functools.lru_cache(1 << 16)     # the window sorts all hosts at every change
 def sort_name(host):
     """Sort addresses by number and names by domain, then name."""
     try:
@@ -66,21 +105,46 @@ def sort_name(host):
         return (1, 0, tuple(reversed(host.split("."))))
 
 
+def sound(saved):
+    """Whether a saved scan has all that Recon reads from it."""
+    try:
+        if saved["started"] is not None:
+            datetime.datetime.fromisoformat(saved["started"])
+        hosts, issues = saved["hosts"], saved["issues"]
+        return all(h["state"] in ("live", "found", "gone", "unknown", "private", "excluded", "large") and isinstance(h["chosen"], bool)
+                   and isinstance(h["addresses"], list) and all(p.isdigit() and isinstance(x, dict) for p, x in h["ports"].items()) for h in hosts.values()) \
+            and all(i["severity"] in SEVERITIES and i["host"] in hosts and i.keys() >= ISSUE for i in issues) \
+            and all(isinstance(x, str) for x in [*saved["done"].values(), *saved["left_out"]])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 class Recon:
     """The state of one client's scan, kept in recon.json in the client's folder."""
 
     def __init__(self, space, rate=50):
         self.space = space
+        self.several = set()      # kinds of results of which there was ever more than one at a time
         self.program = bounty.load(space.folder)      # the rules of a bug bounty program, if this is one
         self.rate = self.program["rate"] if self.program else rate
         self.path = space.folder / "recon.json"
         self.depth, self.ports = "quick", "100"
         self.clear()
+        self.damaged = None     # where a saved scan that can't be read was put
         if self.path.exists():
-            saved = json.loads(self.path.read_text())
+            try:
+                saved = json.loads(self.path.read_text())
+            except (ValueError, RecursionError):
+                saved = None
+            if not sound(saved):
+                self.damaged = space.folder / f"recon-damaged-{datetime.datetime.now():%Y-%m-%d-%H%M%S}.json"
+                self.path.rename(self.damaged)
+                return
             self.started, self.hosts, self.issues = saved["started"], saved["hosts"], saved["issues"]
+            kinds = [tuple(findings.kind(i)) for i in self.issues]
+            self.several = {k for k, n in collections.Counter(kinds).items() if n > 1}
             self.done, self.left_out = saved["done"], saved["left_out"]
-            self.asked = saved.get("asked")
+            self.asked = asked_for(saved)
 
     def clear(self):
         self.started = None
@@ -92,11 +156,24 @@ class Recon:
         self.numbers = {}     # stage -> run number
         self.percent = None
         self.answered = set()  # names that were looked up again after the approval
+        self.sources = []     # (requests, errors) of each public source
+        self.lost = 0         # results of this stage that could not be read
+        self.skipped = []     # web servers that stopped answering during the checks
+        self.blocked = {}     # web server -> how many of the checks' requests it slowed or blocked
+        self.ended = "done"   # how the checks ended
+        self.first = "done"   # and the part of them that ran before
+        self.asks = []        # the web servers whose front page is asked for again
+        self.unseen = ""      # why that didn't work
+        self.at = None        # address -> the hosts that have it, once a port is reported
+        self.indexed = []     # the issues that index() has seen
+        self.parents = None, {}     # the scope, and what each host belongs under in it
+        self.before = None, None    # the files of earlier scans, and the one that news() compares with
 
     def save(self):
         tmp = self.path.with_suffix(".new")
         tmp.write_text(json.dumps({"started": self.started, "hosts": self.hosts, "issues": self.issues,
-                                   "done": self.done, "left_out": self.left_out, "asked": self.asked}, indent=1, ensure_ascii=False))
+                                   "done": self.done, "left_out": self.left_out, "asked": self.asked and self.asked[:2],
+                                   "exposed": bool(self.asked) and "exposed" in self.asked}, indent=1, ensure_ascii=False))
         tmp.replace(self.path)
 
     # Starting
@@ -105,8 +182,7 @@ class Recon:
         """Start again from the scope. The previous result is kept under its own date."""
         self.space.reload_scope()
         self.space.scope.check_open()
-        if self.started and self.path.exists():
-            self.path.rename(self.space.folder / f"recon-{self.started.replace(':', '')}.json")
+        before = dict(vars(self))
         self.clear()
         self.started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         for entry in self.space.scope.targets:
@@ -117,6 +193,13 @@ class Recon:
                 self.add_network(host)
             else:
                 self.add_host(entry)
+        try:
+            if before["started"] and self.path.exists():
+                self.path.rename(self.space.folder / f"recon-{before['started'].replace(':', '')}.json")
+            self.save()
+        except OSError:
+            vars(self).update(before)
+            raise
 
     def add_network(self, network):
         scope = self.space.scope
@@ -147,26 +230,39 @@ class Recon:
         """
         scope, rate = self.space.scope, str(self.rate)
         scope.check_open()
-        self.space.pins = {}
+        self.space.pins, self.lost = {}, 0
         header = ["-H", self.program["header"]] if self.program and self.program["header"] else []
         quiet = ["-silent", "-nc", "-duc"]
         dns = nameservers()
         ask = ["-r", ",".join(dns)] if dns else []
         if stage.key == "names":
-            return (["subfinder", "-dL", TARGETS, "-json", "-cs", "-rl", rate, *quiet],
+            # It ends with 0 also when no source could be reached. Only its statistics tell, and -silent would hide them.
+            return (["subfinder", "-dL", TARGETS, "-json", "-cs", "-rl", rate, "-stats", "-nc", "-duc"],
                     [scope.check(d, passive=True).text for d in self.domains()])
         if stage.key in ("dns", "again"):
             names = [h for h in self.hosts if not is_net(parse_host(h)) and (stage.key == "dns" or self.testable(h))]
-            return (["dnsx", "-l", TARGETS, "-json", "-or", "-a", "-aaaa", "-cname", "-rl", rate, *ask, *quiet],
+            # With -a -aaaa -cname it would say nothing about a name that the DNS servers refuse or fail to look up. This
+            # asks for the same three records, and prints a line for each name that got any answer.
+            return (["dnsx", "-l", TARGETS, "-json", "-or", "-recon", "-e", "ns,txt,srv,ptr,mx,soa,axfr,caa", "-rl", rate, *ask, *quiet],
                     [scope.check(n).text for n in names])
+        for name, h in self.hosts.items():      # the scope may exclude an address since the name was looked up
+            if self.testable(name) and not is_net(parse_host(name)):
+                h["state"] = self.judge([ipaddress.ip_address(a) for a in h["addresses"]])
         chosen = [h for h in sorted(self.hosts, key=sort_name) if self.testable(h)]
         self.space.pins = {h: self.hosts[h]["addresses"] for h in chosen if not is_net(parse_host(h))}
         if stage.key == "ports":
-            return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-ec", *ask, *quiet],
+            return (["naabu", "-l", TARGETS, "-json", "-s", "c", "-rate", rate, "-top-ports", self.ports, "-p", EXPOSED, "-ec", *ask, *quiet],
                     [scope.check(h).text for h in chosen])
         open_ports = [(h, p) for h in chosen for p in self.hosts[h]["ports"]]
-        if stage.key == "web":
-            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-rl", rate, "-no-stdin", *header, *quiet],
+        if stage.tool == "httpx" and self.program:
+            rate = str(max(1, self.rate // 2))      # after a pause it sends up to twice its limit in a second
+        if stage.key == "look":
+            fronts = {join(h, p): self.hosts[h]["ports"][p]["url"] for h, p in open_ports if "status" in self.hosts[h]["ports"][p]}
+            self.asks = [w for w in fronts if w not in self.blocked and w not in self.skipped]
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-pr", "http2", "-nfs", "-rl", rate, "-no-stdin", *header, *quiet],
+                    [scope.check(fronts[w]).text for w in self.asks])
+        if stage.key == "web":      # -pr http2 also finds servers that speak nothing else. All others still answer as before
+            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-pr", "http2", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(join(h, p)).text for h, p in open_ports])
         web = [scope.check(self.hosts[h]["ports"][p]["url"]).text for h, p in open_ports if self.hosts[h]["ports"][p].get("url")]
         rest = [scope.check(join(h, p)).text for h, p in open_ports if not self.hosts[h]["ports"][p].get("url")]
@@ -174,8 +270,18 @@ class Recon:
             # It can't send a program's header and has no speed limit, so httpx finds the web servers before it. It opens one
             # connection after the other. Where the rules ask for less than that, it only tries what usually is on a port.
             return ["fingerprintx", "-l", TARGETS, "--json", *(["--fast"] if self.program and self.rate < 10 else [])], rest
+        # Without -silent, because that hides which hosts it gave up on. It ends with 0 then too.
+        # Redirects stay off. With -fhr it compares them with the Host header that a check sends, which can name another machine.
+        # -egm is for BLOCKED. A check that tries a list and stops at the first match would also stop at the first refusal, so
+        # those run by themselves before it, without BLOCKED.
+        lists = ",".join(tries_a_list())
+        if stage.key == "lists":
+            which, web, rest = ["-id", lists], web if lists else [], []
+        else:
+            which = [*(["-eid", lists] if lists else []), "-t", BLOCKED, "-egm"]
         return (["nuclei", "-l", TARGETS, "-jsonl", "-or", "-ot", *(pace(self.rate) if self.program else ["-rl", rate]), "-ni", "-dr", "-sr", "-sj", "-si", "5",
-                 "-etags", NEVER, *DEPTHS[self.depth], *header, *(no_header() if header else []), *quiet], web + rest)
+                 *harmless(), *DEPTHS[self.depth], *header, *(no_header() if header else []), *elsewhere(),
+                 "-t", TEMPLATES, *which, "-nc", "-duc"], web + ([] if header else rest))     # it sends web requests without the header to the rest
 
     # CAZO EASM
 
@@ -224,9 +330,41 @@ class Recon:
     def add_issue(self, issue):
         if issue["severity"] not in SEVERITIES:
             issue["severity"] = "info"
-        same = [(i["check"], i["title"], i["at"], i["shown"]) for i in self.issues]
-        if (issue["check"], issue["title"], issue["at"], issue["shown"]) not in same:
+        self.index()
+        if (issue["check"], issue["title"], issue["at"], tuple(issue["shown"])) not in self.known:
             self.issues.append({"id": len(self.issues) + 1, **issue, "reported": False})
+            self.index()
+            kind = findings.kind(issue)
+            near = self.by_kind[tuple(kind)]
+            if len(near) > 1:
+                self.several.add(tuple(kind))
+            if len(near) == 2:
+                findings.several(self.space, kind)
+            try:
+                found = self.space.findings()
+            except Damaged:     # the window says so. The scan's results are kept all the same
+                return
+            held = [i["id"] for f in found if "from" in f for i in findings.results(f, near)]       # confirmed after an earlier scan
+            old = [i["id"] for f in found if "from" not in f for i in findings.results(f, near)] if any(i["reported"] for i in near) else []
+            for i in near:      # a second result of a kind can change what the first one is
+                i["reported"] = i["id"] in held or i["reported"] and i["id"] in old
+        elif issue.get("matched"):      # one check can report each of its parts as a result of its own
+            same = next(i for i in self.by_kind[tuple(findings.kind(issue))] if i["shown"] == issue["shown"])
+            same["matched"] = list(dict.fromkeys([*same.get("matched", []), *issue["matched"]]))[:30]
+
+    def index(self):
+        """Sort the issues that are new by host. To look through all issues for each host takes seconds in a large company."""
+        if self.indexed is not self.issues or len(self.issues) < self.count:
+            self.indexed, self.count, self.by_host, self.by_kind, self.known = self.issues, 0, {}, {}, set()
+        for i in self.issues[self.count:]:
+            self.by_host.setdefault(i["host"], []).append(i)
+            self.by_kind.setdefault(tuple(findings.kind(i)), []).append(i)
+            self.known.add((i["check"], i["title"], i["at"], tuple(i["shown"])))
+        self.count = len(self.issues)
+
+    def issues_of(self, name):
+        self.index()
+        return self.by_host.get(name, [])
 
     def testable(self, name):
         h = self.hosts[name]
@@ -237,9 +375,9 @@ class Recon:
         for name, h in self.hosts.items():
             h["chosen"] = name in names and h["state"] == "live"
         self.depth, self.ports, self.answered = depth, ports, set()
-        self.asked = [ports, depth]
+        self.asked = [ports, depth, "exposed"]    # a scan from before EXPOSED has no third entry, and is no measure for new ports
         self.space.log("approved", scan="active", targets=[n for n in self.hosts if self.testable(n)], depth=depth,
-                       ports=f"top {ports}", rate=self.rate)
+                       ports=f"top {ports}, databases and control panels", rate=self.rate)
 
     # Results
 
@@ -247,22 +385,36 @@ class Recon:
         """Take one line of a tool's output. Returns the hosts that changed."""
         try:
             r = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
+            self.lost += text.startswith("{")
+            if stage.key == "names" and (said := SOURCE.fullmatch(text)):
+                self.sources.append((int(said[2]), int(said[3])))
+            elif stage.tool == "nuclei" and (said := SKIPPED.match(text)):
+                self.skip(said[1])
             return []
         if not isinstance(r, dict):
             return []
         try:
-            return getattr(self, "on_" + stage.key)(r)
-        except (KeyError, TypeError, ValueError, AttributeError, ScopeError):
+            return self.on_checks(r, stage.key) if stage is LISTS else getattr(self, "on_" + stage.key)(r)
+        except (KeyError, TypeError, ValueError, OverflowError, AttributeError, ScopeError):
             return []  # a line that is not a result, or a host that is not approved
+
+    def skip(self, where):
+        """Nuclei leaves a host alone after too many failed requests. Only a web server is worth a word: it tries web requests on every port."""
+        name, port = where.rsplit(":", 1)[0].strip("[]"), where.rsplit(":", 1)[-1]
+        if self.hosts.get(name, {}).get("ports", {}).get(port, {}).get("url") and where not in self.skipped:
+            self.skipped.append(where)
 
     def own(self, host):
         """The approved host that a result belongs to. Raises ScopeError for any other."""
         name = self.space.scope.check(str(host)).text
         if name not in self.hosts:
-            if not is_net(parse_host(name)):
+            net = parse_host(name)
+            if not is_net(net) or not any(self.testable(n) and matches(net, n) for n in self.hosts if is_net(parse_host(n))):
                 raise ScopeError(name)
             self.hosts[name] = {"state": "live", "addresses": [name], "ports": {}, "chosen": True}  # found in a network
+            if self.at is not None:
+                self.at.setdefault(name, []).append(name)
         return name
 
     def on_names(self, r):
@@ -281,15 +433,20 @@ class Recon:
         name = self.own(r["host"])
         h = self.hosts[name]
         found = [ipaddress.ip_address(a) for a in (r.get("a") or []) + (r.get("aaaa") or [])]
-        h["addresses"] = [str(a) for a in found]
+        h["addresses"], self.at = [str(a) for a in found], None
         h["cname"] = [line(c, 253) for c in r.get("cname") or []]
-        h["state"] = self.judge(found)
+        h["state"] = self.judge(found) if found or self.answers(r) else "unknown"
         h["chosen"] = h["state"] == "live"
         return [name]
 
+    @staticmethod
+    def answers(r):
+        """Whether DNS said that a name has no address, and not that the lookup failed."""
+        return r.get("status_code", "NOERROR") in ("NOERROR", "NXDOMAIN")
+
     def on_again(self, r):
         name = self.own(r["host"])
-        if not self.testable(name):
+        if not self.testable(name) or not (r.get("a") or r.get("aaaa") or self.answers(r)):
             return []
         self.answered.add(name)
         return self.on_dns(r)
@@ -314,12 +471,17 @@ class Recon:
         return "live"
 
     def on_ports(self, r):
-        name = self.own(r.get("host") or r["ip"])
-        port = str(int(r["port"]))
-        # Names that share an address are scanned once, and the result carries only one of them.
-        same = [n for n, h in self.hosts.items() if r.get("ip") in h["addresses"] and self.testable(n)]
-        changed = list(dict.fromkeys([name, *same]))
-        for n in changed:
+        port, address = str(int(r["port"])), str(ipaddress.ip_address(r["ip"]))
+        # Names are scanned by their address, those that share one only once.
+        if self.at is None:
+            self.at = {}
+            for n, h in self.hosts.items():
+                for a in h["addresses"]:
+                    self.at.setdefault(a, []).append(n)
+        same = [n for n in self.at.get(address, []) if self.testable(n)]
+        if not same or address in self.hosts and self.testable(address):    # an address that is approved as such, not as part of a network
+            same = list(dict.fromkeys([*same, self.own(address)]))
+        for n in same:
             h = self.hosts[n]
             if len(h["ports"]) >= SHOWN_PORTS:
                 h["many"] = True
@@ -327,7 +489,7 @@ class Recon:
             h["ports"].setdefault(port, {})
             if r.get("cdn"):
                 h["cdn"] = line(r.get("cdn-name") or "yes", 40)
-        return changed
+        return same
 
     def on_services(self, r):
         name = self.own(r.get("host") or r["ip"])
@@ -342,6 +504,8 @@ class Recon:
 
     def on_web(self, r):
         t = Target(r["input"].split("://")[-1])
+        if str(r.get("port") or t.port) != str(t.port):
+            return []       # where 443 speaks no TLS, httpx asks port 80 instead, and the other way round
         name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
         p = self.hosts[name]["ports"][str(t.port)]
         p["service"] = "https" if r["scheme"] == "https" else "http"
@@ -352,33 +516,103 @@ class Recon:
         p["tech"] = [line(x, 60) for x in r.get("tech") or []][:20]
         return [name]
 
-    def on_checks(self, r):
+    def on_look(self, r):
+        t = Target(r["input"].split("://")[-1])
+        name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
+        where, code = join(name, t.port), int(r["status_code"])
+        if where in self.asks:
+            self.asks.remove(where)
+            if code in REFUSALS and code != self.hosts[name]["ports"][str(t.port)]["status"]:
+                self.blocked[where] = 0
+        return []
+
+    def on_checks(self, r, key="checks"):
         if "percent" in r and "template-id" not in r:
             self.percent = min(100, int(r["percent"]))
             return []
+        if r["template-id"] == "valcon-blocked":
+            where = join(self.own(Target(r["host"].split("://")[-1]).host), r["port"])
+            self.blocked[where] = self.blocked.get(where, 0) + 1
+            return []
         info = r["info"]
-        name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
+        known = info.get("classification") or {}
+        numbers = [line(x, 40).upper() for k in ("cve-id", "cwe-id") for x in known.get(k) or []][:6]
+        if known.get("cvss-score"):
+            numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
+        name = self.own(Target(r["host"].split("://")[-1]).host)      # an IPv6 address has no brackets here
+        asked = clean(r.get("curl-command") or "").strip()      # with its line breaks, which are part of the request
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
-            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks")})
+            "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get(key),
+            "matched": [line(r["matcher-name"], 100)] if r.get("matcher-name") else [], "numbers": numbers,
+            "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
         return [name]
 
     def finish(self, stage, result):
-        """A stage ended. result is "done", "nothing to do", "stopped" or a reason."""
-        self.done[stage.key] = result
+        """A stage ended. result is "done", "nothing to do", "stopped" or a reason.
+
+        The tools say that all went well when it did not, so "done" stays only if nothing here speaks against it.
+        """
         self.percent = None
+        names = [h for n, h in self.hosts.items() if not is_net(parse_host(n))]
         if stage.key == "dns" and result == "done":
-            for h in self.hosts.values():
+            for h in names:
                 if h["state"] == "found":
-                    h["state"] = "gone"
+                    h["state"] = "unknown"
+            if names and all(h["state"] == "unknown" for h in names):
+                result = NO_ANSWER
         if stage.key == "again" and result == "done":
-            for name, h in self.hosts.items():
-                if self.testable(name) and not is_net(parse_host(name)) and name not in self.answered:
-                    h["state"], h["chosen"] = "gone", False
+            silent = [h for n, h in self.hosts.items() if self.testable(n) and not is_net(parse_host(n)) and n not in self.answered]
+            if silent and not self.answered:
+                result = NO_ANSWER
+            else:
+                for h in silent:
+                    h["state"], h["chosen"] = "unknown", False
+        if result == "done" and stage.key == "names" and any(n for n, _ in self.sources) and all(errors >= n for n, errors in self.sources):
+            result = "none of the public sources could be reached"
+        if result == "done" and self.lost:
+            result = f"{self.lost} result{'' if self.lost == 1 else 's'} could not be read"
+        if stage.key == "lists":
+            self.first = result
+            if result not in ("done", "nothing to do"):
+                self.done["checks"] = result
+        if stage.key == "checks":
+            self.ended = self.first if result == "done" and self.first != "nothing to do" else result
+            result = self.checked()
+        self.done[stage.key] = result
+        if stage.key == "look":     # what it saw is about the checks
+            if result == "done":
+                self.skipped += self.asks
+            elif result != "nothing to do":
+                self.unseen = result
+            self.done["checks"] = self.checked()
         self.save()
+
+    def checked(self):
+        """How the checks ended, with every reason why they are not complete."""
+        if self.ended in ("stopped", "nothing to do"):
+            return self.ended
+        why = [] if self.ended == "done" else [self.ended]
+        if self.skipped:
+            why.append(f"not every check ran, because these stopped answering: {line(', '.join(self.skipped), 300)}")
+        if self.blocked:
+            most = sorted(self.blocked, key=lambda w: -self.blocked[w])
+            shown = [w + (f" ({n} request{'' if n == 1 else 's'})" if (n := self.blocked[w]) else "") for w in most[:20]]
+            why.append(f"these servers {REFUSED}, so weaknesses there can be missing: {', '.join(shown)}" + (f" and {len(most) - 20} more" if len(most) > 20 else ""))
+        if self.unseen:
+            why.append(f"it is not known if a server {REFUSED}: {self.unseen}")
+        return "; ".join(why) or "done"
+
+    def unfinished(self, running=False):
+        """What this scan did not do, or only in part: [(step, why)]."""
+        found = [(s.title, self.done.get(s.key, "not run")) for s in [*STAGES, CAZO] if s.key in self.done or s is not CAZO and not running]
+        silent = sum(h["state"] == "unknown" for h in self.hosts.values())
+        if silent and self.done.get("dns") == "done":
+            found.insert(0, ("DNS", f"no answer for {silent} name{'' if silent == 1 else 's'}"))
+        return [(title, why) for title, why in found if why not in ("done", "nothing to do")]
 
     # Looking at the result
 
@@ -388,18 +622,13 @@ class Recon:
         Only what both scans looked for in the same way is compared. Otherwise everything that the earlier scan
         didn't look for would seem to be new.
         """
-        old = None
-        for path in sorted(self.space.folder.glob("recon-2*.json"), reverse=True):
-            try:
-                saved = json.loads(path.read_text())
-                hosts, done, asked = dict(saved["hosts"]), dict(saved["done"]), saved.get("asked")
-                if done.get("dns") == "done":
-                    old = saved
-                    break
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
+        files = sorted(((p, p.stat().st_mtime_ns) for p in self.space.folder.glob("recon-2*.json")), reverse=True)
+        if self.before[0] != files:     # the window asks at every change, and to read a large scan takes a while
+            self.before = files, self.earlier(p for p, _ in files)
+        old = self.before[1]
         if not old or self.done.get("dns") != "done":
             return {}, ""
+        hosts, done, asked = old["hosts"], old["done"], asked_for(old)
         found = {}
         names = done.get("names") == self.done.get("names")
         same = {k: done.get(k) == "done" == self.done.get(k) and asked is not None and asked == self.asked for k in ("ports", "web", "checks")}
@@ -415,24 +644,41 @@ class Recon:
                     new += [f"New title: {p['title']}" for n, p in h["ports"].items()
                             if p.get("title") and "title" in before["ports"].get(n, {}) and before["ports"][n]["title"] != p["title"]]
                 if same["checks"]:
-                    new += [f"New: {i['title']}" for i in self.issues if i["host"] == name and i["check"] != "CAZO EASM" and (i["check"], i["title"], i["at"]) not in issues]
+                    new += [f"New: {i['title']}" for i in self.issues_of(name) if i["check"] != "CAZO EASM" and (i["check"], i["title"], i["at"]) not in issues]
             if new:
                 found[name] = new
         return found, str(old["started"])[:10]
 
+    @staticmethod
+    def earlier(paths):
+        """The first of these scans that can be read and has looked up all its names."""
+        for path in paths:
+            try:
+                saved = json.loads(path.read_text())
+                if sound(saved) and saved["done"].get("dns") == "done":
+                    return saved
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                continue
+        return None
+
     def severity(self, name):
         """The most serious severity reported for a host, or None."""
-        ranks = [SEVERITIES.index(i["severity"]) for i in self.issues if i["host"] == name]
+        ranks = [SEVERITIES.index(i["severity"]) for i in self.issues_of(name)]
         return SEVERITIES[min(ranks)] if ranks else None
 
     def parent(self, name):
         """The approved domain or network that a host belongs under."""
+        if self.parents[0] is not self.space.scope:
+            self.parents = self.space.scope, {}
+        if name in self.parents[1]:
+            return self.parents[1][name]
         host, best = parse_host(name), None
         for entry in self.space.scope.targets:
             base = entry.removeprefix("*.")
             if matches(host, entry) or (isinstance(host, str) and host == base):
                 if best is None or len(base) < len(best):
                     best = base
+        self.parents[1][name] = best or name
         return best or name
 
     def counts(self):
@@ -440,19 +686,51 @@ class Recon:
         return {"names": len(self.hosts), "dns": sum(h["state"] == "live" for h in self.hosts.values()), "ports": len(ports),
                 "services": sum("service" in p for p in ports), "web": sum("status" in p for p in ports), "checks": len(self.issues)}
 
-    def to_report(self, issue, title, severity, impact, fix):
-        """Record an issue as a finding, in the tester's words, after they have confirmed it."""
-        output = " ".join(clean(self.space.output(issue["run"])).lower().split())
-        evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
+    def same(self, issue):
+        """The other issues that may be the same weakness: what the same check reported elsewhere, and what other checks reported about the same page."""
+        page = lambda i: (i["host"], findings.path(i["at"]))
+        return [i for i in self.issues if i is not issue and not i["reported"] and
+                ((i["check"], i["title"]) == (issue["check"], issue["title"]) or page(i) == page(issue) and page(i)[1] not in ("", "/"))]
+
+    def to_report(self, issue, title, severity, impact, fix, also=(), alone=False, **more):
+        """Record an issue as a finding, in the tester's words, after they have confirmed it.
+
+        also is where else they confirmed it. alone says whether it was the only one of its kind, for when a new scan has not found it yet.
+        """
+        output = self.space.output(issue["run"])
+        if issue["at"] in output and "\x1b" not in output:      # to clean a large output takes seconds
+            evidence = issue["at"]
+        else:
+            output = " ".join(clean(output).lower().split())
+            evidence = next((e for e in (issue["at"], issue["check"]) if e.lower() in output), "")
         finding = self.space.check_finding({"title": title, "severity": severity, "target": join(issue["host"], issue["port"]),
-                                            "run": issue["run"], "evidence": evidence, "impact": impact, "fix": fix})
+                                            "run": issue["run"], "evidence": evidence})
+        finding |= findings.words(more | {"impact": impact, "fix": fix})
+        finding |= {k: more[k] for k in ("pictures", "fixed") if more.get(k)}
+        finding["also"] = [at for at in dict.fromkeys(i["at"] for i in also) if at != issue["at"]]
+        for i in also:
+            self.space.scope.check(join(i["host"], i["port"]))
+        here = any(findings.kind(i) == findings.kind(issue) for i in self.issues)
+        finding["from"] = [findings.source(findings.origin(i), alone and tuple(findings.kind(i)) not in self.several if i is issue and not here else findings.alone(i, self.issues)) for i in (issue, *also)]
         self.space.add_finding(finding)
         self.space.log("finding added", finding=finding)
-        issue["reported"] = True
+        for i in (issue, *also):
+            i["reported"] = True
+        self.confirmed(finding)
+
+    def confirmed(self, finding):
+        """Mark the issues of a finding. A new scan can have replaced the list since its form was opened."""
+        for i in findings.results(finding, self.issues):
+            i["reported"] = True
         self.save()
 
-
-def join(host, port):
-    if not port:
-        return host
-    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    def out_of_report(self, finding):
+        """Its issues are leads again, and so is any other that no finding holds. finding is no longer in the list."""
+        rest = self.space.findings()
+        held = [i["id"] for f in rest for i in findings.results(f, self.issues)]
+        for i in findings.results(finding, self.issues):
+            if not any(i in findings.results(f, self.issues) and ("from" in f or f["title"] == i["title"]) for f in rest):
+                i["reported"] = False
+        for i in self.issues:
+            i["reported"] = i["reported"] and i["id"] in held
+        self.save()

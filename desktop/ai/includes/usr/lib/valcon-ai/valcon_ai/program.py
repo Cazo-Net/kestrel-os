@@ -14,7 +14,17 @@ from .text import line
 FILE = "bounty.json"             # the program's rules, in the client's folder
 RATE = 10                        # requests a second, until the hunter enters what the program allows
 TEMPLATES = "/usr/share/nuclei-templates"
+# Nuclei checks that could cause harm, change something at the client or lock accounts. Most of those that change something have
+# no such tag, so LEFT_OUT names them. "instrusive" is how some checks spell it.
+NEVER = "dos,fuzz,intrusive,instrusive,default-login,brute-force,bruteforce"
+LEFT_OUT = "/usr/share/valcon-ai/checks-left-out.txt"
+WRONG = "minecraft-enum"     # takes Redis, memcached and Cassandra for a game server
+# Databases, containers and control panels that are often open by mistake. naabu's list of common ports misses most of them, even
+# the one of 1,000. Ports of machines in factories and hospitals are left out on purpose, as some of those can't stand a scan.
+EXPOSED = ("1099,1521,1883,2181,2222,2375,2376,2379,4040,4369,4443,4848,5555,5601,5672,5984,5985,5986,6066,6379,6443,7001,7443,7474,8086,8089,"
+           "8123,8161,8200,8291,8500,8834,8983,9000,9001,9042,9090,9092,9200,9300,9443,10250,10255,10443,11211,11434,15672,27017,50000,61616")
 HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,60}: ?[!-+\--~](?:[ -+\--~]{0,200}[!-+\--~])?")   # no comma: tools split a list there
+FIXED = re.compile(r"""^ *(?:@Host:|-) *["']?https?://[A-Za-z0-9]""")     # a fixed address in a check
 
 
 @dataclass(frozen=True)
@@ -57,6 +67,56 @@ def pace(rate):
 def hides_a_request(check):
     """Whether one of a check's raw requests holds more than one request line."""
     return any(len(re.findall(r"^ *[A-Z]+ .*HTTP/[\d.]+ *$", raw, re.M)) > 1 for raw in re.split(r"^ *- *\|.*$", check, flags=re.M))
+
+
+def asks_others(check):
+    """Whether a check sends a request to a fixed address: after @Host, or in a list of paths."""
+    paths = False
+    for text in check.splitlines():
+        if text.strip().endswith(":"):
+            paths = text.strip(" -") == "path:"
+        elif FIXED.match(text) and (paths or "@Host:" in text):
+            return True
+    return False
+
+
+def elsewhere():
+    """Nuclei's options that leave out the checks that contact a fixed address of someone else, such as api.github.com.
+
+    No scope covers that company. Several of them send it a key that they found on the client's page, or the client's name.
+    """
+    found = subprocess.run(["grep", "-rlE", "--include=*.yaml", r"""^ *(@Host:|-) *["']?https?://[A-Za-z0-9]""", TEMPLATES],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.splitlines()
+    checks = [text for text in (Path(path).read_text(errors="replace") for path in found) if asks_others(text)]
+    # Nuclei leaves out by itself those that need no target at all.
+    names = [re.search(r"^id: *(\S+)", text, re.M)[1] for text in checks if not re.search("^self-contained: *true", text, re.M)]
+    return ["-eid", ",".join(sorted(names))] if names else []
+
+
+def tries_a_list():
+    """The web checks that try a list, such as many places for one program, and end at the first match."""
+    found = subprocess.run(["grep", "-rlE", "--include=*.yaml", "^ +payloads:", f"{TEMPLATES}/http"],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.splitlines()
+    return sorted(re.search(r"^id: *(\S+)", text, re.M)[1] for text in (Path(path).read_text(errors="replace") for path in found)
+                  if "stop-at-first-match: true" in text)
+
+
+def harmless():
+    """Nuclei's options that leave out the checks that change something. Without the list, no check may run."""
+    if not Path(LEFT_OUT).is_file():
+        raise ScopeError(f"{LEFT_OUT} is missing. It names the checks that change something, so nuclei doesn't run without it")
+    return ["-etags", NEVER, "-eid", LEFT_OUT, "-eid", WRONG]
+
+
+def left_out(check):
+    """What a check does that keeps it from running, such as "deletes something", or ""."""
+    kind = ""
+    for text in Path(LEFT_OUT).read_text().splitlines():
+        if text.startswith("# "):
+            kind = text[2:]
+        elif text.casefold() == check.casefold():
+            return kind
+    return ""
 
 
 def no_header():

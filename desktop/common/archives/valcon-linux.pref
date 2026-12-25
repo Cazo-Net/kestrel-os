@@ -5,3 +5,14 @@
 Package: thermald ddcutil libddcutil5 linux-image-amd64 linux-headers-amd64 linux-base firmware-* libgl1-mesa-dri:any libglx-mesa0:any libegl-mesa0:any libgbm1:any mesa-libgallium:any mesa-va-drivers:any mesa-vulkan-drivers:any
 Pin: release n=trixie-backports
 Pin-Priority: 500
+
+# Everything else in the backports only counts for what was already taken from there. unattended-upgrades sets Debian 13's
+# own archive aside. Without these two, every newer version in the backports would then look like an update to it.
+# So "apt install -t trixie-backports NAME" takes Debian 13's version. "apt install NAME/trixie-backports" takes the newer one.
+Package: ?*:any
+Pin: version /~bpo13[+]/
+Pin-Priority: 100
+
+Package: *
+Pin: release a=now
+Pin-Priority: 101

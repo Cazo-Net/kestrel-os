@@ -229,7 +229,7 @@ class Window(Base):
     def setUp(self):
         super().setUp()
         from PySide6.QtWidgets import QApplication
-        from valcon_ai import cli
+        from valcon_ai import engagement
         from valcon_recon import client
         self.client, self.app = client, QApplication.instance() or QApplication([])
         self.space.close()
@@ -240,7 +240,7 @@ class Window(Base):
             real(space, screen=False)
             space.screen = space.launch(["sh", "-c", "echo ready; exec cat"])
         self.told = []
-        for where, name, new in ((client, "HOME", self.root), (cli, "HOME", self.root), (sealed.Sealed, "open", without_screen), (client, "Desk", mock.MagicMock()),
+        for where, name, new in ((client, "HOME", self.root), (engagement, "HOME", self.root), (sealed.Sealed, "open", without_screen), (client, "Desk", mock.MagicMock()),
                                  (client, "forget_clipboard", mock.MagicMock()), (client.ui, "tell", lambda *a: self.told.append(a[1])),
                                  (client.ui, "ask", lambda *a, **k: True)):
             p = mock.patch.object(where, name, new)
@@ -265,6 +265,19 @@ class Window(Base):
         w.close()
         self.assertIsNotNone(process.poll())
         self.client.forget_clipboard.assert_called_once()
+        self.assertEqual(self.told, [])
+
+    def test_a_second_start_shows_the_open_window(self):
+        from valcon_apps import single
+        if not single.QDBusConnection.sessionBus().isConnected():
+            self.skipTest("needs a session bus")
+        w, bus = self.window, single.QDBusConnection.sessionBus().interface()
+        name = "com.cazonet." + self.client.door_name(self.root / "acme").replace("-", ".")
+        for _ in range(2):    # the name is given back, and can be taken again
+            w.open(self.root / "acme")
+            self.assertTrue(bus.isServiceRegistered(name).value())
+            w.close_space()
+            self.assertFalse(bus.isServiceRegistered(name).value())
         self.assertEqual(self.told, [])
 
     def test_workspace_or_screen_dies(self):

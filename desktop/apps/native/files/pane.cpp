@@ -1,6 +1,7 @@
 #include "pane.h"
 
 #include "look.h"
+#include "network.h"
 #include "previews.h"
 #include "start.h"
 #include "window.h"
@@ -24,10 +25,13 @@
 #include <QToolButton>
 #include <QUrlQuery>
 
+#include <cerrno>
+#include <sys/stat.h>
+
 using namespace std::chrono_literals;
 
 static const QString SEARCH = QStringLiteral("filenamesearch"), TRASH = QStringLiteral("trash");
-static const int MOST_STOPS = 100;
+static const int MOST_STOPS = 100, FEW = 30;
 
 /** A line in the theme's own color, for the folder that the user works in. */
 class Mark : public QWidget
@@ -115,6 +119,7 @@ Pane::Pane(KFilePlacesModel *places, QWidget *parent)
 	connect(m_model, &FolderModel::redirected, this, [this](const QUrl &url) {
 		if (m_at < 0)
 			return;
+		Network::rememberName(url);
 		m_stops[m_at].url = url;
 		Q_EMIT moved();
 	});
@@ -123,6 +128,8 @@ Pane::Pane(KFilePlacesModel *places, QWidget *parent)
 	connect(m_view, &FileView::changed, this, &Pane::changed);
 	connect(m_view, &FileView::back, this, &Pane::back);
 	connect(m_view, &FileView::forward, this, &Pane::forward);
+	m_trying.setSingleShot(true);
+	connect(&m_trying, &QTimer::timeout, this, &Pane::tryChoose);
 	m_waiting.setSingleShot(true);
 	connect(&m_waiting, &QTimer::timeout, this, [this] {
 		m_awaited.clear();
@@ -198,6 +205,10 @@ QString Pane::titleOf(const QUrl &url)
 		return QStringLiteral("This computer");
 	if (url.scheme() == TRASH && url.path().size() < 2)
 		return QStringLiteral("Trash");
+	if (url.scheme() == QLatin1String("recentlyused"))
+		return url.path() == QLatin1String("/locations") ? QStringLiteral("Recent locations") : QStringLiteral("Recent files");
+	if (Network::isOverview(url))
+		return url.scheme() == QLatin1String("remote") ? QStringLiteral("Network") : QStringLiteral("Shared folders");
 	const QString name = url.adjusted(QUrl::StripTrailingSlash).fileName();
 	if (!name.isEmpty())
 		return Look::plain(name, 60);
@@ -220,7 +231,7 @@ void Pane::leave()
 
 void Pane::go(const QUrl &target, const QList<QUrl> &choose)
 {
-	const QUrl url = target.adjusted(QUrl::StripTrailingSlash | QUrl::NormalizePathSegments);
+	const QUrl url = Network::withName(target.adjusted(QUrl::StripTrailingSlash | QUrl::NormalizePathSegments));
 	if (!url.isValid() || url.isEmpty())
 		return;
 	if (url == this->url()) {
@@ -235,6 +246,7 @@ void Pane::go(const QUrl &target, const QList<QUrl> &choose)
 		m_stops.removeFirst();
 	m_at = int(m_stops.size()) - 1;
 	m_awaited = choose;
+	m_known.clear();
 	show();
 }
 
@@ -258,6 +270,7 @@ void Pane::back()
 	if (!canGoBack())
 		return;
 	leave();
+	m_awaited.clear();
 	--m_at;
 	show();
 }
@@ -267,6 +280,7 @@ void Pane::forward()
 	if (!canGoForward())
 		return;
 	leave();
+	m_awaited.clear();
 	++m_at;
 	show();
 }
@@ -380,22 +394,55 @@ void Pane::lookFurther()
 
 void Pane::chooseLater(const QList<QUrl> &urls)
 {
-	m_awaited += urls;
+	expect();
+	m_awaited = urls;
 	m_waiting.start(4s);
 	tryChoose();
+}
+
+void Pane::expect()
+{
+	m_awaited.clear();
+	const QList<QUrl> chosen = m_view->chosen().urlList();
+	m_known = QSet<QUrl>(chosen.begin(), chosen.end());
+}
+
+void Pane::made(const QUrl &url)
+{
+	m_awaited += url;
+	m_waiting.start(4s);
+	if (m_awaited.size() < FEW)
+		tryChoose();
+	else if (!m_trying.isActive())	// looking through a large folder for each of its files would take longer than copying them
+		m_trying.start(1s);
 }
 
 void Pane::tryChoose()
 {
 	if (m_awaited.isEmpty() || m_arriving)
 		return;
-	QList<QUrl> there;
+	// Whoever chose another file meanwhile keeps it, or the next key, such as Delete, would mean the wrong one
+	const QList<QUrl> now = m_view->chosen().urlList();
+	const QSet<QUrl> chosen(now.begin(), now.end()), awaited(m_awaited.begin(), m_awaited.end());
+	QSet<QUrl> here;
+	for (const int row : m_model->rows(m_awaited))
+		here.insert(m_model->item(m_model->index(row, 0)).url());
+	if (std::any_of(chosen.begin(), chosen.end(), [&](const QUrl &url) {
+			return !m_known.contains(url) && !awaited.contains(url);
+		}) || (!chosen.isEmpty() && std::any_of(here.begin(), here.end(), [&](const QUrl &url) {	// only some of those that came
+			return m_known.contains(url) && !chosen.contains(url);
+		}))) {
+		m_awaited.clear();
+		return;
+	}
+	QList<QUrl> there;	// the first that came is where the keys go on
 	for (const QUrl &url : std::as_const(m_awaited)) {
-		if (m_model->find(url).isValid())
+		if (here.contains(url))
 			there.append(url);
 	}
 	if (there.isEmpty())
 		return;
+	m_known += QSet<QUrl>(there.begin(), there.end());
 	m_view->choose(there);
 	if (there.size() == m_awaited.size() && !m_waiting.isActive())
 		m_awaited.clear();
@@ -407,6 +454,16 @@ void Pane::rename(const KFileItem &item, const QString &name)
 		m_notice->say(QStringLiteral("A file cannot have the name “%1”.").arg(Look::plain(name, 40)));
 		return;
 	}
+	if (item.url().isLocalFile()) {
+		// KIO would not say why it fails. Only the disk itself knows: those of Windows count letters, not bytes
+		struct stat s;
+		const QString folder = item.url().adjusted(QUrl::RemoveFilename).toLocalFile();
+		if (lstat(QFile::encodeName(folder + KIO::encodeFileName(name)).constData(), &s) && errno == ENAMETOOLONG) {
+			m_notice->say(QStringLiteral("This name is too long. Please choose a shorter one."));
+			return;
+		}
+	}
+	expect();
 	QUrl to = item.url().adjusted(QUrl::RemoveFilename);
 	to.setPath(to.path() + KIO::encodeFileName(name));
 	KIO::CopyJob *job = KIO::moveAs(item.url(), to, KIO::HideProgressInfo);	// it asks before it replaces another file
@@ -414,7 +471,11 @@ void Pane::rename(const KFileItem &item, const QString &name)
 	job->uiDelegate()->setAutoErrorHandlingEnabled(true);
 	KIO::FileUndoManager::self()->recordJob(KIO::FileUndoManager::Rename, {item.url()}, to, job);
 	Window::latest(job);
-	chooseLater({to});
+	// Only once it has its name: the file that already has it must not end up chosen, and then deleted
+	connect(job, &KIO::CopyJob::copyingDone, this, [this](KIO::Job *, const QUrl &from, const QUrl &now) {
+		m_model->renamed(from, now);
+		made(now);
+	});
 }
 
 // Search
@@ -523,6 +584,8 @@ void Pane::say()
 		text = QStringLiteral("Nothing found");
 	} else if (!m_model->filter().isEmpty()) {
 		text = QStringLiteral("No name in this folder has “%1” in it").arg(Look::plain(m_model->filter(), 60));
+	} else if (m_at >= 0 && Network::isOverview(url())) {
+		text = QStringLiteral("No other computer shows itself here");
 	} else if (m_notice->isHidden() && m_at >= 0) {
 		text = isTrash() ? QStringLiteral("The trash is empty") : QStringLiteral("This folder is empty");
 	}

@@ -58,6 +58,10 @@ public:
 
 	/** Choose these files once they are there. */
 	void chooseLater(const QList<QUrl> &urls);
+	/** A job begins that makes files here. It tells each one with made(). */
+	void expect();
+	/** Choose this one as well, unless the user chose others since expect(). */
+	void made(const QUrl &url);
 	void rename(const KFileItem &item, const QString &name);
 
 Q_SIGNALS:
@@ -105,7 +109,8 @@ private:
 	QList<Stop> m_stops;
 	int m_at = -1;
 	QList<QUrl> m_awaited;
-	QTimer m_waiting, m_slow;
+	QSet<QUrl> m_known;	// chosen before those came, or chosen here because they came
+	QTimer m_waiting, m_trying, m_slow;
 	bool m_arriving = false;
 	FileView::Mode m_before = FileView::Tiles;	// the view that a search replaced
 };

@@ -5,6 +5,8 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QStorageInfo>
+#include <QStringEncoder>
 
 #include <algorithm>
 #include <sys/stat.h>
@@ -29,16 +31,44 @@ Disk::Disk(Document *document)
 		if (!changed)
 			return;
 		m_known = stamp();
-		if (!m_document->isModified() && why == Document::OnDiskModified) {
+		const bool there = m_known != Stamp();
+		if (!m_document->isModified() && (there || why == Document::OnDiskModified)) {
+			/* Also where it says that the file was deleted: git and many others write a new file and put it in the
+			 * place of the old one. */
 			if (!m_again.isActive())
 				m_again.start();
 			return;
 		}
+		if (!there)	// some take the old file away first
+			QTimer::singleShot(1100ms, &m_again, qOverload<>(&QTimer::start));
 		for (KTextEditor::View *v : m_document->views()) {
 			if (v->hasFocus())
 				Q_EMIT v->focusIn(v);	// this is when KTextEditor asks what to do
 		}
 	});
+}
+
+qint64 Disk::size(const Document *document)
+{
+	const QString text = document->text();
+	if (text.isEmpty())
+		return 0;
+	QStringEncoder encoder(document->encoding().toLatin1().constData());
+	if (!encoder.isValid())
+		encoder = QStringEncoder(QStringEncoder::Utf8);
+	const qint64 all = QByteArray(encoder(text)).size();
+	return all + QByteArray(encoder(u"\r")).size() * document->lines();	// Windows ends a line with two characters
+}
+
+bool Disk::room(const QString &path, qint64 bytes)
+{
+	if (!bytes)
+		return true;
+	const QString real = QFileInfo(path).canonicalFilePath();	// nothing for a new file
+	const QStorageInfo disk(QFileInfo(real.isEmpty() ? path : real).absolutePath());
+	constexpr qint64 SPARE = 64 * 1024;	// for the folder's own entry, and for what else is written meanwhile
+	// A disk that nobody may write on, such as a CD, says that it is full
+	return !disk.isValid() || disk.isReadOnly() || disk.bytesTotal() <= 0 || disk.bytesAvailable() >= bytes + SPARE;
 }
 
 Disk::Stamp Disk::stamp() const

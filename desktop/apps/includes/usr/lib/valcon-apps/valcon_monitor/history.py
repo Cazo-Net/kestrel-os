@@ -2,9 +2,11 @@
 import csv
 import datetime
 import itertools
+import os
 import re
 import time
 
+import surface
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QComboBox, QSizePolicy, QWidget
@@ -48,10 +50,10 @@ def read_day(path):
     """The lines of a recorded day. Those that make no sense are left out."""
     found = []
     with open(path, newline="", errors="replace") as f:
-        for row in tables.read(itertools.islice(f, READ)):
-            try:
-                found.append(Entry(row))
-            except (ValueError, IndexError, OverflowError):
+        for line in itertools.islice(f, READ):
+            try:   # each line by itself, so that a damaged one takes no others with it
+                found += map(Entry, tables.read([line]))
+            except (ValueError, IndexError, OverflowError, csv.Error):
                 continue   # the names of the columns, or a damaged line
     return found
 
@@ -113,7 +115,7 @@ class History(QWidget):
         self.day = None             # the file of a recorded day, or None for what is counted now
         self.entries, self.rows = [], {}
         self.days = QComboBox()
-        self.days.setAccessibleName("Time to look back at")
+        self.days.setAccessibleDescription("Time to look back at")
         self.days.activated.connect(self.turn)
         self.note = label("", muted=True, wrap=False)
         self.chart = Timeline()
@@ -131,8 +133,8 @@ class History(QWidget):
 
     def find_days(self):
         """The recorded days, the newest first."""
-        files = sorted((f for f in Record.FOLDER.glob("*.csv") if re.fullmatch(r"\d{4}-\d\d-\d\d", f.stem) and f.is_file()), reverse=True) \
-            if Record.FOLDER.is_dir() else []
+        files = sorted((f for f in Record.FOLDER.glob("*.csv") if re.fullmatch(r"\d{4}-\d\d-\d\d", f.stem) and os.path.isfile(f)), reverse=True) \
+            if os.path.isdir(Record.FOLDER) else []
         self.days.clear()
         self.days.addItem("Now: every connection", None)
         for f in files[:400]:
@@ -153,7 +155,7 @@ class History(QWidget):
             try:
                 self.entries = read_day(path)
             except OSError as e:
-                ui.tell(self, "This day cannot be read", plain(e.strerror))
+                ui.tell(self, "This day cannot be read", surface.reason(e))
         self.fill()
         self.chosen.emit(None)
 

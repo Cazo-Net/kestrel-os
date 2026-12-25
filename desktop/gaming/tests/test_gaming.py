@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -223,11 +224,25 @@ class Gaming(AddonCase):
         first, second = frames.monitors(json.dumps({"outputs": outputs}))
         self.assertEqual((first.speed, first.fastest, first.fastest_mode, first.follows), (59.95, 143.97, "b", False))
         self.assertEqual((second.speed, second.fastest, second.follows), (60, 60, None))
+        self.assertEqual(frames.limits([]), [0, 30, 60])
+        self.assertEqual(frames.limits([second], 75), [0, 30, 60, 75])  # also one that the user typed
+        first.speed = first.fastest  # just below that, or it can't wait for the game, as it does from the next one on
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 141])
+        self.assertEqual(frames.limits([second, first]), [0, 30, 60, 120, 141])  # the faster one counts too
         frames.prepare()
-        frames.prepare()  # must not switch it on again, if the user switched it off
+        frames.follow_games()  # must not switch it on again, if the user switched it off
+        self.assertEqual(frames.limits([first]), [0, 30, 60, 120, 144])
         first.use_fastest()
         calls = [line for line in (folder / "calls").read_text().splitlines() if line != "--json"]
         self.assertEqual(calls, ["output.DP-1.vrrpolicy.automatic", "output.DP-1.mode.b"])
+
+        frames.SEEN.unlink()
+        always = frames.Monitor("DP-1", 2560, 1440, 144, 144, "b", True)
+        with mock.patch.object(frames, "ask", return_value=[always]):
+            frames.follow_games()  # leaves a monitor alone that waits already, also outside of games
+        self.assertEqual((len((folder / "calls").read_text().splitlines()), frames.seen()), (len(calls) + 2, ["DP-1"]))
+        with mock.patch.object(frames.subprocess, "run", side_effect=subprocess.TimeoutExpired("kscreen-doctor", 5)):
+            self.assertEqual((frames.ask(), always.follow(True)), ([], False))  # KDE is too busy to answer
 
     def test_the_login_screen_opens_only_behind_a_locked_desktop(self):
         # Stand-ins for logind and the display manager, which a container does not have.
@@ -425,6 +440,42 @@ class Library(ContainerCase):
                 self.code.add(folder / name)
             self.assertFalse(os.access(folder / name, os.X_OK) and os.getuid())
 
+    def test_a_game_from_a_file_is_known_when_its_starter_has_ended(self):
+        file = self.home / "Space Race"
+        file.write_text("#!/bin/sh\n")
+        app = self.code.add(file)
+        self.assertEqual(self.code.started_by(str(file)), app)
+        self.assertEqual(self.code.started_by("/usr/bin/start"), "")
+
+    def test_a_game_that_can_not_start_is_told(self):
+        script(self.home / "notify-send", f'echo "$@" >> {self.home}/told')
+        env = {**os.environ, "PATH": f"{self.home}:{os.environ['PATH']}"}
+        broken, locked = self.home / "broken", self.home / "locked"
+        broken.write_text("#!/no/such/part\n")
+        broken.chmod(0o755)
+        locked.write_text("#!/bin/sh\n")
+        self.assertEqual(tool("start", broken, env=env).returncode, 127)  # valcon-rescue waits for this
+        for file, said in (locked, "not allowed to run"), (self.home / "gone", "not there any more"):
+            self.assertEqual(tool("start", file, env=env).returncode, 1)
+            self.assertIn(said, (self.home / "told").read_text())
+
+        # What valcon-rescue says when systemd tells it how the game ended.
+        script(self.home / "systemctl", "echo active")
+        rescue = "/desktop/desktops/kde/includes/usr"
+        self.addCleanup(shutil.rmtree, "/usr/lib/valcon-rescue", ignore_errors=True)
+        shutil.copytree(f"{rescue}/lib/valcon-rescue", "/usr/lib/valcon-rescue", dirs_exist_ok=True)
+        (self.home / "share/applications").mkdir(parents=True, exist_ok=True)
+        for code, said in (127, "A part that it needs is missing"), (126, "can't run its file"), (1, None):
+            (self.home / f"share/applications/valcon-game-g{code}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Race {code}\n")
+            (self.home / "told").unlink(missing_ok=True)
+            subprocess.run([f"{rescue}/bin/valcon-rescue", "crashed"], check=True, env={
+                **env, "XDG_DATA_HOME": str(self.home / "share"), "XDG_RUNTIME_DIR": str(self.home), "MONITOR_SERVICE_RESULT": "exit-code",
+                "MONITOR_EXIT_STATUS": str(code), "MONITOR_UNIT": f"app-valcon\\x2dgame\\x2dg{code}@1.service"})
+            if said:
+                self.assertIn(f"Race {code} did not start {said}" if code == 127 else said, (self.home / "told").read_text())
+            else:
+                self.assertFalse((self.home / "told").exists())
+
     def test_games_in_steam_are_listed_without_its_parts(self):
         self.code.STEAM.mkdir()
         for number, name in ((10, "Red Rock %U"), (228980, "Steamworks Common Redistributables"), (1493710, "Proton Experimental"), (1628350, "Steam Linux Runtime 3.0 (sniper)")):
@@ -432,6 +483,29 @@ class Library(ContainerCase):
         (self.code.STEAM / "appmanifest_1.acf").write_text("cut short")
         game, = self.code.in_steam()
         self.assertEqual(self.code.play(game), ["/usr/bin/valcon-gaming", "steam", "steam://rungameid/10"])
+
+    def test_games_on_other_drives_are_listed_and_odd_files_do_no_harm(self):
+        drive, gone = self.home / 'My "big" \\ drive', self.home / "unplugged"
+        (drive / "steamapps").mkdir(parents=True)
+        self.code.STEAM.mkdir()
+        written = lambda text: str(text).replace("\\", "\\\\").replace('"', '\\"')  # as Steam does it
+        (self.code.STEAM / "libraryfolders.vdf").write_text('"libraryfolders"\n{\n' + "".join(
+            f'\t"{n}"\n\t{{\n\t\t"path"\t\t"{written(path)}"\n\t}}\n' for n, path in enumerate((self.code.STEAM.parent, drive, gone, "../odd"))) + '\t"4"\n\t{\n\t\t"path"\t\t"/cut')
+        for folder, number, name in ((self.code.STEAM, 10, "Red Rock"), (drive / "steamapps", 20, '"Glow" \\ Ball'), (drive / "steamapps", 10, "Red Rock")):
+            (folder / f"appmanifest_{number}.acf").write_text(f'"AppState"\n{{\n\t"appid"\t\t"{number}"\n\t"name"\t\t"{written(name)}"\n}}\n')
+        (drive / "steamapps/appmanifest_30.acf").write_bytes(b"\0" * 900)  # after a power cut
+        (drive / "steamapps/appmanifest_40.acf").symlink_to(gone)  # can't be read
+        self.assertEqual(sorted((game.key, game.name) for game in self.code.in_steam()), [("10", "Red Rock"), ("20", '"Glow" \\ Ball')])
+
+    def test_a_pipe_in_the_place_of_a_file_of_steam_does_not_stop_the_window(self):
+        self.code.STEAM.mkdir()
+        os.mkfifo(self.code.STEAM / "libraryfolders.vdf")
+        os.mkfifo(self.code.STEAM / "appmanifest_10.acf")
+        found = []
+        look = threading.Thread(target=lambda: found.append((self.code.libraries(), self.code.in_steam())), daemon=True)
+        look.start()
+        look.join(5)
+        self.assertEqual(found, [([self.code.STEAM], [])])
 
     def test_game_mode_is_said_once_for_all_programs_of_a_game(self):
         script(self.home / "busctl", f'echo "$@" >> {self.home}/said')
@@ -498,6 +572,26 @@ class Download(ContainerCase):
         self.fails("^Steam now needs more room.$", "", then="zenity --error --text='Steam now needs\nmore room.\n\nRead on.'; exit 71")
         self.fails("^Steam needs to be online", self.STARTS + "[2026-12-22 17:33:07] Error: Steam needs to be online to update.\n")
         self.fails("does not finish", *[self.UPDATES] * 4)
+
+    def test_a_full_disk_is_not_called_a_bad_connection(self):
+        with mock.patch.object(self.steam.shutil, "disk_usage", return_value=mock.Mock(free=10**6)):
+            self.fails("^The disk is full", "", then="exit 23")
+
+    def test_debian_s_script_is_only_for_the_first_time(self):
+        """Up to 1.0.0.83~ds-3 it installs Steam again at each start, when two files are missing that the 64-bit client can lack."""
+        self.assertEqual(self.steam.command(), [self.steam.COMMAND])
+        for part in ("ubuntu12_32/steam", "steam.sh", "deb-installer/version"):
+            self.assertEqual(self.steam.command(), [self.steam.COMMAND])
+            (self.steam.STEAM / part).parent.mkdir(parents=True, exist_ok=True)
+            script(self.steam.STEAM / part, f'echo "$@" > {self.home}/said')
+        script(self.home / "steam", "exit 1")
+        self.assertEqual(self.steam.run(["steam://rungameid/10"]), 0)
+        self.assertEqual((self.home / "said").read_text(), "-nominidumps -nobreakpad steam://rungameid/10\n")
+
+    def test_what_was_unpacked_halfway_is_unpacked_again(self):
+        self.steam.STEAM.mkdir(parents=True)
+        (self.steam.STEAM / "steam.sh").touch()
+        self.fetch(self.NOTHING_NEW, then="[ ! -e .steam/debian-installation/steam.sh ] || exit 1")
 
     def test_stopping_the_download_stops_steam_too(self):
         place = pathlib.Path("/usr/games/steam")
@@ -579,10 +673,42 @@ class Flatpaks(ContainerCase):
 
     def test_heroic_runs_when_flatpak_says_so(self):
         with mock.patch.object(self.flatpaks.subprocess, "run") as run:
-            run.return_value.stdout = "812\torg.gimp.GIMP\n991\tcom.heroicgameslauncher.hgl\n"
-            self.assertEqual(self.heroic.running(), 991)
-            run.return_value.stdout = "812\torg.gimp.GIMP\n"
+            run.return_value.stdout = "812\t813\torg.gimp.GIMP\n991\t992\tcom.heroicgameslauncher.hgl\n"
+            with mock.patch.object(self.flatpaks.pathlib.Path, "exists", return_value=True):
+                self.assertEqual(self.heroic.running(), 991)
+            run.return_value.stdout = "812\t813\torg.gimp.GIMP\n"
             self.assertIsNone(self.heroic.running())
+            # Flatpak names Heroic's own process after its end too, while a game that it started goes on.
+            ended = subprocess.Popen(["true"])
+            ended.wait()
+            for told in ("{0}\t{0}\t{2}\n{1}\t{1}\t{2}\n", "{0}\t{1}\t{2}\n"):  # in a sandbox of its own, or in Heroic's
+                run.return_value.stdout = told.format(ended.pid, os.getpid(), self.heroic.app)
+                self.assertEqual(self.heroic.running(), os.getpid())
+            run.return_value.stdout = f"{ended.pid}\t{ended.pid}\t{self.heroic.app}\n"
+            self.assertIsNone(self.heroic.running())
+
+    def test_a_game_that_outlives_heroic_is_waited_for(self):
+        script(self.home / "flatpak-program", "exit 0")
+        game = subprocess.Popen(["sleep", "2"])
+        threading.Thread(target=game.wait, daemon=True).start()
+        self.enterContext(mock.patch.object(self.flatpaks, "fastest", return_value=[self.home / "flatpak-program"]))
+        self.enterContext(mock.patch.object(self.flatpaks, "store"))
+        self.enterContext(mock.patch.multiple(self.heroic, showing=lambda: False, games=set, running=lambda: game.pid if game.poll() is None else None))
+        self.assertEqual(self.heroic.run([]), 0)
+        self.assertIsNotNone(game.poll())
+
+    def test_a_link_goes_to_the_heroic_that_is_open(self):
+        tool, asked = load(), self.home / "asked"
+        script(self.home / "flatpak", f"echo \"$@\" >> {asked}")
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
+        self.enterContext(mock.patch.multiple(tool, playing=lambda: True, window=mock.Mock(side_effect=AssertionError("a window"))))
+        self.enterContext(mock.patch.multiple(tool.HEROIC, ready=lambda: True, showing=lambda: True))
+        for links in (["heroic://launch?appName=a&runner=gog"], []):
+            with self.assertRaises(SystemExit) as end:
+                tool.play(["heroic", *links])
+            self.assertEqual(end.exception.code, 0)
+        self.assertEqual(asked.read_text().splitlines(), ["run --user com.heroicgameslauncher.hgl heroic://launch?appName=a&runner=gog",
+                                                          "run --user com.heroicgameslauncher.hgl"])
 
 
 class Sandboxed(ContainerCase):
@@ -598,7 +724,7 @@ class Sandboxed(ContainerCase):
         flatpak, menu = self.home / "installed", self.home / "applications"
         self.enterContext(mock.patch.multiple(steam, HOME=self.home, READY=self.home / "ready"))
         self.enterContext(mock.patch.multiple(flatpaks, FLATPAK=flatpak, MENU=menu, STORE=[str(self.home / "store")]))
-        self.enterContext(mock.patch.multiple(sandboxed, FOLDER=self.folders, MENU=menu, SETTINGS=flatpak / "overrides/steam",
+        self.enterContext(mock.patch.multiple(sandboxed, FLATPAK=flatpak, FOLDER=self.folders, MENU=menu, SETTINGS=flatpak / "overrides/steam",
                                               ASKED=self.home / "asked-before/it"))
         self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
         script(self.home / "store", f"mkdir -p {flatpak}/app/com.valvesoftware.Steam/current/active; echo '{{\"done\": true}}'")
@@ -607,8 +733,11 @@ class Sandboxed(ContainerCase):
             case "$*" in
             "override "*) mkdir -p {flatpak}/overrides; touch {flatpak}/overrides/steam ;;
             *--command=*) mkdir -p {self.folders}/logs; touch {self.folders}/steam.sh
+                [ "$(cat {self.folders}/ubuntu12_32/steam)" = whole ] || exit 1
                 printf '%s' "{Download.NOTHING_NEW}" >> {self.folders}/logs/bootstrap_log.txt ;;
-            "run "*) mkdir -p {self.folders}/ubuntu12_32; touch {self.folders}/ubuntu12_32/steam; exit 71 ;;
+            "run "*) [ -e {self.folders}/steam.sh ] && exit 71  # as Steam's script does it
+                mkdir -p {self.folders}/ubuntu12_32; echo whole > {self.folders}/ubuntu12_32/steam
+                touch {self.folders}/steam.sh {self.folders}/bootstrap.tar.xz; exit 71 ;;
             esac""")
 
     def called(self):
@@ -629,7 +758,7 @@ class Sandboxed(ContainerCase):
             self.assertIn(f"--nofilesystem={place} ", closed)
         self.assertIn("--system-no-talk-name=org.freedesktop.UDisks2", closed)
         for start in (first, update):  # nothing of it can open a window
-            self.assertTrue(start.startswith("run --user --nosocket=x11 --nosocket=wayland "), start)
+            self.assertTrue(start.startswith("run --user --die-with-parent --nosocket=x11 --nosocket=wayland "), start)
         self.assertTrue(self.code.ASKED.exists())
         entry = self.home / "applications/com.valvesoftware.Steam.desktop"
         self.assertIn("Exec=valcon-gaming steam %U", entry.read_text())
@@ -642,9 +771,37 @@ class Sandboxed(ContainerCase):
         self.assertIn("uninstall --user --noninteractive --delete-data com.valvesoftware.Steam", self.called())
 
     def test_a_full_disk_is_said_first(self):
-        with mock.patch.object(self.code, "FREE_GB", 10**6), self.assertRaisesRegex(load().Problem, "1000000 GB of free disk space"):
+        with mock.patch.object(self.code, "FREE_GB", 10**6), self.assertRaisesRegex(self.code.Problem, "1000000 GB of free disk space"):
             self.fetch()
         self.assertFalse((self.home / "called").exists())
+        # With the sandbox here already, only Steam's own part has to fit.
+        (self.home / "installed/app/com.valvesoftware.Steam/current/active").mkdir(parents=True)
+        with mock.patch.object(self.code.shutil, "disk_usage", return_value=mock.Mock(free=6 * 10**9)):
+            self.fetch()
+
+    def test_what_was_unpacked_halfway_is_unpacked_again(self):
+        (self.folders / "ubuntu12_32").mkdir(parents=True)
+        (self.folders / "ubuntu12_32/steam").write_text("cut sho")
+        (self.folders / "steam.sh").touch()
+        (self.folders / "steamapps").mkdir()
+        self.fetch()
+        self.assertTrue(self.code.STEAM.ready())
+        self.assertTrue((self.folders / "steamapps").exists())
+
+    def test_a_removal_that_fails_says_so(self):
+        self.fetch()
+        current = self.home / "installed/app/com.valvesoftware.Steam/current"
+        shutil.rmtree(current)
+        current.symlink_to("x86_64/stable")  # flatpak could not take it away
+        with self.assertRaisesRegex(self.code.Problem, "could not be deleted"):
+            self.code.STEAM.remove()
+        self.assertTrue(self.code.STEAM.left())
+
+    def test_it_says_why_steam_stopped(self):
+        """Flathub's start script ends at once if Steam may open the whole home folder."""
+        for files, words in (("xdg-run/pipewire-0:ro;/mnt/games;", "^Steam stopped"), (f"/mnt/games;{self.home};", "whole home folder"), ("home:ro;", "whole home folder")):
+            script(self.home / "flatpak", f"printf '[Context]\\nshared=network;\\nfilesystems={files}\\n'")
+            self.assertRegex(self.code.STEAM.stopped(), words)
 
 
 class Frozen(ContainerCase):
@@ -672,6 +829,18 @@ class Frozen(ContainerCase):
         self.assertEqual(members, {13, 14, 15, 16})
         self.assertEqual(app.again, ["valcon-gaming", "steam", "steam://rungameid/5"])
 
+    def test_a_windows_game_without_steam_goes_alone(self):
+        unit = "app-valcon\\x2dgaming@autostart.service"  # the gaming account's window has started all of them
+        self.all.clear()
+        for number, name, parent, *words in (
+                (21, "steam", 1, "steam"), (22, "python3", 1, "/usr/bin/python3", "-I", "/usr/bin/valcon-gaming", "play", "proton", "dead-space"),
+                (23, "umu-run", 22, "python3", "umu-run"), (24, "game.exe", 23, "Z:\\game.exe")):
+            self.all[number] = types.SimpleNamespace(pid=number, name=name, parent=parent, unit=unit, args=list(words), slice="app.slice",
+                                                     started=number, terminal=0)
+        app, members = self.members(24)
+        self.assertEqual((app.name, members), ("valcon-game-dead-space", {22, 23, 24}))
+        self.assertEqual(app.again, ["/usr/bin/kstart", "--application", "valcon-game-dead-space"])
+
     def test_steam_goes_with_all_its_sandboxes(self):
         app, members = self.members(12)
         self.assertEqual((app.name, members), ("Steam", {11, 12, 13, 14, 15, 16}))
@@ -693,12 +862,14 @@ class Proton(ContainerCase):
         """As after fetch(). umu gets the program to start as $1, and its Windows as $WINEPREFIX."""
         self.version.mkdir(parents=True)
         (self.version / "proton").touch()
-        script(self.proton.UMU, umu)
+        # Before the first start, umu is asked to put Valcon's settings into the game's Windows.
+        script(self.proton.UMU, '[ "$1" != regedit ] || { touch "$WINEPREFIX/user.reg"; cp "$3" "' + str(self.home) + '/settings"; exit 0; }\n' + umu)
         fixes = self.version / "protonfixes"
         (fixes / "gamefixes-egs").mkdir(parents=True)
         (fixes / "gamefixes-egs/umu-1174180.py").touch()
         (fixes / "umu-database.csv").write_text("TITLE,STORE,CODENAME,UMU_ID\nRed Dead Redemption 2,none,none,umu-1174180\n"
-                                                "Red Dead Redemption 2,egs,Heather,umu-1174180\nGod of War Ragnarök,egs,45,umu-2322010\nShort\n")
+                                                "Red Dead Redemption 2,egs,Heather,umu-1174180\nGod of War Ragnarök,egs,45,umu-2322010\nShort\n"
+                                                "Middle-earth™: Shadow of War™,gog,1,umu-356190\n", encoding="utf-8")
 
     def pack(self, umu):
         """Serve small archives instead of the real ones, and return what would be asked for."""
@@ -720,10 +891,22 @@ class Proton(ContainerCase):
         self.assertTrue(old.exists())
         self.assertFalse(self.proton.ready())
         shutil.rmtree(self.home / "source")
-        with self.pack('mkdir "$WINEPREFIX"') as download, redirect_stdout(io.StringIO()):
+        with self.pack('mkdir "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"') as download, redirect_stdout(io.StringIO()):
             self.proton.fetch()
         self.assertEqual(download.call_count, 1)  # the big part was here already
         self.assertTrue(self.proton.current())
+        self.assertEqual(sorted(os.listdir(self.home / "place")), [self.version.name, "umu-run"])
+
+    def test_valve_s_container_has_to_arrive(self):
+        with self.pack("exit 0"), redirect_stdout(io.StringIO()):  # umu says that all is well, even when it could not get it
+            with self.assertRaisesRegex(load().Problem, "did not arrive"):
+                self.proton.fetch()
+        self.assertFalse(self.proton.ready())
+
+    def test_what_a_power_cut_left_behind_goes(self):
+        (self.home / "place/new-cut/GE-Proton").mkdir(parents=True)
+        with self.pack('mkdir "$WINEPREFIX"; touch "$WINEPREFIX/system.reg"'), redirect_stdout(io.StringIO()):
+            self.proton.fetch()
         self.assertEqual(sorted(os.listdir(self.home / "place")), [self.version.name, "umu-run"])
 
     def test_a_full_disk_is_said_first(self):
@@ -735,13 +918,21 @@ class Proton(ContainerCase):
         self.have()
         self.assertEqual(self.proton.fixes("red dead  redemption 2"), ("umu-1174180", "egs"))  # where the fix is
         self.assertEqual(self.proton.fixes("God of War: Ragnarok"), ("umu-2322010", "egs"))
+        for name in ("Middle-earth: Shadow of War", "Middle-Earth™ Shadow of War™"):  # nobody types these signs
+            self.assertEqual(self.proton.fixes(name), ("umu-356190", "gog"))
         for name in ("Another game", "", "!"):
             self.assertEqual(self.proton.fixes(name), ("umu-default", "none"))
+        for name, store in (("Battle.net", "battlenet"), ("EA app", "ea"), ("EAapp", "ea"), ("Ubisoft Connect", "ubisoft")):
+            self.assertEqual(self.proton.fixes(name), ("umu-default", store))
 
     def test_the_name_is_guessed_from_the_file(self):
         for file, told in {"/a/setup_dead_space_1.0.2_(64bit).exe": ("Dead Space", True), "/a/Dead Space/game.msi": ("Game", True),
                            "/a/Dead Space/setup.exe": ("Dead Space", True), "/a/Dead Space/ds.exe": ("Dead Space", False),
-                           "/a/Battle.net-Setup.exe": ("Battle.net", True)}.items():
+                           "/a/Battle.net-Setup.exe": ("Battle.net", True), "/a/Dead Space/bin/x64/ds.exe": ("Dead Space", False),
+                           "/a/Control/Binaries/Win64/Control-Win64-Shipping.exe": ("Control", False),
+                           "/a/Dead Space/bin/Win64/ds.exe": ("Dead Space", False),
+                           "/a/warzone2100_win_x64_installer.exe": ("Warzone2100", True), "/a/Commodore 64/c.exe": ("Commodore 64", False),
+                           f"{self.home}/Downloads/bin/Quake.exe": ("Quake", False)}.items():
             self.assertEqual(self.proton.guess(file), told)
         file = self.home / "Downloads/AssaultCube_v1.3.0.2_LockdownEdition.exe"
         file.parent.mkdir()
@@ -843,6 +1034,87 @@ class Proton(ContainerCase):
         self.assertEqual([game.key for game in self.proton.games()], ["red-dead-redemption-2-2"])
         self.assertEqual(os.listdir(self.home / "applications"), ["valcon-game-red-dead-redemption-2-2.desktop"])
 
+    def test_a_game_on_another_disk_gets_all_its_files(self):
+        self.have(f'echo "$PRESSURE_VESSEL_FILESYSTEMS_RW" >> {self.home}/told')
+        disk = self.folder()  # stands in for a disk like /games
+        for place in (self.home / "Downloads", disk):
+            (place / "Game/bin").mkdir(parents=True)
+            (place / "Game/bin/game.exe").touch()
+        (self.home / "Disk").symlink_to(disk)
+        for place in ("Downloads", "Disk"):
+            self.proton.run([self.proton.add(place, self.home / place / "Game/bin/game.exe", False).key])
+        with mock.patch.dict(os.environ, PRESSURE_VESSEL_FILESYSTEMS_RW="/own"):  # what the user has set stays
+            self.proton.run(["disk"])
+        top = str(pathlib.Path(*disk.resolve().parts[:2]))
+        self.assertEqual((self.home / "told").read_text().splitlines(), ["", top, f"/own:{top}"])
+
+    def test_a_game_that_the_user_closes_has_not_failed(self):
+        self.have(f"[ ! -e {self.home}/hangs ] || sleep 30; exit 5")
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        self.assertEqual(self.proton.run([game.key]), 5)
+        (self.home / "hangs").touch()
+        def close():
+            time.sleep(1)
+            self.proton.close()
+            subprocess.run(["pkill", "-TERM", "-f", str(self.proton.UMU)])
+        closing = threading.Thread(target=close)
+        closing.start()
+        self.assertEqual(self.proton.run([game.key]), 0)
+        closing.join()
+        (self.home / "hangs").unlink()
+        self.assertEqual(self.proton.run([game.key]), 5)
+
+    def test_each_windows_gets_valcon_s_settings_once(self):
+        self.have("exit 0")
+        (self.home / "game.exe").touch()
+        game, told = self.proton.add("Game", self.home / "game.exe", False), self.home / "settings"
+        self.proton.run([game.key])
+        text = told.read_bytes().decode()
+        self.assertTrue(text.startswith("REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\r\n\"Segoe UI\"=\"Arial\"\r\n"))
+        self.assertEqual(text.count("58,56,49,44,00,00,10,00,80,00,00,aa,00,38,9b,71"), 2)  # XVID, for programs with 64 and with 32 bits
+        self.assertEqual(sorted(os.listdir(game.folder)), ["user.reg", "valcon-game.json"])
+        told.unlink()
+        self.proton.run([game.key])
+        self.assertFalse(told.exists())
+        with mock.patch.object(self.proton, "SETTINGS", {}):  # a newer Valcon has others
+            self.proton.run([game.key])
+        self.assertEqual(told.read_text().split(), ["REGEDIT4"])
+
+    def test_settings_that_did_not_arrive_are_tried_again(self):
+        self.have("exit 0")
+        script(self.proton.UMU, "exit 0")  # nothing has started, and umu says that all is well
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        self.assertEqual(self.proton.run([game.key]), 0)
+        self.assertIsNone(self.proton.Game(game.folder).settings)
+
+    def test_a_full_disk_does_not_keep_a_game_from_starting(self):
+        self.have("exit 4")
+        (self.home / "game.exe").touch()
+        game = self.proton.add("Game", self.home / "game.exe", False)
+        with mock.patch.object(self.proton.Game, "save", side_effect=OSError(28, "No space left on device")):
+            self.assertEqual(self.proton.run([game.key]), 4)
+
+    def test_how_a_game_ended_is_told_as_it_was(self):
+        code = load()
+        def ending(number, minutes, since, killed=0, launcher=self.proton):
+            now = 10_000
+            with mock.patch.object(code, "out_of_memory", return_value=killed), mock.patch.object(code.time, "monotonic", return_value=now), \
+                    mock.patch.object(self.proton, "since", since and now - since):
+                return code.ending(launcher, number, now - 60 * minutes, 0)
+        self.assertEqual(ending(0, 60, 3000), "")
+        self.assertEqual(ending(0, 60, 3000, killed=1), "")
+        self.assertEqual(ending(1, 60, 3000), "")  # many games end like this
+        self.assertEqual(ending(5, 60, 3000), "-failed")
+        self.assertEqual(ending(1, 60, 3000, killed=1), "-memory")
+        self.assertEqual(ending(1, 2, 5), "-stopped")  # the first start took two minutes, and the game five seconds
+        self.assertEqual(ending(1, 2, None), "-stopped")
+        self.assertEqual(ending(53, 2, None), "-missing")
+        self.assertEqual(ending(53, 60, None, launcher=code.steam), "")
+        self.assertEqual(ending(5, 60, None, launcher=code.steam), "")
+        self.assertEqual(ending(5, .1, None, launcher=code.steam), "-stopped")
+
     def test_programs_are_found_without_a_menu(self):
         game = self.proton.add("Game", "/setup.exe", True)
         drive = game.folder / "drive_c"
@@ -851,6 +1123,44 @@ class Proton(ContainerCase):
             (drive / name).parent.mkdir(parents=True, exist_ok=True)
             (drive / name).write_bytes(bytes(size))
         self.assertEqual(list(game.programs()), ["Game", "Small"])
+        self.assertTrue(self.proton.add("N++", "/n.exe", True).helper("unins000"))
+
+    def test_the_ea_app_starts_with_its_own_entry(self):
+        game = self.proton.add("EA app", "/setup.exe", True)
+        menu = game.folder / "drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/EA"
+        menu.mkdir(parents=True)
+        for name in ("App Recovery", "EA", "EA app Updater", "EA Error Reporter"):
+            (menu / f"{name}.lnk").touch()
+        self.assertEqual(list(game.programs()), ["EA"])
+
+    def test_a_stopped_installer_can_run_again(self):
+        """Battle.net's leaves programs that can't start, and the EA app's a note that makes the next try fail."""
+        self.have("""cp "$WINEPREFIX/system.reg" "$WINEPREFIX/seen"
+            place="$WINEPREFIX/drive_c/Program Files (x86)/Battle.net"; mkdir -p "$place/.battle.net/.extract"
+            touch "$place/.battle.net/.extract/Battle.net Launcher.exe"\n[ ! -e "$WINEPREFIX/more" ] || touch "$place/Half.exe"\n""")
+        setup = self.home / "setup.exe"
+        setup.touch()
+        game = self.proton.add("EA app", setup, True)
+        others = b'[Software\\\\RunOnce] 1\n"Other"="C:\\\\other.exe /burn"\n'
+        note = b'"{3776fc02}"="\\"C:\\\\ProgramData\\\\Package Cache\\\\EAappInstaller.exe\\" /burn.runonce"\n'
+        (game.folder / "system.reg").write_bytes(others + note + b"\n[Next] 2\n")
+        self.proton.run([game.key])
+        self.assertEqual((game.folder / "seen").read_bytes(), others + b"\n[Next] 2\n")
+        game, = self.proton.games()
+        self.assertEqual((game.start, game.programs()), (None, {}))
+        (game.folder / "more").touch()
+        self.proton.run([game.key])
+        game, = self.proton.games()
+        self.assertEqual((game.start, list(game.programs())), (None, ["Half"]))  # so the window asks
+
+    def test_a_game_can_be_called_like_a_helper(self):
+        game = self.proton.add("Crash Bandicoot", "/setup.exe", True)
+        desktop = game.folder / "drive_c/users/steamuser/Desktop"
+        desktop.mkdir(parents=True)
+        for name in ("Crash Bandicoot", "Uninstall Crash Bandicoot", "Crash Bandicoot Crash Reporter"):
+            (desktop / f"{name}.lnk").touch()
+        self.assertEqual(list(game.programs()), ["Crash Bandicoot"])
+        self.assertFalse(game.helper("CrashBandicoot"))
 
     def test_a_damaged_note_hides_only_its_game(self):
         self.proton.add("One", "/one.exe", False)
@@ -884,6 +1194,29 @@ class Proton(ContainerCase):
                 while not self.proton.showing() and time.time() < end:
                     time.sleep(.05)
                 self.assertTrue(self.proton.showing())
+
+    def test_a_game_gets_the_faster_graphics_card(self):
+        from valcon_apps import launch
+        nvidia, amd, intel = "0x10de", "0x1002", "0x8086"
+        for found, switches in (
+                ([("00:02.0", intel, 1, 0), ("01:00.0", nvidia, 0, 0)], True),  # laptops
+                ([("01:00.0", nvidia, 0, 0), ("06:00.0", amd, 1, 512)], True),
+                ([("03:00.0", amd, 0, 8192), ("06:00.0", amd, 1, 512)], True),
+                ([("00:02.0", intel, 1, 0), ("03:00.0", intel, 0, 0)], True),
+                ([("00:02.0", intel, 0, 0), ("01:00.0", nvidia, 1, 0)], False),  # the screen is on the faster one
+                ([("00:02.0", intel, 0, 0), ("03:00.0", amd, 1, 8192)], False),
+                ([("03:00.0", amd, 1, 8192), ("0e:00.0", amd, 0, 512)], False),
+                ([("01:00.0", nvidia, 1, 0), ("0e:00.0", amd, 0, 512)], False),
+                ([("00:02.0", intel, 1, 0)], False)):
+            with self.subTest(found):
+                devices = self.folder()
+                for place, vendor, first, memory in found:
+                    card = devices / f"0000:{place}"
+                    card.mkdir()
+                    for name, text in (("class", "0x030000"), ("vendor", vendor), ("boot_vga", first), *([("mem_info_vram_total", memory << 20)] if memory else [])):
+                        (card / name).write_text(f"{text}\n")
+                with mock.patch.object(launch, "DEVICES", devices), mock.patch.object(launch.shutil, "which", return_value="/usr/bin/switcherooctl"):
+                    self.assertEqual(launch.fastest("game", "file"), ["switcherooctl", "launch"] * switches + ["game", "file"])
 
     def test_a_hanging_game_is_closed_with_all_it_started(self):
         place = self.home / "place"
@@ -1277,12 +1610,24 @@ class Window(WindowCase):
             place.parent.mkdir(parents=True, exist_ok=True)
             place.touch()
         self.window.come("proton")
-        self.assertIn("Dead Space is installed.", self.reads())
+        self.assertIn("If its installer was stopped, run it again.", self.reads())
+        self.press("Choose")
+        self.press("Run its installer again")
+        self.until(lambda: (self.place / "called").exists())
+        self.assertEqual(self.called()[0], "play proton dead-space again")
+        self.window.come("proton")
         self.press("Choose")
         self.press("Dead Space")
         self.assertIn("Dead Space is ready.", self.reads())
         self.window.come("proton-stopped")
         self.assertIn("Dead Space stopped right after it started.", self.reads())
+        self.window.come("proton-memory")
+        self.assertIn("The computer ran out of memory.", self.reads())
+        with mock.patch("shutil.disk_usage", return_value=mock.Mock(free=10**8)):
+            self.window.come("proton-failed")
+        self.assertIn("Dead Space ended with an error. The disk is almost full.", self.reads())
+        self.window.come("proton")
+        self.assertIn("Dead Space is ready.", self.reads())
 
         self.press("Change Dead Space")
         self.press("Run its installer again")
@@ -1474,6 +1819,27 @@ class Desktop(WindowCase):
         number = self.window.job.processId()
         self.window.close()
         self.assertFalse(pathlib.Path(f"/proc/{number}").exists())
+
+    def test_a_removal_goes_on_when_the_window_is_closed(self):
+        self.answers("Some of Steam could not be deleted.", then=f"sleep 1; touch {self.place}/ended", code=1)
+        drive = self.place / "drive/steamapps"
+        drive.mkdir(parents=True)
+        with mock.patch.object(self.code.STEAM, "left", return_value=True):
+            self.window.show_state()
+            with mock.patch.object(self.code.ui, "ask", return_value=True) as ask, \
+                    mock.patch.object(self.code.library, "libraries", return_value=[self.place, drive, self.place / "unplugged/steamapps"]):
+                self.press("Remove Steam")  # also what a download left behind
+            self.assertIn(f"stay, and you can delete them yourself: {self.place}/drive", ask.call_args.args[2])
+            self.assertNotIn("unplugged", ask.call_args.args[2])
+            self.window.close()
+            self.assertFalse(self.window.isVisible())
+            self.until("Some of Steam could not be deleted.")
+            self.assertTrue((self.place / "ended").exists() and self.window.isVisible())
+            self.answers()
+            with mock.patch.object(self.code.ui, "ask", return_value=True), mock.patch.object(self.code.QApplication, "quit") as leave:
+                self.press("Remove Steam")
+                self.window.close()
+                self.until(lambda: leave.mock_calls)
 
     def test_game_mode_is_on_until_it_is_switched_off(self):
         self.assertTrue(self.code.games.game_mode())

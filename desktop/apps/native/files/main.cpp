@@ -1,4 +1,5 @@
 /* Valcon Files: one process for all its windows, so that the second one opens at once. */
+#include "look.h"
 #include "quiet.h"
 #include "service.h"
 #include "window.h"
@@ -7,6 +8,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QTimer>
 
 using namespace std::chrono_literals;
@@ -44,6 +46,7 @@ int main(int argc, char **argv)
 	app.setApplicationName(QStringLiteral("valcon-files"));
 	app.setApplicationDisplayName(QStringLiteral("Valcon Files"));
 	app.setDesktopFileName(QStringLiteral("valcon-files"));
+	Look::english();
 	QCommandLineParser parser;
 	describe(parser);
 	parser.process(app);
@@ -58,12 +61,9 @@ int main(int argc, char **argv)
 	});
 	new FileManager1(&app);
 	act(parser, QDir::currentPath());
-	QTimer::singleShot(20s, &app, [] {	// nobody asked for anything
-		const QWidgetList all = QApplication::topLevelWidgets();
-		if (std::none_of(all.begin(), all.end(), [](const QWidget *w) {
-				return w->isVisible();
-			}))
-			QCoreApplication::quit();
+	// When nobody asked for anything until then, this ends the program. Not while it copies, or keeps copied files.
+	QTimer::singleShot(20s, &app, [waiting = new QEventLoopLocker] {
+		delete waiting;
 	});
 	return app.exec();
 }

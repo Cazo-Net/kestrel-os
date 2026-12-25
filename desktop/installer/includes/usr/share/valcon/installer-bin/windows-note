@@ -33,10 +33,12 @@ def main():
     if any(p["state"] in (windows_disks.HIBERNATED, windows_disks.UNCLEAN) for p in found):
         text += RUNNING
 
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtWidgets import QApplication, QMessageBox
     QGuiApplication.setDesktopFileName("io.calamares.calamares")
     app = QApplication(sys.argv)
+    app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
     box = QMessageBox(QMessageBox.Icon.Information, "Valcon OS Installer", "<h3>Windows is on this computer</h3>" + text)
     box.setWindowIcon(QIcon.fromTheme("valcon-install"))
     go = box.addButton("Continue", QMessageBox.ButtonRole.AcceptRole)

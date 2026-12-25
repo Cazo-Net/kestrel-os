@@ -7,7 +7,7 @@ import sys
 
 from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QInputDialog, QMessageBox, QProgressBar, QVBoxLayout, QWidget
 
 sys.path.append("/usr/lib/valcon-apps")
 from valcon_apps import ui  # noqa: E402
@@ -55,7 +55,7 @@ class Window(ui.ThemeWatch, QWidget):
         self.choice = QComboBox()
         self.choice.setMinimumWidth(180)
         self.choice.activated.connect(self.chosen)
-        self.choice.setAccessibleName("VPN")
+        self.choice.setAccessibleDescription("VPN")
         self.add, self.remove = ui.button("Add a VPN…", self.add_file), ui.button("Remove", self.remove_vpn)
         self.free = ui.button("Get a free VPN…", self.get_free)
         self.block = surface.Switch("Block everything outside the VPN")
@@ -81,6 +81,8 @@ class Window(ui.ThemeWatch, QWidget):
         except vpn.Problem as e:
             self.title.setText("Unknown")
             self.detail.setText(str(e))
+            for w in (self.button, self.choice, self.block, self.add, self.free, self.remove):   # each of them needs an answer first
+                w.setEnabled(False)
             return
         self.now = now
         off = now["state"] == "off"
@@ -122,7 +124,17 @@ class Window(ui.ThemeWatch, QWidget):
 
     def add_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "Add a VPN", "", "VPN files (*.conf *.ovpn);;All files (*)")
-        if path:
+        if not path:
+            return
+        try:
+            asks = vpn.asks_name(connection := vpn.load(path))
+        except vpn.Problem:
+            asks = False   # the command says what is wrong
+        if asks:
+            login, going = QInputDialog.getText(self, "Add a VPN", "Your user name for this VPN. It asks for the password when you turn it on.")
+            if going and login.strip():
+                self.run("import", path, connection.get_id() or "VPN", login.strip())
+        else:
             self.run("import", path)
 
     def get_free(self):
@@ -143,11 +155,16 @@ class Window(ui.ThemeWatch, QWidget):
 
     def remove_vpn(self):
         name = self.choice.currentText()
-        if QMessageBox.question(self, "Remove this VPN?", f"“{name}” and its keys are removed from this computer. "
-                                "Keep the original file if you need it again.") == QMessageBox.StandardButton.Yes:
+        box = QMessageBox(QMessageBox.Icon.Question, "Remove this VPN?", f"“{name}” and its keys are removed from this computer. "
+                          "Keep the original file if you need it again.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setTextFormat(Qt.TextFormat.PlainText)     # the name is that of a file from someone else
+        if box.exec() == QMessageBox.StandardButton.Yes:
             self.run("remove", self.choice.currentData())
 
     def run(self, *args):
+        if self.job:   # one at a time
+            self.refresh()
+            return
         self.job = QProcess(self)
         self.job.finished.connect(self.finished)
         self.job.start(TOOL, list(args))
@@ -211,6 +228,7 @@ class Connecting(QWidget):
 
 def application(name, icon):
     app = QApplication(["valcon-privacy"])
+    surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     app.setApplicationName(name)
     app.setDesktopFileName(name)
@@ -271,7 +289,7 @@ def sign_in():
     def ended(code, _status):
         error = bytes(job.readAllStandardError()).decode(errors="replace").strip()
         if code:
-            box(QMessageBox.Icon.Information, "There is no internet yet.", error.splitlines()[-1] if error else
+            box(QMessageBox.Icon.Information, "Not everything worked." if error else "There is no internet yet.", error.splitlines()[-1] if error else
                 "The network has not let this computer in. Open the page again, or ask the people who run the network.").exec()
         app.exit(code)
     job.finished.connect(ended)

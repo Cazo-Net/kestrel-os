@@ -2,12 +2,22 @@
 import pathlib
 
 import fixes
-from system import call, open_app, put, run
+from system import Failed, call, open_app, put, run
 from widgets import Page, Row, Switch, button
 
 RFKILL = "/usr/sbin/rfkill"
+RADIOS = pathlib.Path("/sys/class/rfkill")
 KINDS = {"audio-headset": "Headset", "audio-headphones": "Headphones", "audio-card": "Speaker", "input-keyboard": "Keyboard",
          "input-mouse": "Mouse", "input-tablet": "Tablet", "input-gaming": "Game controller", "phone": "Phone", "computer": "Computer"}
+
+
+def blocked():
+    """A switch in the computer turns Bluetooth off. ThinkPads and others then take the adapter away until it is on again."""
+    try:
+        return any((radio / "type").read_text().strip() == "bluetooth" and (radio / "soft").read_text().strip() == "1"
+                   for radio in RADIOS.glob("*"))
+    except OSError:   # one went away just now
+        return False
 
 
 def look():
@@ -27,8 +37,17 @@ def look():
 def turn(on):
     if on:
         run(RFKILL, "unblock", "bluetooth", check=False)
-    adapter, _devices = look()
+    adapter = fixes.wait_for(lambda: look()[0], 10 if on else 0)
+    if not adapter:
+        raise Failed("The Bluetooth adapter did not answer. Try the button below that repairs Bluetooth.")
     put("org.bluez", adapter["path"], "org.bluez.Adapter1", "Powered", "b", on, system=True)
+
+
+def join(path, name, on):
+    try:
+        call("org.bluez", path, "org.bluez.Device1", "Connect" if on else "Disconnect", system=True)
+    except Failed as why:   # BlueZ only says "br-connection-page-timeout" and the like
+        raise Failed(f"{name} did not answer. Turn it on, bring it closer and try again. ({why})" if on else str(why)) from None
 
 
 class Bluetooth(Page):
@@ -54,15 +73,15 @@ class Bluetooth(Page):
     def load(self):
         if run("systemctl", "is-active", "bluetooth.service", check=False) != "active":
             stopped = run("systemctl", "is-enabled", "bluetooth.service", check=False) in ("masked", "masked-runtime")
-            return None, [], stopped
-        return (*look(), False)
+            return None, [], stopped, blocked()
+        return (*look(), False, blocked())
 
     def show_state(self, state):
-        adapter, found, stopped = state
-        self.power.control.setEnabled(bool(adapter))
+        adapter, found, stopped, off = state
+        self.power.control.setEnabled(bool(adapter or off and not stopped))
         on = bool(adapter and adapter.get("Powered"))
         self.power.control.show_value(on)
-        self.power.set_note("On" if on else "Off" if adapter else "Turned off by security mode" if stopped else
+        self.power.set_note("On" if on else "Off" if adapter else "Turned off by security mode" if stopped else "Off" if off else
                             "This computer has no Bluetooth, or its driver is missing.")
         self.add.set_available(on)
         self.seen.set_available(on)
@@ -79,9 +98,10 @@ class Bluetooth(Page):
         path, joined = device["path"], device.get("Connected")
         parts = [KINDS.get(device.get("Icon"), ""), "Connected" if joined else "Not connected",
                  f"{device['battery']} % battery" if device["battery"] is not None else ""]
-        row = Row(device.get("Alias") or device.get("Address", ""), ", ".join(p for p in parts if p), button(
+        name = device.get("Alias") or device.get("Address", "")
+        row = Row(name, ", ".join(p for p in parts if p), button(
             "Disconnect" if joined else "Connect",
-            lambda: self.do(lambda: call("org.bluez", path, "org.bluez.Device1", "Disconnect" if joined else "Connect", system=True))),
+            lambda: self.do(lambda: join(path, name, not joined), wait="" if joined else f"Connecting to {name}…")),
             icon=device.get("Icon", "preferences-system-bluetooth"))
         row.line.insertWidget(row.line.count() - 1, button("Remove", lambda: self.do(
             lambda: call("org.bluez", self.adapter, "org.bluez.Adapter1", "RemoveDevice", "o", path, system=True))))

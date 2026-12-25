@@ -23,7 +23,10 @@ def desktop():
 
 
 def animations():
-    return float(read("kdeglobals", "KDE", "AnimationDurationFactor", default="1"))
+    try:
+        return float(read("kdeglobals", "KDE", "AnimationDurationFactor", default="1"))
+    except ValueError:
+        return 1.0
 
 
 def set_animations(speed):
@@ -33,7 +36,10 @@ def set_animations(speed):
 
 def text_size():
     parts = read("kdeglobals", "General", "font").split(",")
-    return round(float(parts[1])) if len(parts) > 1 else 11
+    try:
+        return round(float(parts[1]))
+    except (IndexError, ValueError):
+        return 11
 
 
 def set_text_size(points):
@@ -44,7 +50,8 @@ def set_text_size(points):
         if len(parts) > 1:
             parts[1] = f"{max(6, float(parts[1]) + change):g}"
             write("kdeglobals", group, key, ",".join(parts))
-    kde_changed(1)
+    kde_changed(1)   # for the frames of windows. Running programs listen to this one:
+    run("busctl", "--user", "emit", "/KDEPlatformTheme", "org.kde.KDEPlatformTheme", "refreshFonts")
 
 
 def asked(*words):

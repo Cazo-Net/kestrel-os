@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Checks of the bookmarks that Valcon gives Firefox. Needs firefox-esr with Valcon's files in place; needs no screen."""
+"""Checks of the bookmarks that Valcon gives Firefox, and of what it tells the document viewer. Needs firefox-esr with Valcon's files in place; needs no screen."""
 import contextlib
 import importlib.util
+import os
 import pathlib
 import sqlite3
 import subprocess
@@ -71,6 +72,44 @@ class Bookmarks(unittest.TestCase):
         (self.profile / "user.js").write_text(text)
         self.start(done="browser.migration.version")
         self.assertEqual(self.bar(), [])
+
+
+@unittest.skipUnless(INSTALLED.exists(), "Firefox with Valcon's files is not installed")
+class Certificates(unittest.TestCase):
+    """The document viewer signs with the certificates in Firefox, and has to know where they are."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = pathlib.Path(folder.name)
+        (self.home / ".config").mkdir()
+        self.settings = self.home / ".config/okular-generator-popplerrc"
+
+    def start(self, *args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_CONFIG")} | {"HOME": str(self.home)}
+        firefox = subprocess.Popen(["firefox-esr", "--headless", "--no-remote", *args, "about:blank"], env=env, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 120
+        while not list(self.home.rglob("cert9.db")) and time.monotonic() < end:
+            time.sleep(0.5)
+        time.sleep(3)
+        firefox.terminate()
+        firefox.wait(60)
+
+    def test_told_once_and_the_rest_stays(self):
+        self.settings.write_text("[General]\nkept=1\n")
+        self.start()
+        self.start()
+        text = self.settings.read_text()
+        self.assertTrue(text.startswith("[General]\nkept=1\n"))
+        self.assertEqual(text.count("[Signatures]"), 1)
+        folder = pathlib.Path(text.split("DBCertificatePath=file://")[1].split("\n")[0])
+        self.assertTrue((folder / "cert9.db").exists(), folder)
+
+    def test_a_passing_profile_is_not_named(self):
+        (self.home / "private").mkdir()
+        self.start("--profile", str(self.home / "private"))
+        self.assertFalse(self.settings.exists())
 
 
 if __name__ == "__main__":

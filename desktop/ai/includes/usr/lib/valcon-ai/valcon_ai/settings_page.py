@@ -6,7 +6,7 @@ import threading
 from PySide6.QtCore import QObject, QTimer, Signal, Qt
 from PySide6.QtWidgets import QComboBox, QFileDialog, QMessageBox, QProgressBar, QSpinBox, QVBoxLayout, QWidget
 
-from . import config, library
+from . import card, config, library
 from .model import resident
 from .text import clean
 
@@ -36,7 +36,7 @@ class Download(QObject):
         except library.Cancelled:
             self.ended.emit("")
         except (config.ConfigError, OSError) as e:
-            self.ended.emit(clean(str(e)))
+            self.ended.emit(clean(surface.reason(e)))
         else:
             self.ended.emit("")
 
@@ -83,6 +83,11 @@ class SettingsPage(ui.Scroll):
             combo.activated.connect(lambda _, k=key: self.save(k, self.combos[k].currentData()))
             rows.append(surface.Row(config.ABOUT[key][0], notes[key], combo))
 
+        self.card = surface.Switch()
+        self.card.chosen.connect(self.use_card)
+        self.card_row = surface.Row(config.ABOUT["graphics_card"][0], "", self.card)
+        rows.append(self.card_row)
+
         self.numbers = {}
         scans = []
         for key, note, unit in (("rate_limit", "The most requests a second that a scan may send.", " a second"),
@@ -125,12 +130,19 @@ class SettingsPage(ui.Scroll):
             if combo.findData(value) < 0:  # a value of the user's own, set in the file or the terminal
                 combo.addItem(str(value), value)
             combo.setCurrentIndex(combo.findData(value))
+        self.show_card()
         for key, box in self.numbers.items():
             box.blockSignals(True)
             box.setValue(self.settings[key])
             box.blockSignals(False)
         self.show_models()
         self.show_usage()
+
+    def show_card(self):
+        self.card.show_value(self.settings["graphics_card"])
+        why = self.settings["graphics_card"] and card.missing()
+        self.card_row.set_note(why or "Not tried on a real card yet. As much of the model as fits goes in the card's memory. If it does not start "
+                               "that way, it runs on the processor.")
 
     def show_models(self):
         ui.clear(self.models)
@@ -174,6 +186,8 @@ class SettingsPage(ui.Scroll):
         said = []
         if process and process.poll() is None:
             said.append(f"The model holds {resident(process.pid) / 1e9:.1f} GB of memory now.")
+            if model.place:
+                said.append(f"It runs on {clean(model.place)}.")
             if model.speed:
                 said.append(f"The last answer was written at {model.speed:.1f} tokens a second.")
         said.append(f"These settings are kept in {config.USER}.")
@@ -182,7 +196,7 @@ class SettingsPage(ui.Scroll):
     # Changes
 
     def failed(self, title, why):
-        ui.tell(self, title, clean(str(why)))
+        ui.tell(self, title, clean(surface.reason(why)))
 
     def save(self, key, value):
         try:
@@ -195,6 +209,10 @@ class SettingsPage(ui.Scroll):
             self.effort.show_value(self.settings[key])
             self.effort_note.setText(config.EFFORTS[self.settings[key]].capitalize() + ".")
             self.effort_changed.emit()
+
+    def use_card(self, on):
+        self.save("graphics_card", on)
+        self.show_card()
 
     def use(self, name):
         try:

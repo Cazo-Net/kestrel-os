@@ -1,8 +1,10 @@
 """Get programs that come as a Flatpak, and run them. Heroic opens Epic's, GOG's and Amazon's games. GeForce NOW plays
 games that run on NVIDIA's computers, and sends the picture. Both are for the gaming account."""
+import contextlib
 import json
 import os
 import pathlib
+import select
 import subprocess
 
 from games import look_after, wine_servers
@@ -18,6 +20,20 @@ STORE = ["/usr/bin/python3", "-I", "-c", "import sys; sys.path.insert(0, '/usr/l
 
 def store(*job, **options):
     return subprocess.Popen([*STORE, *job], stdin=subprocess.DEVNULL, **options)
+
+
+class Outside:
+    """A process that this program did not start, for look_after()."""
+
+    def __init__(self, number):
+        self.end, self.watch = os.pidfd_open(number), select.poll()
+        self.watch.register(self.end, select.POLLIN)
+
+    def wait(self, seconds):
+        if not self.watch.poll(seconds * 1000):
+            raise subprocess.TimeoutExpired("", seconds)
+        os.close(self.end)
+        return 0
 
 
 class Launcher:
@@ -37,12 +53,18 @@ class Launcher:
 
     def running(self):
         """The number of its process, or None."""
-        told = subprocess.run(["flatpak", "ps", "--columns=pid,application"], capture_output=True, text=True).stdout
-        return next((int(line.split()[0]) for line in told.splitlines() if line.split()[1:] == [self.app]), None)
+        told = subprocess.run(["flatpak", "ps", "--columns=pid,child-pid,application"], capture_output=True, text=True).stdout
+        # The first number can have ended while a game that it started runs. A game in the same sandbox keeps the second one.
+        numbers = [int(number) for line in told.splitlines() if line.split()[-1:] == [self.app] for number in line.split()[:-1]]
+        return next((number for number in numbers if pathlib.Path(f"/proc/{number}").exists()), None)
 
     def showing(self):
         """True when the part of it runs that draws its window."""
         return not subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", self.window], stdout=subprocess.DEVNULL).returncode
+
+    def hand_over(self, links):
+        """Give links to the one that is open, or bring its window to the front."""
+        return subprocess.run(["flatpak", "run", "--user", self.app, *links]).returncode
 
     def games(self):
         """The numbers of the processes that need the whole computer."""
@@ -74,7 +96,11 @@ class Launcher:
         """Open it and wait until it ends. Each game has the computer to itself while it runs."""
         process = subprocess.Popen(fastest("flatpak", "run", "--user", self.app, *links))
         store("update", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # a new version starts the next time
-        return look_after(process, self.games)
+        code = look_after(process, self.games)
+        while (number := self.running()) and not self.showing():  # a game goes on when Heroic's window is closed
+            with contextlib.suppress(ProcessLookupError):
+                look_after(Outside(number), self.games)
+        return code
 
 
 class Stream(Launcher):

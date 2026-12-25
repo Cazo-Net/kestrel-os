@@ -275,7 +275,7 @@ class Keeping(Home):
         for stage in (core.SECOND[1], core.SECOND[3]):
             argv, _ = r.command(stage)
             self.assertEqual(argv[argv.index("-H") + 1], "X-Bug-Bounty: me")
-            self.assertEqual(argv[argv.index("-rl") + 1], "5" if stage.key == "web" else "1")
+            self.assertEqual(argv[argv.index("-rl") + 1], "2" if stage.key == "web" else "1")
         self.assertEqual(argv[argv.index("-rld") + 1], "200ms")
         self.assertEqual(argv[argv.index("-ept") + 1], "tcp,javascript,websocket")   # Nuclei can't put the header in these
         out = argv[argv.index("-et") + 1].split(",")
@@ -568,6 +568,9 @@ class Reports(Served):
         self.assertIn("What an attacker gains from it", missing)
 
     def test_text_from_a_target_stays_in_its_block(self):
+        serious = drafts.Draft(summary="x", severity="high")
+        self.assertIn("## Severity\n\nHigh", drafts.whole(serious))      # by email there is no field for it
+        self.assertNotIn("Severity", drafts.whole(serious, "bugcrowd"))
         text = drafts.whole(drafts.Draft(evidence="```\n# Not a title\n````", target="a`b"))
         self.assertIn("`````\n```\n# Not a title\n````\n`````", text)
         self.assertIn("`a%60b`", text)

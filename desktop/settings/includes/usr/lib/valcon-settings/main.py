@@ -1,14 +1,15 @@
 """Valcon Settings: one window for everything on the computer that can be set."""
 import functools
+import locale
 import os
 import sys
 
 sys.path[:0] = os.path.dirname(os.path.abspath(__file__)), "/usr/lib/valcon"  # -I leaves the first one out
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtCore import Slot, QObject, ClassInfo
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget)
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
 import system
 from pages import GROUPS
 from pages.results import Results
-from surface import Entry, Scroll
+from surface import beside, Entry, Scroll, tell_when_the_disk_is_full
 from widgets import Switch, Tabs, scaled, text
 
 SERVICE = "com.cazonet.valcon.settings"
@@ -47,6 +48,7 @@ class Window(QWidget):
         self.menu.setItemDelegate(Entry(self.menu))
         self.menu.setMouseTracking(True)
         self.menu.viewport().setAutoFillBackground(False)
+        self.menu.viewport().setBackgroundRole(QPalette.ColorRole.Window)     # for the strip behind the scroll bar
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
         self.menu.setAccessibleName("Groups of settings")
         self.menu.currentRowChanged.connect(self.show_group)
@@ -70,7 +72,8 @@ class Window(QWidget):
         side.addLayout(bottom)
         self.left = QWidget()
         self.left.setLayout(side)
-        self.left.setFixedWidth(236)
+        self.wide_left = self.measure_left()
+        self.left.setFixedWidth(self.wide_left)
 
         self.stack = QStackedWidget()
         self.pages, self.areas = {}, {}
@@ -87,7 +90,7 @@ class Window(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, ICONS[title])
             item.setToolTip(title)
             self.menu.addItem(item)
-        # The window opens with one page. The others follow while the user looks at it.
+        # A page is built when it is opened, and all of them for a search, one after the other.
         self.builder = QTimer(self, interval=0)
         self.builder.timeout.connect(self.build_next)
         self.results = Results(self)
@@ -128,14 +131,23 @@ class Window(QWidget):
             self.narrow = not self.narrow
         self.fit()
 
+    def measure_left(self):
+        return max(beside(ICONS), beside([self.label.text()], 86))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:   # another text size
+            self.wide_left = self.measure_left()
+            self.fit()
+
     def edge(self):
         """The free room at both sides of a page, so that it stays in the middle of a wide window."""
-        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else 237) - WIDE) // 2)
+        return max(18 if self.narrow else 32, (self.width() - (60 if self.narrow else self.wide_left + 1) - WIDE) // 2)
 
     def fit(self):
         """In a narrow window the list shows only its icons, and the search moves above the page."""
         edge = self.edge()
-        self.left.setFixedWidth(60 if self.narrow else 236)
+        self.left.setFixedWidth(60 if self.narrow else self.wide_left)
         self.label.setVisible(not self.narrow)
         self.bottom.setContentsMargins(6 if self.narrow else 14, 0, 6 if self.narrow else 12, 0)
         self.head.setContentsMargins(edge, 12 if self.narrow else 24, edge, 0)
@@ -143,16 +155,14 @@ class Window(QWidget):
             self.head.insertWidget(0, self.search)
         else:
             self.top.addWidget(self.search)
-        self.tabs.set_room(10 if self.narrow else 28)
+        self.fit_tabs()
         if self.search.text().strip():
             self.tabs.hide()
         for page in (*self.pages.values(), self.results):
             page.set_edge(edge, self.narrow)
 
-    def build_rest(self):
-        """Build the other pages, once the first one shows what the system says."""
-        if len(self.pages) < len(self.kinds) and not self.builder.isActive():
-            QTimer.singleShot(300, self.builder.start)
+    def fit_tabs(self):
+        self.tabs.set_room(10 if self.narrow else 28, self.width() - self.left.width() - 2 * self.edge())
 
     def page(self, name):
         """A page, built when it is first needed."""
@@ -165,11 +175,15 @@ class Window(QWidget):
         return self.pages[name]
 
     def build_next(self):
-        for name in self.kinds:
-            if name not in self.pages:
-                self.page(name)
-                return
+        """Build one more page for the search, so that typing goes on meanwhile."""
+        words = self.search.text()
+        left = [name for name in self.kinds if name not in self.pages]
+        if words.strip() and left:
+            self.page(left[0])
+            return
         self.builder.stop()
+        if words.strip():
+            self.results.show_for(words)
 
     def group_of(self, name):
         return next(i for i, (_title, kinds) in enumerate(GROUPS) if self.kinds[name] in kinds)
@@ -196,13 +210,16 @@ class Window(QWidget):
         self.heading.setText(title)
         self.heading.setVisible(not page.headless)
         self.tabs.set_options([(p.name, p.title) for p in kinds if self.advanced.isChecked() or not p.only_advanced])
+        self.fit_tabs()
         self.tabs.show_value(name)
         self.stack.setCurrentWidget(self.areas[page])
         self.areas[page].verticalScrollBar().setValue(0)
 
     def open(self, name):
         """Open a page by its name, or search for the words when there is no such page."""
-        kind = self.kinds.get(name) or next((k for k in self.kinds.values() if name in k.also), None)
+        kinds = list(self.kinds.values())
+        kind = self.kinds.get(name) or next((k for k in kinds if name in k.also), None) \
+            or len(name) > 2 and next((k for k in kinds if any(each.startswith(name) for each in (k.name, *k.also))), None)
         if kind:
             self.leave_search()
             self.show_page(kind.name)
@@ -215,7 +232,7 @@ class Window(QWidget):
         if row.advanced:
             self.turn_advanced(True)
         self.open(page.name)
-        QTimer.singleShot(50, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
+        QTimer.singleShot(50, row, lambda: self.areas[page].ensureWidgetVisible(row, 0, 120))
         row.point_out()
         if row.control is not None:
             row.control.setFocus()
@@ -240,8 +257,8 @@ class Window(QWidget):
 
     def find(self, words):
         if words.strip():
-            for name in self.kinds:
-                self.page(name)
+            if len(self.pages) < len(self.kinds):
+                self.builder.start()
             self.results.show_for(words)
             self.heading.setText("Search")
             self.heading.show()
@@ -251,6 +268,8 @@ class Window(QWidget):
             self.show_again()
 
     def open_first(self):
+        while self.builder.isActive():
+            self.build_next()
         if self.results.found:
             self.results.found[0]()
 
@@ -278,11 +297,13 @@ class Remote(QObject):
 
 def main():
     app = QApplication(sys.argv)
+    tell_when_the_disk_is_full()
     app.setApplicationName("valcon-settings")
     app.setApplicationDisplayName("Valcon Settings")
     app.setDesktopFileName("valcon-settings")
     app.setWindowIcon(QIcon.fromTheme("valcon-settings", QIcon.fromTheme("preferences-system")))
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
     bus = QDBusConnection.sessionBus()
     if bus.isConnected() and not bus.registerService(SERVICE):

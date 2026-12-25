@@ -9,7 +9,7 @@ store that installs Debian's packages, which asks for your password.
 | --- | --- | --- |
 | Valcon Vault | `valcon-vault` | Encrypted notes, screenshots and files, one vault for each client |
 | Valcon Backup | `valcon-backup` | Encrypted copies of your files on a USB disk or your own server |
-| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows |
+| Valcon Store | `valcon-store` | Find, install and remove apps from Debian and Flathub, and run programs for Windows and from downloaded files |
 | Move from Windows | `valcon-move` | Copy your files and browser bookmarks from a Windows disk |
 | Valcon Network Scanner | `valcon-netscan` | The devices on a network that you may scan, and what is new on it |
 | Valcon Monitor | `valcon-monitor` | The computer's load, its live traffic, and the running programs |
@@ -186,18 +186,29 @@ about 5,000 together.
   publishes them there, then from Debian, then from Flathub's community.
 - Debian's apps ask for your password and are updated with the system. Flathub's are installed
   for you only: **Updates** shows when they have a new version, above all of your apps.
+- Search as you would ask a person: "obs", "discrod", "photo shop" and "app to edit videos" all find the right
+  app. The best known apps come first. The store also shows the tools that Valcon has already, opens web sites such as
+  Netflix in the browser, and says where a game comes from or why it can't run.
 - If you search for a well-known app that isn't made for Linux, such as Photoshop, the closest
   ones come first. They are listed in `valcon_store/picks.json`, with the featured apps and those that each tab begins with.
 - Steam is set up by [Valcon Gaming](../gaming/README.md), and Blender by
   [Graphics](../graphics/README.md), because they bring the graphics driver that fits.
-- **Search every Debian package** also finds tools for the terminal.
+- A tool for the terminal that is in no list of apps shows up when you type its exact name, such as "hydra".
+  **Search every Debian package** finds the others.
+- If the internet goes away during a download, the button says **No internet**, and the download goes on by itself later.
+  An install that a power cut left half done is completed the next time you install or remove an app from Debian.
 - Double-click a program or an installer for Windows (`.exe` or `.msi`), and the store shows the app for
   Valcon, or the closest one. It takes the name from the file's name and from the product name inside, and
   says so when only the name is similar. The Windows version can [run here too](#programs-for-windows), but
   only when you press its button. "Inspect this file" opens Valcon Inspector.
-- The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, e-books, torrents, 3D prints,
-  Blender files, network captures and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
+- The same goes for files that nothing in Valcon opens: Word, Excel and PowerPoint, drawings, torrents, 3D prints,
+  Blender files, saved mails, contacts and calendars, and for links to an e-mail address or a torrent. The list is `opens` in `picks.json`, and the store's menu entry names the
   same kinds. Once an app for them is installed, it opens them, and the store steps back.
+- A web address saved on Windows (`.url`) opens in the browser, if it starts with http or https. For files that no app here can open
+  (shortcuts of Windows, OneNote, Access, Outlook's `.pst`, InDesign, `winmail.dat`), `valcon-other-file` says in a sentence what to do instead.
+- An app from Debian brings what Debian recommends beside it, such as a compiler for Code::Blocks. When you remove the app, what came along
+  goes too, unless something else on the computer uses or recommends it.
+- If you remove an app from Flathub that is open, the store asks before it closes it. If an app doesn't start, the store says why.
 - You can close the store during an install. The work is finished in the background.
 - In a live session, installed apps are gone after you shut down.
 
@@ -213,7 +224,10 @@ about 5,000 together.
 
 - `look.py` paints everything with QPainter, so it needs no graphics card. Nothing is painted
   while nothing changes, and there are no movements if the system's settings turn animations
-  off. Sizes follow the system's font. `window.py` decides what happens.
+  off. Sizes follow the system's font. `window.py` decides what happens. `finding.py` works out what a
+  search means, and `trouble.py` puts the errors of flatpak and apt into plain words.
+- flatpak answers "nothing to update" and "no such app" when it has no network. So `flathub.py` asks Flathub itself
+  before the store says either.
 - The glass logos of the featured apps are in `valcon_store/art/`. `art/glass.py` makes them from
   the outlines in [Simple Icons](https://simpleicons.org) (CC0). The logos are trademarks of their
   owners and stand only for the apps themselves.
@@ -229,7 +243,7 @@ about 5,000 together.
   see which app you look at. The featured app's size is fetched when the store opens. Pictures are decoded in a sandbox and kept for two weeks.
 - Flathub's apps are installed in your home folder by flatpak, which checks them against
   Flathub's key. The key is in the image.
-- Two small programs run as root, through pkexec. `valcon_store/debian.py` installs or removes one
+- Three small programs run as root, through pkexec. `valcon_linux/package.py` is described [below](#programs-downloaded-for-linux). `valcon_store/debian.py` installs or removes one
   Debian package. It refuses to install an app that would remove others, and to remove one when
   other parts of Valcon would go with it. `valcon_store/devices.py` lets OpenRGB and Boatswain, and
   no other app, talk to the lights and extra keys of gaming gear, and ends that when they are
@@ -245,15 +259,25 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - **It looks before it starts.** The store sees whether a program needs files that lie beside it, and says so.
 - **It tries.** If a program ends with an error before it shows a window, it is started again as on Windows 7,
   as on Windows XP and without 3D. What worked is used from then on, also for the program's next version.
+- **Then it tries Proton.** That is Wine with many repairs and another way to 3D, made for games. Valcon uses it for a program that did not
+  start in Wine in any way. If Proton is not here yet, a message asks first, because it is 599 MB (about 2 GB on the disk). What worked is remembered here too.
+- **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
+  My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
+  its settings and files when it changes. The first start after a change takes some seconds longer.
 - The installer of a newer version offers to update the app that is here, which keeps its settings.
 - If a program can't start because a file is missing, you are told which one.
+- **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
+  10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
+- A program that needs no installer appears in the Start menu too, once it ran.
+- If a program closes at once without a word, Valcon says so. After a crash it is tried once more.
 - Games with protection against cheating are left to [Valcon Gaming](../gaming/README.md).
 
 **My apps** in the store lists these programs, and removes each with all that it wrote. Removing
 "Windows support" there removes everything except your folder `Windows`.
 
 Each program lives behind a seal of its own (`valcon_windows/seal.py`, with bubblewrap). It has its own small
-Windows and sees one folder of yours, `~/Windows`, which is its Documents and Downloads. It sees no other
+Windows and sees one folder of yours, `~/Windows`, which is its Documents, Downloads, Music, Pictures and Videos. What it saves on
+its Desktop is moved there when it closes. It sees no other
 files, no client folders, no passwords, no other programs, and no other program's Windows. If it needs the files beside it, it can
 read that one folder, and what it writes there goes into a copy. This is never offered for your home folder itself, for folders
 where all kinds of files lie, such as Downloads, or for clients' folders. A filter keeps it from rare parts of the
@@ -265,14 +289,58 @@ What the seal does not cover:
   Wayland, which are most in Valcon, are safe from that.
 - They share your network, so they reach the internet and your local network, and services on this computer.
 - They can use the sound, and so also the microphone.
+- They can ask for a web page, which opens in your browser. At most one page a second, and only from the web.
 - They share the kernel. For a file that you don't trust, use Valcon Inspector or the throwaway sandbox instead.
 
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
-the newest Office and Adobe's. Game controllers are not passed on. Games run better through Steam or Heroic.
+the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
-`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine,
-`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. All of it lies in
+Proton runs behind the same seal, with the same limits. Of ten programs that had failed in Wine, it rescued none on 25 December 2026, and
+most programs that were compared run the same in both and open faster in Wine, so that stays the first choice. Valve's container and scripts are left out, so games belong in [Valcon Gaming](../gaming/README.md).
+
+`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine and Proton,
+`apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
+made with GTK 3, and `link.py` hands web pages out. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
+
+### Programs downloaded for Linux
+
+Double-click an AppImage or a `.deb` file, and the store shows the same app from its own list first, if it has it, because
+that one is kept up to date. The file itself can be used too:
+
+- **AppImage, "Run it":** it runs behind a seal of its own, like the programs for Windows. It sees itself, a home folder
+  of its own and one folder of yours, `~/Apps`. A web page that it opens comes up in your own browser.
+  What it saves in Downloads or Documents lies in `~/Apps` too. Files there lose the right to be run while such a program is open,
+  and a program that leaves a trap there is closed.
+- **AppImage, "Run it with your files":** it runs like any program that you start, without a seal. A double-click
+  later opens it the same way as the last time.
+- **`.deb`, "Install this file":** apt installs it with what it needs from Debian, and asks for your password each time. It
+  is refused if it would remove something or replace a part of Valcon. A package can change everything on the computer while it
+  is installed, so only install one if you trust where it is from. [Undo](../undo/README.md) can take it back.
+- A `.flatpakref` file shows its app, if that comes from Flathub.
+- Packages for Fedora, snaps, and programs for a Mac, Android or an iPhone can't run here. The store says so and looks for the app.
+
+An AppImage is unpacked once, so it needs no FUSE and its file is not needed any more. If it is written in Python and comes without
+compiled files, its first run may write them into a folder of its own. Later runs only read them, and open in a fraction of the time.
+The program then has its place in the Start menu and in **My apps**, where it can be removed with all that it keeps. It gets no updates by
+itself. A program without a window opens in a terminal.
+
+The seal has the same limits as [the one for Windows](#programs-for-windows): these programs share the screen's X server, the network, the
+sound and the kernel. A browser inside such a program has no sandbox of its own, because the seal takes its place.
+
+`valcon-linux-app` does the work, in `valcon_linux`: `look.py` reads a file without running it, `apps.py` unpacks and starts programs, `inside.py` is the
+part behind the seal, and `package.py` is the only part that runs as root.
+
+### One answer for every file
+
+`valcon-open FILE` opens any file the right way. `valcon-open --explain FILE` only says what it is and what would open it, and `--json` says
+the same to other programs: `side` (`windows`, `linux`, `game`, `client`, `other`, or empty for a usual file), `what`, `runs` and `how`. The answer is made in
+`valcon_apps/way.py`, which asks each side. Nothing of it runs in the background.
+
+A program in a client's `home`, `work`, `inbox` or `tool-home` folder can come from another one that was taken over. So `valcon-open` and the store never run it
+on the usual desktop: they open that client's workspace ([Client mode](../recon/README.md)), and the program is started there by hand. To use it
+outside, copy it out first. Valcon Files doesn't offer to run scripts and other programs from there either. Usual files, such as pictures and
+text, still open with their own apps on the usual desktop.
 
 ### Limits
 
@@ -281,7 +349,6 @@ the newest Office and Adobe's. Game controllers are not passed on. Games run bet
   takes that away from an app, or gives it one folder more.
 - OpenRGB can set lights that are connected over USB. Those of memory modules and most main boards need
   access to parts where a mistake can break hardware, so Valcon leaves that out.
-- It does not open `.deb` or AppImage files that you downloaded elsewhere.
 - About a third of the apps have no pictures. Stars are shown, but not what people wrote.
 
 ## Disk images
@@ -492,7 +559,8 @@ folders for all other programs.
 
 - **This computer** is the first page: how much space is free, your folders with what they
   hold, all disks with how full they are, and the files that you opened not long ago. A click
-  on a disk that is not connected yet connects it.
+  on a disk that is not connected yet connects it. A stick from another Linux computer belongs to that
+  computer's administrator: **Allow changes** makes it yours, after your password.
 - **Buttons** for all that is done often stand in one row: New, Cut, Copy, Paste, Rename,
   Delete, Order and View. A narrow window shows them without words, and what has no room left is
   in the menu of the right mouse button.
@@ -507,6 +575,12 @@ folders for all other programs.
 - **Search** is always in the top right corner. It finds names below the folder, or in your
   whole home folder from the first page, and with **In contents** also what is inside files.
 - **Two sides, tabs and a terminal** that goes along to the folder that you open.
+- **Connect to a network folder** (in the menu, and on the page Network) opens a folder that Windows or a home server shares, by
+  its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers.
+  **Look for computers** asks each address of the network instead, only when you press it (`files/nearby.cpp`). Where a name isn't
+  found, the IPv4 address works. "Remember password" is still true after the next login.
+- A copy that a power cut, a pulled-out stick or a crash cut off leaves half a file under its real name. Files notes the file it is
+  writing (`files/unfinished.cpp`) and says so when you open that folder later, with a button that moves the half to the trash.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
@@ -533,10 +607,13 @@ details and the search are Valcon's own.
 
 - **The first page** is `files/start.cpp`. Its address is `start:/`, which no other program
   knows. The items are counted beside the window, so a slow disk doesn't hold it up.
-- **Small pictures** of photos, PDFs and films, and the covers of songs, are made by `valcon-picture`, a program that runs in
+- **Small pictures** of photos, PDFs and films, the covers of songs, books and comics, and the pictures that office
+  documents have of their first page, are made by `valcon-picture`, a program that runs in
   bubblewrap and sees only the one file that it has to draw. Damaged or hostile pictures can't
   reach your files or the network. They are kept in memory, not on the disk, and network
   folders have none.
+- **Network folders:** KDE looks for a password of a Windows folder under the user's name on this computer, so with another name on
+  Windows it asked each time. `files/network.cpp` keeps the name for each computer (in `~/.config/valcon/files.conf`), never the password.
 - Names, and the text in the details, are shown as they are. Characters that would change the
   direction of a name are made visible.
 - The name of a folder never becomes a command: the terminal gets it in quotes, and not at all
@@ -645,6 +722,7 @@ A tool that a `Job` runs takes `--progress`. Then it prints `== title` when a st
     python3 tests/test_store.py                    # the list of apps and the safety checks
     xvfb-run python3 tests/test_store_window.py    # the store's window, without installing anything
     xvfb-run python3 tests/test_windows_apps.py    # programs for Windows: the seal and the tries, with a stand-in for Wine
+    python3 tests/test_linux_apps.py               # programs downloaded for Linux, and valcon-open
     xvfb-run python3 tests/test_move.py            # Move from Windows, on a made-up disk
     xvfb-run python3 tests/test_netscan.py         # the scanner, on a made-up network
     xvfb-run python3 tests/test_monitor.py         # the monitor

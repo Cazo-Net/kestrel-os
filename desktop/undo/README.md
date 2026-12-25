@@ -72,7 +72,7 @@ Going back can be undone too: the system you left is in the list.
    exchange is a rename, so a power cut leaves the one or the other.
 4. Early in that start, `valcon-undo-finish.service` brings over accounts, connections and
    the other data in the table. It also blocks the undone versions, in
-   `/etc/apt/preferences.d/valcon-undo`, and clears caches that belong to the newer programs.
+   `/etc/apt/preferences.d/00-valcon-undo`, and clears caches that belong to the newer programs.
 5. GRUB marks every start of Valcon. `valcon-undo-started.service` removes the mark when the
    login screen or the desktop has been there for 15 seconds. If the mark is still there at the
    next start, the menu shows itself.

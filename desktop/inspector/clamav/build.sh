@@ -27,7 +27,9 @@ list=/etc/apt/sources.list.d/valcon-clamav.list
 for suite in trixie forky; do
 	echo "deb-src [check-valid-until=no] http://snapshot.debian.org/archive/debian/$snapshot $suite main"
 done > "$list"
-src=$(mktemp -d)
+src=/tmp/valcon-build	# always the same, because its name ends up in compiled programs
+rm -rf "$src"
+mkdir "$src"
 trap 'rm -rf "$list" "$src"' EXIT
 chmod 755 "$src"
 cd "$src"

@@ -9,8 +9,33 @@ done
 # Tell systemd that /etc and /var match /usr, which they do: the packages were just
 # installed. Otherwise it rebuilds the library cache and the journal catalog at every start.
 ldconfig
+rm -rf /var/cache/ldconfig	# only for ldconfig itself, and different in each build
 journalctl --update-catalog
 touch /etc/.updated /var/.updated
+# Java's list of trusted certificates says when each was added. That is the time of the build, and
+# keytool can't be told another. So give them all the same one, and the list its new checksum.
+if [ -f /etc/ssl/certs/java/cacerts ]; then
+	python3 - <<-'END'
+		import hashlib, os, struct
+		path = "/etc/ssl/certs/java/cacerts"
+		data = bytearray(open(path, "rb").read())
+		magic, version, count = struct.unpack_from(">III", data)
+		assert (magic, version) == (0xFEEDFEED, 2), "not a list of the kind JKS"
+		at = 12
+		for _ in range(count):
+		    kind, name = struct.unpack_from(">IH", data, at)
+		    assert kind == 2, "not a certificate"
+		    at += 6 + name
+		    struct.pack_into(">Q", data, at, int(os.environ["SOURCE_DATE_EPOCH"]) * 1000)
+		    at += 8
+		    at += 2 + struct.unpack_from(">H", data, at)[0]
+		    at += 4 + struct.unpack_from(">I", data, at)[0]
+		assert at == len(data) - 20
+		data[at:] = hashlib.sha1("changeit".encode("utf-16-be") + b"Mighty Aphrodite" + data[:at]).digest()
+		with open(path, "wb") as f:
+		    f.write(data)
+	END
+fi
 # Linux 7 has its files in /boot as hard links to those in /usr/lib/modules. On an installed system
 # /boot is a partition of its own, where such a link can't be made: the installer would leave the
 # file in /boot out without a word. So each gets its own copy.

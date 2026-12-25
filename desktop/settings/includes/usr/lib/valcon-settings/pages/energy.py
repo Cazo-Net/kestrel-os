@@ -18,7 +18,11 @@ SPANS = ((3600, "Last hour"), (6 * 3600, "Last 6 hours"), (24 * 3600, "Last day"
 def meters():
     """Every battery and every device with its own battery, such as a wireless mouse."""
     found = []
-    for path in call(UPOWER, "/org/freedesktop/UPower", UPOWER, "EnumerateDevices", system=True):
+    try:
+        paths = call(UPOWER, "/org/freedesktop/UPower", UPOWER, "EnumerateDevices", system=True)
+    except Failed:
+        return []
+    for path in paths:
         device = get_all(UPOWER, path, f"{UPOWER}.Device", system=True)
         if device.get("Type") != 1 and device.get("IsPresent", True):   # 1 is the power cable
             found.append({**device, "path": path})
@@ -140,7 +144,7 @@ class Energy(Page):
         self.past = self.card("History")
         what = self.past.row("Show", "", Choice((("charge", "Charge"), ("rate", "Power use"))), words="graph chart")
         self.span = Choice(SPANS)
-        self.span.setAccessibleName("Time span")
+        self.span.setAccessibleDescription("Time span")
         what.line.addWidget(self.span)
         self.what = what.control
         for choice in (self.what, self.span):

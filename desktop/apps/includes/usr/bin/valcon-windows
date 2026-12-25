@@ -3,7 +3,9 @@
 
     valcon-windows open [--with-folder] FILE    run a program or an installer
     valcon-windows open --update APP FILE       run an installer that updates an app
+    valcon-windows open --key KEY ...           the same two, but only if it is still the file that the store showed
     valcon-windows start APP NUMBER             run a program that an installer has added
+    valcon-windows open|start --with WHAT ...   the same, from now on with "wine" or "proton", or "best": Valcon chooses
     valcon-windows list                         what is here
     valcon-windows add                          get Windows support
     valcon-windows remove APP | --all           delete an app, or Windows support with all apps
@@ -38,6 +40,11 @@ def work(job):
 
 
 def main(words):
+    shown, choice = "", None
+    if words[:1] in (["open"], ["start"]) and words[1:2] == ["--with"] and len(words) > 3 and words[2] in apps.CHOICES:
+        choice, words = words[2], [words[0], *words[3:]]
+    if words[:2] == ["open", "--key"] and len(words) > 3:
+        words, shown = ["open", *words[3:]], words[2]
     match words:
         case ["add"]:
             return work(support.add)
@@ -50,11 +57,11 @@ def main(words):
                 print(app.key, app.name, app.known.get("way", ""), sep="\t")
             return 0
         case ["open", *how, path] if how in ([], ["--with-folder"]):
-            job = lambda: apps.open_file(path, bool(how))
+            job = lambda: apps.open_file(path, bool(how), key=shown, choice=choice)
         case ["open", "--update", key, path]:
-            job = lambda: apps.open_file(path, into=key)
+            job = lambda: apps.open_file(path, into=key, key=shown, choice=choice)
         case ["start", key, number] if number.isdigit():
-            job = lambda: apps.start(key, int(number))
+            job = lambda: (choice and apps.choose(key, choice), apps.start(key, int(number)))[1]
         case _:
             print(__doc__.strip(), file=sys.stderr)
             return 2

@@ -3,24 +3,47 @@
 
   firewall on|off
   port allow|remove NUMBER[-NUMBER]/tcp|udp
-  discovery on|off           find printers and scanners on the network
+  discovery on|off [PRINTER]...  find printers and scanners on the network; off keeps these printers
+  printer add NAME ADDRESS|remove NAME|resume NAME
   updates check|install|clean
   auto-updates on|off        install Debian's security updates by themselves
   typing LANGUAGE            install what typing in this language needs
+  name NAME                  rename the computer
+  reading LANGUAGE           install what recognizing its text in scans needs
+  language LOCALE            make a language ready, such as ar_EG: its dates, and Firefox and the spelling in it
+  vpn ikev2|l2tp             install what a company's VPN of this kind needs
+  proxy NAME:NUMBER|off      get updates through a company's proxy
+  controllers on|off         let Steam change what controllers do, which lets every program type
 """
+import http.client
 import os
 import pathlib
 import re
+import socket
+import ssl
 import subprocess
 import sys
 import time
 import urllib.parse
+import urllib.request
 
 os.environ.clear()
 os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive")
 AUTO = pathlib.Path("/etc/apt/apt.conf.d/99valcon-settings")
 TYPING = {"pinyin": "fcitx5-chinese-addons", "chewing": "fcitx5-chewing", "mozc": "fcitx5-mozc", "hangul": "fcitx5-hangul", "unikey": "fcitx5-unikey"}
+READING = tuple("ara chi-sim chi-tra deu fra hin ind ita jpn kor msa nld pol por rus spa tur ukr".split())
+# The two libcharon packages have the ways to sign in with a user name, and Debian only recommends them.
+VPNS = {"ikev2": ["network-manager-strongswan", "libcharon-extauth-plugins", "libcharon-extra-plugins"], "l2tp": ["network-manager-l2tp"]}
+PROXY = pathlib.Path("/etc/apt/apt.conf.d/98valcon-proxy")
+SCANNERS = pathlib.Path("/etc/sane.d/airscan.d")   # sane-airscan reads every .conf in it
+LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
+JOURNAL = "/var/lib/dpkg/updates"
+HOSTS = pathlib.Path("/etc/hosts")
+CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
+LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
+    "multi-user.target.wants/avahi-daemon.service", "sockets.target.wants/avahi-daemon.socket", "dbus-org.freedesktop.Avahi.service")]
+NAME = r"[A-Za-z0-9][A-Za-z0-9_.@()+-]{0,126}"   # of a printer in CUPS
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 
 
@@ -39,7 +62,8 @@ def both(*change):
             run("firewall-cmd", "--permanent", *zone, *change)
             run("firewall-cmd", *zone, *change)
         else:
-            run("firewall-offline-cmd", *zone, *change)
+            # Here --remove-service is an older option of its own, which goes with no zone.
+            run("firewall-offline-cmd", *zone, *(part.replace("--remove-service=", "--remove-service-from-zone=") for part in change))
 
 
 def firewall(state):
@@ -53,10 +77,126 @@ def port(change, number):
     both({"allow": "--add-port=", "remove": "--remove-port="}[change] + number)
 
 
-def discovery(state):
-    on = state == "on"
-    run("systemctl", "enable" if on else "disable", "--now", "avahi-daemon.socket", "avahi-daemon.service")
-    both(("--add-service=" if on else "--remove-service=") + "mdns")
+def queue(name, uri):
+    """Give a printer that needs no driver a lasting queue. CUPS would leave a passing one of that name as it is, so that goes first."""
+    run("lpadmin", "-x", name, check=False)
+    made = run("lpadmin", "-p", name, "-v", uri, "-m", "everywhere", "-o", "printer-is-shared=false", "-D", name.replace("_", " "), "-E", check=False)
+    if made.returncode:   # CUPS leaves a queue without a driver, which looks ready and is in the way of the next try
+        run("lpadmin", "-x", name, check=False)
+    # Without a printer to use by default, Firefox offers only to save a PDF at first.
+    elif "destination: " not in run("lpstat", "-d", check=False).stdout:
+        run("lpadmin", "-d", name, check=False)
+    return made
+
+
+def scanner(name, host, file):
+    """Most printers with a scanner answer eSCL at their own address. Write that down too, because scanners are found with the same search."""
+    trusting = ssl.create_default_context()
+    trusting.check_hostname, trusting.verify_mode = False, ssl.CERT_NONE   # it signs for itself, and only its kind is asked
+    for place in f"http://{host}", f"https://{host}", f"http://{host}:8080":
+        try:
+            with urllib.request.urlopen(f"{place}/eSCL/ScannerCapabilities", timeout=4, context=trusting) as answer:
+                if b"ScannerCapabilities" not in answer.read(200_000):
+                    continue
+        except (OSError, ValueError, http.client.HTTPException):
+            continue
+        file = SCANNERS / file
+        file.parent.mkdir(exist_ok=True)
+        forget_scanner(name, file)
+        with file.open("a") as lines:
+            lines.write(f"""[devices]\n"{name.replace('_', ' ')}" = {place}/eSCL, eSCL\n""")
+        return
+
+
+def forget_scanner(name, *files):
+    for file in files or SCANNERS.glob("valcon-*.conf"):
+        if file.exists():
+            file.write_text(re.sub(rf"""\[devices\]\n"{re.escape(name.replace('_', ' '))}" = .*\n""", "", file.read_text()))
+
+
+def printer(change, name="", uri=""):
+    if not re.fullmatch(NAME, name, re.ASCII):
+        sys.exit("That is not the name of a printer.")
+    if change == "add":
+        if not re.fullmatch(r"ipps?://[A-Za-z0-9][A-Za-z0-9.-]*(:\d{1,5})?/ipp/print", uri, re.ASCII):
+            sys.exit("That is not the address of a printer.")
+        known = run("lpstat", "-v", check=False).stdout
+        if f": {uri}\n" in known:
+            sys.exit("That printer is set up already.")
+        free = next(n for n in (name, *(f"{name}_{i}" for i in range(2, 100))) if f"device for {n}: " not in known)
+        if queue(free, uri).returncode:
+            sys.exit("The printer was found, but it could not be set up. It may need its own driver.")
+        scanner(free, urllib.parse.urlsplit(uri).hostname, "valcon-added.conf")
+    elif change == "remove":
+        run("lpadmin", "-x", name)
+        forget_scanner(name)
+    else:
+        run("cupsenable", name)
+
+
+def lasting(address):
+    """The names under which the router knows this address, and the address itself. The router can hand the printer another address, and its name stays."""
+    try:
+        name = socket.gethostbyaddr(address)[0]
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9.-]*", name, re.ASCII) and not name.endswith(".local") \
+                and address in {found[4][0] for found in socket.getaddrinfo(name, None, socket.AF_INET)}:
+            return name, address
+    except OSError:
+        pass
+    return (address,)
+
+
+def keep(names):
+    """CUPS forgets printers that it only found on the network, and can't look up their names without the search. So write down where they are."""
+    lost = []
+    for name in names:
+        if not re.fullmatch(NAME, name, re.ASCII):
+            sys.exit("That is not the name of a printer.")
+        run("lpoptions", "-p", name, "-l", check=False)   # CUPS looks for it now
+        found = re.search(rf"^device for {re.escape(name)}: (ipps?)://([^/:]+)(?::(\d+))?(/\S*)$", run("lpstat", "-v", check=False).stdout, re.M)
+        if not found:
+            lost.append(name)
+            continue
+        if found[2] == "localhost":   # it has a cable, and is found without the network
+            continue
+        if run("lpstat", "-o", name, check=False).stdout.strip():
+            sys.exit("Something is still being printed. Try again when it is done.")
+        try:
+            address = socket.getaddrinfo(found[2], None, socket.AF_INET)[0][4][0]
+            for place in lasting(address):   # CUPS asks the printer there, so a name that doesn't lead to it fails
+                if not queue(name, f"{found[1]}://{place}:{found[3] or 631}{found[4]}").returncode:
+                    scanner(name, place, "valcon-found.conf")
+                    break
+            else:
+                lost.append(name)
+        except OSError:
+            lost.append(name)
+    if lost:
+        print(f"{', '.join(lost).replace('_', ' ')} did not answer, so Valcon could not keep it. To get it back, turn it on and let Valcon look again.")
+
+
+def discovery(state, *used):
+    if state == "on":
+        (SCANNERS / "valcon-found.conf").unlink(missing_ok=True)   # the search finds them again, also at another address
+    else:
+        keep(used)   # needs the search, so before anything else
+    units = "avahi-daemon.socket", "avahi-daemon.service"
+    if state == "on":
+        run("systemctl", "enable", *units)
+        run("systemctl", "restart", *units)
+        both("--add-service=mdns")
+        return
+    # The firewall first: whatever happens to Avahi, the network can't reach it any more.
+    both("--remove-service=mdns")
+    run("systemctl", "disable", *units)
+    if run("systemctl", "is-enabled", units[1], check=False).stdout.startswith("masked"):
+        # Security mode has stopped it, and systemd leaves such a service's links alone. It must not come back with them.
+        for link in LINKS:
+            link.unlink(missing_ok=True)
+        return
+    # New printers with a cable are found the same way, but only inside this computer (avahi-daemon.service.d/valcon.conf).
+    cable = not run("systemctl", "is-active", "ipp-usb.service", check=False).returncode
+    run("systemctl", "restart" if cable else "stop", *units)
 
 
 def in_turn(*command):
@@ -82,10 +222,14 @@ def updates(what):
         run("apt-get", "clean")
         return
     # Keep the owner's own changes to configuration files.
-    in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
-            "--with-new-pkgs", "upgrade")
-    if os.access(OLDER_LINUX, os.X_OK):
-        run(OLDER_LINUX, check=False)     # it is only the way out when the newest Linux fails, so no error of its own
+    if any(name.isdigit() for name in os.listdir(JOURNAL)):     # an update was cut off, and apt does nothing before that is finished
+        run("dpkg", "--force-confdef", "--force-confold", "--configure", "-a", check=False)
+    try:
+        in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                "--with-new-pkgs", "upgrade")
+    finally:     # also after an error: it removes old versions of Linux, which may have filled the disk
+        if os.access(OLDER_LINUX, os.X_OK):
+            run(OLDER_LINUX, check=False)     # it is only the way out when the newest Linux fails, so no error of its own
 
 
 def auto_updates(state):
@@ -94,24 +238,125 @@ def auto_updates(state):
                     f'APT::Periodic::Update-Package-Lists "{value}";\nAPT::Periodic::Unattended-Upgrade "{value}";\n')
 
 
-def typing(kind):
-    command = ("apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "install",
-               "fcitx5", "kde-config-fcitx5", TYPING[kind])
-    if run(*command, check=False).returncode:   # the lists of packages can be missing or old
+def install(choose):
+    """Install the packages that choose() names. It is asked again after an update of the lists, which can be missing or old."""
+    command = "apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends", "install"
+    names = choose()
+    if not names or run(*command, *names, check=False).returncode:
         run("apt-get", "-q", "-o", "DPkg::Lock::Timeout=300", "update", "-o", "APT::Update::Error-Mode=any")
-        run(*command)
+        if names := choose():
+            run(*command, *names)
 
 
-COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", 1): discovery,
+def typing(kind):
+    install(lambda: ["fcitx5", "kde-config-fcitx5", TYPING[kind]])
+
+
+def locales():
+    """The languages with a country that the system can use: {"ar_EG": "ar_EG.UTF-8 UTF-8"}"""
+    lines = LOCALES.read_text().splitlines() if LOCALES.exists() else []
+    return {found[1]: line for line in lines if (found := re.fullmatch(r"([a-z]{2,3}_[A-Z]{2})(?:\.UTF-8)? UTF-8", line))}
+
+
+def words_for(code, known, office):
+    """Of the known packages, those with this language for Firefox, the spelling and, where it is installed, the office suite."""
+    language, country = code.lower().split("_")
+    found = []
+    for kind in ("firefox-esr-l10n-", "hunspell-") + ("libreoffice-l10n-",) * office:
+        names = (kind + end for end in (f"{language}-{country}", language, f"{language}-{language}"))
+        found += [name for name in names if name in known][:1]
+    return found
+
+
+def language(code):
+    listed, line = pathlib.Path("/etc/locale.gen"), locales()[code]
+    if line not in (text := listed.read_text()).splitlines():
+        listed.write_text(text.rstrip("\n") + f"\n{line}\n")
+        run("locale-gen")
+    if code == "en_US":   # it is in every image
+        return
+    office = not run("dpkg-query", "-W", "libreoffice-core", check=False).returncode
+    install(lambda: words_for(code, set(run("apt-cache", "pkgnames").stdout.split()), office))
+
+
+def reading(language):
+    install(lambda: [f"tesseract-ocr-{language}"])
+
+
+def vpn(kind):
+    install(lambda: VPNS[kind])
+    # It would wait for calls from outside at every start. NetworkManager starts its own when a VPN is turned on.
+    run("systemctl", "disable", "--now", "strongswan-starter.service", check=False)
+
+
+def proxy(address):
+    if address == "off":
+        PROXY.unlink(missing_ok=True)
+        return
+    if not re.fullmatch(r"([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):\d{1,5}", address):
+        sys.exit("That is not the address of a proxy.")
+    PROXY.write_text("// Written by Valcon Settings\n" + "".join(f'Acquire::{kind}::Proxy "http://{address}";\n' for kind in ("http", "https")))
+    PROXY.chmod(0o644)
+
+
+def rename(name):
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", name):
+        sys.exit("Use letters, digits and hyphens, with a letter or digit at both ends.")
+    # First the name's own address, or sudo and others look for the new name on the network and complain.
+    lines = HOSTS.read_text().splitlines() if HOSTS.exists() else ["127.0.0.1 localhost"]
+    own = [i for i, line in enumerate(lines) if line.split()[:1] == ["127.0.1.1"]]
+    if own:
+        old = os.uname().nodename
+        _address, *names = lines[own[0]].partition("#")[0].split()
+        lines[own[0]] = " ".join(["127.0.1.1", name, *(n for n in names if n not in (old, name) and not n.startswith(old + "."))])
+    else:
+        lines.append(f"127.0.1.1 {name}")
+    new = HOSTS.with_name(".hosts.valcon")
+    new.write_text("\n".join(lines) + "\n")
+    new.chmod(0o644)
+    new.replace(HOSTS)
+    run("hostnamectl", "set-hostname", name)
+
+
+def controllers(state):
+    if state == "on":
+        CONTROLLERS.write_text(pathlib.Path("/usr/share/valcon-settings/steam-controllers.rules").read_text())
+        CONTROLLERS.chmod(0o644)
+        run("udevadm", "control", "--reload")
+        run("modprobe", "uinput")
+    else:
+        marks = list(pathlib.Path("/run/udev/tags/valcon_steam").glob("c*"))
+        devices = [pathlib.Path("/dev/uinput")] + [(pathlib.Path("/dev/char") / mark.name[1:]).resolve() for mark in marks]
+        CONTROLLERS.unlink(missing_ok=True)
+        run("udevadm", "control", "--reload")
+        # udev remembers a device's marks, and would give its rights back later. "remove" makes it forget them.
+        run("udevadm", "trigger", "--settle", "--action=remove", "--tag-match=valcon_steam", "--subsystem-match=hidraw", "--subsystem-match=misc",
+            "--subsystem-match=usb")
+        pathlib.Path("/run/udev/static_node-tags/uaccess/uinput").unlink(missing_ok=True)
+        for device in filter(pathlib.Path.exists, devices):
+            device.chmod(0o600)
+            if "system.posix_acl_access" in os.listxattr(device):
+                os.removexattr(device, "system.posix_acl_access")
+    run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=hidraw")
+    run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=misc", "--sysname-match=uinput")
+    run("udevadm", "trigger", "--settle", "--action=add", "--subsystem-match=usb", "--attr-match=idVendor=057e")    # for the Switch 2
+
+
+COMMANDS = {("firewall", 1): firewall, ("port", 2): port, ("discovery", None): discovery, ("printer", None): printer,
             ("updates", 1): updates, ("auto-updates", 1): auto_updates,
-            ("typing", 1): typing}
-VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"),
-          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING)}
+            ("typing", 1): typing, ("vpn", 1): vpn, ("proxy", 1): proxy, ("reading", 1): reading, ("name", 1): rename, ("language", 1): language, ("controllers", 1): controllers}
+VALUES = {"firewall": ("on", "off"), "port": ("allow", "remove"), "discovery": ("on", "off"), "printer": ("add", "remove", "resume"),
+          "updates": ("check", "install", "clean"), "auto-updates": ("on", "off"), "typing": tuple(TYPING), "vpn": tuple(VPNS), "reading": READING, "language": tuple(locales()),
+          "controllers": ("on", "off")}
 
 if __name__ == "__main__":
     name, args = (sys.argv + [""])[1], sys.argv[2:]
-    if (name, len(args)) not in COMMANDS or args[0] not in VALUES[name]:
+    command = COMMANDS.get((name, len(args))) or COMMANDS.get((name, None))
+    if not command or not args or args[0] not in VALUES.get(name, args) or len(args) > 50:
         sys.exit(__doc__)
     if os.geteuid():
         sys.exit("This needs administrator rights.")
-    COMMANDS[name, len(args)](*args)
+    try:
+        command(*args)
+    except KeyboardInterrupt:       # Ctrl+C in "valcon update"
+        sys.exit(130)

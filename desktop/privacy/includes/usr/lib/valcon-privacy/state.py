@@ -10,7 +10,7 @@ import re
 import subprocess
 import time
 
-from vpn import TUNNEL, NM
+from vpn import TUNNEL, NM, is_ours
 
 # Addresses to ask the routing table about. Nothing is sent to them. Two for each kind, because
 # some VPNs replace the default route with two halves.
@@ -80,12 +80,13 @@ def diverted(active):
                                                 capture_output=True, text=True).stdout or "[]")
         except ValueError:
             continue
+        routers = {route.get("gateway") for route in routes}
         for route in routes:
             destination = route.get("dst", "default")
             if route.get("dev") == TUNNEL or destination == "default":
                 continue   # a plain default route is judged by ways(); the tunnel's own routes are fine
-            if not route.get("gateway"):
-                continue   # an on-link route is this computer's own network segment, not a redirect of internet traffic
+            if not route.get("gateway") and (route.get("protocol", "kernel") == "kernel" or destination in routers):
+                continue   # this computer's own network segment, or the way to its router. Others can come from a hostile network
             try:
                 network = ipaddress.ip_network(destination, strict=False)
             except ValueError:
@@ -94,11 +95,20 @@ def diverted(active):
             # and a host route to one of the VPN's own servers is expected.
             if is_local(network):
                 continue
+            if not route.get("gateway") and route.get("protocol") == "ra" and network.prefixlen >= 64:
+                continue   # the network's own IPv6 segment, which NetworkManager adds itself. Every home with IPv6 has it
             if network.prefixlen == network.max_prefixlen and str(network.network_address) in endpoints:
                 continue
             leaking.add(family)
             break
     return leaking
+
+
+def others(switch):
+    """Names of the VPNs that are on and were not added here, such as a company's."""
+    return [a.get_id() for a in switch.client.get_active_connections()
+            if (a.get_vpn() or a.get_connection_type() == "wireguard") and a.get_state() == NM.ActiveConnectionState.ACTIVATED
+            and a.get_connection() and not is_ours(a.get_connection())]
 
 
 def address():
@@ -180,6 +190,8 @@ def read(switch):
         kind, title, detail = "waiting", "Connecting", "Until it is connected, traffic goes over your normal connection."
     elif not connected:
         kind, title, detail = "off", "Off", "Traffic goes over your normal connection."
+        if foreign := others(switch):
+            detail = f"{', '.join(foreign)} is on. This switch does not check what goes through it, and the block would cut it off."
     elif answers is False:
         kind, title, detail = "waiting", "The VPN server is not answering", "Traffic sent into the VPN is not getting through."
     elif "vpn" not in routes.values() or outside:

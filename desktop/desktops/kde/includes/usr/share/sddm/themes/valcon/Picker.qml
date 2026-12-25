@@ -42,6 +42,7 @@ Controls.AbstractButton {
 
     Controls.Popup {
         id: popup
+        x: picker.mirrored ? picker.width - width : 0
         y: -height - 6
         padding: 5
         width: 260

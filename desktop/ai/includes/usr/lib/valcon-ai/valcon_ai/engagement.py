@@ -3,7 +3,9 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
+from itertools import islice
 from pathlib import Path
 
 from . import sandbox
@@ -11,11 +13,13 @@ from .scope import Scope, ScopeError, is_net, matches
 from .text import clean, defuse, line
 from .tools import hosts_in
 
+HOME = Path.home() / "engagements"
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 # What Valcon puts around a run's output before the model sees it: its title and the two marker lines.
 FRAME = re.compile(r"-{3} (?:END OF )?UNTRUSTED OUTPUT [0-9a-f]{8} -{3}"
-                   r"|\bRun \d+(?:: [\w-]+)?, (?:exit -?\d+|stopped by the user|timed out|saved output)\.?")
+                   r"|\bRun \d+(?:: [\w-]+)?, (?:exit -?\d+|stopped by the user|timed out|not finished|saved output)\.?")
 GOES_ON = re.compile(r"\w|\.\d")  # after a match: 2.4.4 is not in 2.4.49
+LOW = 1_000_000        # free bytes. Most tools don't say that a full disk cut their output off
 BEGINS = re.compile(r"(?<!\d)(?<!\d\.)(?=\d)|(?=\D)")  # before one: 2.4.49 is not in 12.4.49
 
 
@@ -42,6 +46,15 @@ def rows(text, start, end, limit=500):
     return "…" * (begin > 0) + cut + "…" * (begin + len(cut) < len(found))
 
 
+def versions(output, words):
+    """The output as flat() is to search it. All of a large one takes seconds, so the first lines that hold the words as they are come first."""
+    if "\n" not in words and "\x1b" not in output:       # an escape sequence can hide more than its own line
+        if near := list(islice((row for row in output.split("\n") if words in row), 100)):
+            yield clean("\n".join(near))
+    yield clean(output)
+    yield defuse(output)
+
+
 def quote(output, words, host, other=lambda lines: False):
     """The part of a run's output that the model points at, in the output's own words, or None.
 
@@ -51,7 +64,7 @@ def quote(output, words, host, other=lambda lines: False):
     """
     words = FRAME.sub(" ", words).strip()
     wanted = flat(words)[0]
-    for seen in (clean(output), defuse(output)) if len(wanted) > 3 else ():
+    for seen in versions(output, words) if len(wanted) > 3 else ():
         text, where = flat(seen)
         at = text.find(wanted)
         while at >= 0:
@@ -79,6 +92,10 @@ def now():
 def client_folders():
     """Where clients' files are kept. A chat for one client sees nothing else in them."""
     return [p.resolve() for p in (Path.home() / "engagements", Path.home() / "Vaults") if p.is_dir()]
+
+
+class Damaged(ValueError):
+    """The list of findings can't be read. It is left as it is, so that someone can still repair it."""
 
 
 class Workspace:
@@ -110,8 +127,16 @@ class Workspace:
 
     def runs(self):
         found = []
-        for path in sorted(self.runs_dir.glob("*.json")):
-            found.append(json.loads(path.read_text()))
+        for path in sorted(self.runs_dir.glob("[0-9]*-*.json")):
+            number, _, tool = path.stem.partition("-")
+            run = {"run": int(re.match(r"\d+", number)[0]), "command": [tool], "targets": [], "started": "", "output": path.stem + ".txt",
+                   "result": "its record can't be read"}
+            try:
+                saved = json.loads(path.read_text())
+                run |= saved if type(saved["run"]) is int else {}
+            except (OSError, ValueError, KeyError, TypeError):
+                pass    # a full disk or a power cut can leave half a file. The run did take place, so it stays in the list
+            found.append(run)
         return found
 
     def output(self, number):
@@ -121,7 +146,16 @@ class Workspace:
         raise KeyError(number)
 
     def next_run(self):
-        return max((r["run"] for r in self.runs()), default=0) + 1
+        """A number that no file in runs/ has, also not one of a run that never got as far as its record."""
+        return max((int(m[0]) for p in self.runs_dir.iterdir() if (m := re.match(r"\d+(?=-)", p.name))), default=0) + 1
+
+    def claim(self, number, targets):
+        """Write the targets of a run. Another window can have the same folder open, and must not take the same number."""
+        try:
+            with open(self.list_file(number), "x") as f:
+                f.write("\n".join(targets) + "\n")
+        except FileExistsError:
+            raise OSError(f"run {number} was started in another window in the meantime. Start this one again") from None
 
     def list_file(self, number):
         return self.runs_dir / f"{number:03d}-targets.txt"
@@ -134,14 +168,46 @@ class Workspace:
         path.write_text("\n".join(lines) + "\n")
         return path
 
+    def address_list(self, number, targets, pins):
+        """Give naabu one checked address for each name, as it scans only one. It asks DNS also about names in the hosts file."""
+        first = {name: min(found, key=lambda a: (":" in a, a)) for name, found in pins.items() if found}
+        names = {}
+        for t in targets:
+            names.setdefault(first.get(t, t), []).append(t)
+        self.list_file(number).write_text("\n".join(names) + "\n")
+        return names
+
+    @staticmethod
+    def named(output, names):
+        """Put the names back into what naabu printed."""
+        out = []
+        for text in output.split("\n"):
+            try:
+                r = json.loads(text) if text.startswith("{") else None
+                found = names.get(r["ip"] if r else text.rpartition(":")[0], [])
+            except (ValueError, KeyError, TypeError):
+                found = []
+            out += [json.dumps({**r, "host": n}) if r else f"{n}:{text.rpartition(':')[2]}" for n in found] or [text]
+        return "\n".join(out)
+
     def run(self, number, argv, targets, timeout, pins=None):
         """Run an approved scan without a shell, and keep its output. pins are the addresses of names, to hold the scan to."""
-        self.list_file(number).write_text("\n".join(targets) + "\n")
+        self.claim(number, targets)
+        names = self.address_list(number, targets, pins) if pins and Path(argv[0]).name == "naabu" else {}
         # Only what a tool needs: no proxy, API key or cloud setting comes in from the session.
         env = {k: os.environ[k] for k in ("HOME", "LANG", "USER") if k in os.environ}
         env |= {"PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "dumb"}
-        held = sandbox.with_hosts(argv, self.hosts_file(number, pins)) if pins else argv
-        return self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
+        env["HF_MAX_HOSTS"] = "10000000"  # or httpx, katana and nuclei read only 4096 names of the hosts file, and ask DNS for the rest. HF_LOAD_ALL would let the names expire after 5 minutes
+        held = argv
+        if pins and Path(argv[0]).name == "testssl":  # it asks DNS when a name has two addresses in the hosts file
+            address = next((a for found in pins.values() for a in found if ":" not in a), None) or next(iter(pins.values()))[0]
+            held = [argv[0], *(["-6"] if ":" in address else []), "--ip", address, *argv[1:]]
+        held = sandbox.with_hosts(held, self.hosts_file(number, pins)) if pins else argv
+        record = self._run(number, held, argv, targets, timeout, cwd=self.runs_dir, env=env)
+        if names:
+            path = self.runs_dir / record["output"]
+            path.write_text(self.named(path.read_text(errors="replace"), names))
+        return record
 
     def closed(self, path):
         """Whether a file belongs to another client than the one that is open."""
@@ -150,6 +216,7 @@ class Workspace:
     def run_local(self, number, command, timeout):
         """Run an approved shell command in the sandbox, and keep its output."""
         others = {"hide": client_folders(), "keep": self.folder} if self.scope is not None else {}
+        self.claim(number, [])
         argv = sandbox.wrap(["bash", "-c", command], self.work, Path.cwd(), **others)
         return self._run(number, argv, ["bash", "-c", command], [], timeout)
 
@@ -161,7 +228,8 @@ class Workspace:
 
     def _run(self, number, argv, shown, targets, timeout, **how):
         name = f"{number:03d}-{Path(shown[0]).name}"
-        record = {"run": number, "command": shown, "targets": targets, "started": now(), "output": name + ".txt"}
+        record = {"run": number, "command": shown, "targets": targets, "started": now(), "output": name + ".txt", "result": "not finished"}
+        self.keep(name, record)     # now already, so that a run that is cut off is in the list too
         with open(self.runs_dir / record["output"], "wb") as out:
             p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                                  start_new_session=True, **how)
@@ -173,9 +241,17 @@ class Workspace:
                 record["result"] = "stopped by the user" if isinstance(e, KeyboardInterrupt) else "timed out"
                 sandbox.stop(p)
         self.active = None
+        if record["result"] == "exit 0" and shutil.disk_usage(self.runs_dir).free < LOW:
+            record["result"] = "the disk is full, so its output may not be complete"
         record["ended"] = now()
-        (self.runs_dir / f"{name}.json").write_text(json.dumps(record, indent=1))
+        self.keep(name, record)
         return record
+
+    def keep(self, name, record):
+        tmp = self.runs_dir / f"{name}.new"
+        tmp.write_text(json.dumps(record, indent=1))
+        tmp.replace(self.runs_dir / f"{name}.json")
+
 
 class Engagement(Workspace):
     """A client's folder. scope.toml in it says what may be tested."""
@@ -201,14 +277,30 @@ class Engagement(Workspace):
         for key, value in (("start", start), ("end", end)):
             text += f"{key} = {value}\n" if value else ""
         with open(folder / "scope.toml", "x") as f:
-            f.write(text)
+            try:
+                f.write(text)
+                f.flush()
+            except OSError:   # a full disk. Half a scope would block this name from now on
+                os.unlink(folder / "scope.toml")
+                raise
         return cls(folder)
 
     def findings(self):
+        path = self.folder / "findings.json"
         try:
-            return json.loads((self.folder / "findings.json").read_text())
+            found = json.loads(path.read_text())
+            if isinstance(found, list):
+                found = [{"run": 0, "evidence": "", "impact": "", "fix": "", **{k: v for k, v in f.items() if v is not None}} for f in found]
+                if all(isinstance(f["run"], int) and f["severity"] in SEVERITIES and all(isinstance(f.get(k, []), list) for k in ("also", "from", "pictures"))
+                       and all(isinstance(f.get(k, ""), str) for k in ("title", "target", "evidence", "about", "impact", "steps", "proof", "fix", "refs", "fixed"))
+                       and isinstance(f["title"], str) and isinstance(f["target"], str) for f in found):
+                    return found
         except FileNotFoundError:
             return []
+        except (ValueError, TypeError, KeyError, AttributeError):
+            pass
+        raise Damaged(f"The list of findings is damaged: {path}. Valcon has not changed it. Put a copy from a backup in its place, "
+                      "or move the file away to begin a new list.")
 
     def check_finding(self, f):
         """Return a finding in standard form. Raises ValueError if the evidence is missing."""
@@ -247,15 +339,20 @@ class Engagement(Workspace):
         return result
 
     def add_finding(self, finding):
-        found = self.findings() + [finding]
+        self.write_findings(self.findings() + [finding])
+
+    def write_findings(self, found):
         tmp = self.folder / "findings.json.new"
-        tmp.write_text(json.dumps(found, indent=1, ensure_ascii=False))
+        with open(tmp, "w") as f:
+            f.write(json.dumps(found, indent=1, ensure_ascii=False))
+            f.flush()
+            os.fsync(f.fileno())    # or a power cut can leave an empty file
         tmp.replace(self.folder / "findings.json")
 
     def report(self, summary, system):
         """Write a new draft report and return its path. Facts come from the records only."""
         s = self.scope
-        found = sorted(self.findings(), key=lambda f: SEVERITIES.index(f["severity"]))
+        found = sorted(self.findings(), key=lambda f: (bool(f.get("fixed")), SEVERITIES.index(f["severity"])))
 
         def code(text):
             fence = "`" * (max((len(m) for m in re.findall(r"`+", text)), default=0) + 1)
@@ -276,9 +373,19 @@ class Engagement(Workspace):
             out += ["No findings have been recorded.", ""]
         for i, f in enumerate(found, 1):
             out += [f"### {i}. {plain(f['title'])}", "", f"- Severity: {f['severity']}", f"- Target: {code(f['target'])}",
-                    f"- Evidence (run {f['run']}): {code(f['evidence'])}", ""]
-            out += [f"**Impact.** {plain(f['impact'])}", ""] if f["impact"] else []
-            out += [f"**How to fix it.** {plain(f['fix'])}", ""] if f["fix"] else []
+                    f"- Evidence (run {f['run']}): {code(f['evidence'])}" if f["run"] else "- Found by hand", ""]
+            # Valcon Recon keeps more about a finding than the assistant does.
+            more = [f"- Fixed. Tested again on {line(f['fixed'])[:10]}"] if f.get("fixed") else []
+            more += [f"- Also at: {', '.join(code(t) for t in f['also'])}"] if f.get("also") else []
+            more += [f"- Pictures: {', '.join(code(f'screenshots/{line(n)}') for n in f['pictures'])}"] if f.get("pictures") else []
+            out[-1:] = [*more, ""]
+            for key, name in (("about", "What is wrong."), ("impact", "Impact."), ("steps", "How to repeat it."), ("fix", "How to fix it.")):
+                out += [f"**{name}** {plain(f[key])}", ""] if f.get(key) else []
+            if f.get("proof"):
+                fence = "`" * max(3, 1 + max((len(m) for m in re.findall(r"`+", f["proof"])), default=0))
+                out += ["**Proof.**", "", fence, f["proof"], fence, ""]
+            if f.get("refs"):
+                out += ["**References.**", "", *(f"- {plain(r.strip())}" for r in f["refs"].split("\n") if r.strip()), ""]
         out += ["## Commands run", "", "| Run | Started | Tool | Targets | Result |", "| --- | --- | --- | --- | --- |"]
         for r in self.runs():
             if not r["targets"]:
@@ -294,3 +401,21 @@ class Engagement(Workspace):
                 return path
             except FileExistsError:
                 n += 1
+
+
+def create(name, client, permission, targets, exclude, *dates):
+    """Make a client folder from text that the user typed. The command and all windows use this."""
+    name = name.strip()
+    if not name or Path(name).name != name or name.startswith("."):
+        raise ScopeError("Use a plain folder name, without slashes.")
+    if not client.strip() or not permission.strip():
+        raise ScopeError("The client name and the written permission are both needed.")
+    if (HOME / name / "scope.toml").exists():
+        raise ScopeError(f"{name} already has a scope. Edit {HOME / name / 'scope.toml'} to change it.")
+    days = []
+    for text in dates:
+        try:
+            days.append(datetime.date.fromisoformat(text.strip()) if text.strip() else None)
+        except ValueError:
+            raise ScopeError(f"{text!r} is not a date like 2027-01-31") from None
+    return Engagement.create(HOME / name, client.strip(), permission.strip(), targets.split(), exclude.split(), *days)

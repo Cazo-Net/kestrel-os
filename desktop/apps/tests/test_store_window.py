@@ -35,12 +35,19 @@ say = lambda **k: print(json.dumps(k), flush=True)
 kind, job, *refs = sys.argv[1:]
 log = pathlib.Path(sys.argv[0]).with_name("log")
 with log.open("a") as f: f.write(" ".join(sys.argv[1:]) + "\\n")
+if "frozen" in "".join(refs): say(percent=30); say(waiting=True); time.sleep(1); say(waiting=False); time.sleep(1)
 if "slow" in "".join(refs): say(percent=10); time.sleep(3 if "short" in refs[0] else 20)
-if "broken" in "".join(refs): say(error="<b>No space left</b>"); sys.exit(1)
+if "broken" in "".join(refs): say(error="<b>Something odd</b>"); sys.exit(1)
+if "refused" in "".join(refs): say(error="This app doesn't fit beside: chat", final=True); sys.exit(1)
+if job == "updates" and log.with_name("offline").exists(): say(error="No such ref", offline=True); sys.exit(1)
+if "unsaved" in "".join(refs) and job == "remove" and "--close" not in refs: say(error="It is still open.", open=True); sys.exit(1)
+if "failing" in "".join(refs) and job == "launch": say(error="no runtime"); sys.exit(1)
+if "failing" in "".join(refs) and job == "update": say(error="Hash sum mismatch"); sys.exit(1)
 if "dismissed" in "".join(refs): print("Error executing command as another user: Not authorized", file=sys.stderr); sys.exit(127)
 if "nobody" in "".join(refs): print("Error executing command as another user: No authentication agent found.", file=sys.stderr); sys.exit(127)
 if job == "updates": say(done=True, updates=["app/a.Music/x86_64/stable", "runtime/b.B/x86_64/1"])
 elif job == "about": say(done=True, download=5e6, installed=2e9, permissions=[[True, "Can read all your files"]], old="")
+elif kind == "package": say(done=True, package="good-tool")
 else: say(percent=50, bytes=5e6); say(done=True)
 """)
 
@@ -67,10 +74,14 @@ def entry(key, name, source="debian", ref="", verified=None, free=True, categori
 SHOTS_OF = json.dumps([["https://dl.flathub.org/media/1.png", 752, 408], ["https://dl.flathub.org/media/2.png", 600, 600]])
 ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub", "app/a.Chat/x86_64/stable", True), entry("dismissed", "Dismissed"), entry("nobody", "Nobody"),
            entry("music", "Music", "flathub", "app/a.Music/x86_64/stable", False, False, ["Audio"], homepage="file:///etc/passwd", about="<b>bold</b> text"),
-           entry("broken", "Broken"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
+           entry("broken", "Broken"), entry("refused", "Refused"), entry("slow", "Slow", "flathub", "app/a.slow/x86_64/stable", True), entry("org.gimp.gimp", "GIMP", categories=["Graphics"]),
            entry("short", "Short", "flathub", "app/a.slowshort/x86_64/stable", True), entry("plain", "Plain"),
+           entry("open", "Open one", "flathub", "app/a.unsaved/x86_64/stable", True), entry("failing", "Failing", "flathub", "app/a.failing/x86_64/stable", True), entry("frozen", "Frozen", "flathub", "app/a.frozen/x86_64/stable", True),
            entry("org.openrgb.openrgb", "OpenRGB", "flathub", "app/org.openrgb.OpenRGB/x86_64/stable", True),
            *(entry(f"game{n}", f"Game {n:02}", categories=["Game"]) for n in range(25))]
+
+
+LAUNCH = window.Window.launch  # the tests put another one in its place
 
 
 class TestWindow(unittest.TestCase):
@@ -328,7 +339,7 @@ class TestWindow(unittest.TestCase):
         self.open("Broken")
         self.page.go.click()
         self.wait()
-        self.assertEqual((self.w.notice.words, self.w.notice.more), ("Broken couldn't be installed", "<b>No space left</b>"))
+        self.assertEqual((self.w.notice.words, self.w.notice.more), ("Broken couldn't be installed", "<b>Something odd</b>"))
         self.assertFalse(self.w.notice.timer.isActive())  # it stays until it is read
         self.shot("failed")
         self.w.notice.pill.click()
@@ -336,6 +347,11 @@ class TestWindow(unittest.TestCase):
         self.assertEqual(self.log().count("root install broken"), 2)
         self.w.notice.shut.click()
         self.assertTrue(self.w.notice.isHidden())
+        self.open("Refused")
+        self.page.go.click()
+        self.wait()
+        self.assertEqual((self.w.notice.more, self.w.notice.pill.isHidden()), ("This app doesn't fit beside: chat", True))  # trying again would not help
+        self.w.notice.shut.click()
         self.open("Dismissed")
         self.page.go.click()
         self.wait()
@@ -345,6 +361,19 @@ class TestWindow(unittest.TestCase):
         self.page.go.click()
         self.wait()
         self.assertIn("couldn't be installed", self.w.notice.words)  # but it is one if no box can open
+        self.assertIn("question for your password", self.w.notice.more)
+
+    def test_a_failed_update_is_tried_again(self):
+        self.w.installed = {("flathub", "app/a.failing/x86_64/stable")}
+        self.w.updates, self.w.looked = ["app/a.failing/x86_64/stable"], True
+        self.open("Failing")
+        self.page.go.click()
+        self.wait()
+        self.until(lambda: not self.w.looking)
+        self.w.updates = ["app/a.Music/x86_64/stable"]  # even if the list says something else by now
+        self.w.notice.pill.click()
+        self.wait()
+        self.assertEqual((self.log().count("flathub update app/a.failing/x86_64/stable"), self.launched), (2, []))
 
     def test_queue_and_stop(self):
         self.open("Slow")
@@ -370,11 +399,80 @@ class TestWindow(unittest.TestCase):
         self.w.showMinimized()
         self.w.come("", "")
         self.assertFalse(self.w.isMinimized())
+        self.w.leaving = True  # it was closed while it installed something, and opened again before that was over
+        self.w.come("", "")
+        self.assertFalse(self.w.leaving)
         self.assertIn("single=True", (pathlib.Path(look.__file__).parents[3] / "bin/valcon-store").read_text())
 
     def test_another_app_asks_for_a_search(self):
         self.w.come("find=Slow")
         self.assertEqual((self.w.place(), self.w.find.text()), ("search", "Slow"))
+
+    def test_what_people_type(self):
+        for text in ("musci", "music app", "MUSIC!"):
+            self.type(text)
+            self.assertEqual(next(iter(self.cards()), None), "Music", text)
+        self.type("netflix")
+        self.assertIn("Open netflix.com", self.pills())
+
+    def test_a_tool_that_no_list_of_apps_has(self):
+        def ask(_w, argv, done):
+            done(["hydra", "chat", "hydra-gtk", "musci"] if argv[1] == "pkgnames" else [f"{argv[-1][1:-1]} - very fast network logon cracker"] if argv[-1] in ("^hydra$", "^musci$") else [])
+        with mock.patch.object(window.Window, "ask", ask):
+            self.type("hydra")
+            self.assertEqual(next(iter(self.cards())), "hydra")
+            self.assertNotIn("Nothing has this name.", self.words())
+            self.type("chat")
+            self.assertEqual(list(self.cards()).count("chat"), 0)  # the app has it already
+            self.type("musci")  # not a misspelled "music" then
+            self.assertEqual(list(self.cards()), ["musci"])
+            self.assertNotIn("Nothing is called", self.words())
+            self.type("hydra")
+            self.cards()["hydra"].pill.click()
+            self.wait()
+        self.assertIn("root install hydra", self.log())
+        self.assertEqual((self.w.notice.words, self.w.notice.more), ("hydra is ready", "It works in the terminal."))
+
+    def test_updates_without_the_internet(self):
+        offline = pathlib.Path(home.name) / "offline"
+        offline.touch()
+        self.addCleanup(lambda: offline.unlink(missing_ok=True))
+        self.w.installed = {("flathub", "app/a.Music/x86_64/stable")}
+        self.w.show_tab("Updates")
+        self.until(lambda: "can't be reached" in self.page.words)
+        self.assertNotIn("up to date", self.words())
+        offline.unlink()
+        self.w.show_tab("Discover")
+        self.w.show_tab("Updates")
+        self.until(lambda: "Update all" in self.pills())
+
+    def test_updates_that_nobody_can_look_for(self):
+        self.w.installed = {("flathub", "app/a.Music/x86_64/stable")}
+        self.w.updates, self.w.looking, self.w.looked = ["app/a.Music/x86_64/stable"], True, True
+        job = window.Job([])
+        job.answer = {"error": "Could not get lock"}
+        self.w.found_updates(job)
+        self.assertEqual(self.w.updates, ["app/a.Music/x86_64/stable"])  # what was known stays
+        self.w.updates = None
+        self.w.show_tab("Updates")
+        self.assertIn("Looking for updates didn't work. Another program", self.page.words)
+        self.until(lambda: "Update all" in self.pills())  # it looks again by itself
+        self.w.installed, self.w.looked = {("debian", "chat")}, False
+        self.w.show_tab("Updates")
+        self.w.show_tab("Updates")
+        self.assertNotIn("up to date", self.page.words)  # Debian's apps weren't looked at
+
+    def test_an_app_that_valcon_needs(self):
+        base = pathlib.Path(home.name)
+        (base / "part").write_text("chat plain valcon-tools")
+        gone = {"chat": ["Remv valcon-tools [1]", "Remv chat [1]"], "plain": ["Remv plain [1]"]}
+        self.w.installed = {("debian", "chat"), ("debian", "plain")}
+        with mock.patch.object(window, "PART_OF_VALCON", base / "part"), mock.patch.object(window.Window, "ask", lambda _w, argv, done: done(gone.get(argv[-1], []))):
+            self.open("Chat")
+            self.assertNotIn("Remove", self.pills())
+            self.w.back()
+            self.open("Plain")
+            self.assertIn("Remove", self.pills())
 
     def test_a_search_before_the_list_is_here(self):
         base = pathlib.Path(home.name)
@@ -388,6 +486,56 @@ class TestWindow(unittest.TestCase):
         job.answer = {"done": True}
         self.w.freshened(job)                # the whole list came
         self.assertIn("OpenRGB", self.cards())
+
+    def test_the_list_changes_under_a_page(self):
+        """A card must keep to its app, whatever number that has in the new list."""
+        base = pathlib.Path(home.name)
+        old = self.w.catalog.by_keys(["music", "chat"])
+        catalog.build(base / "new.db", [e for e in reversed(ENTRIES) if e["key"] != "chat"])
+        self.w.catalog = catalog.Catalog(base / "new.db")
+        self.assertEqual([(i.name, i.offers[0]["ref"]) for i in self.w.items(old)], [("Music", "app/a.Music/x86_64/stable")])
+
+    def test_the_first_start_without_the_internet(self):
+        with mock.patch.object(window.Window, "has_flathub", lambda _w: False):
+            self.w.fetch()
+            self.w.finish = lambda *_a: None
+            self.w.freshened(window.Job([]))
+            self.assertTrue(self.w.later.isActive())
+            self.type("chat")
+            self.assertFalse(self.w.fetching)  # it has just tried
+            with mock.patch.object(window.QTimer, "remainingTime", lambda _t: 0):
+                self.type("cha")
+            self.assertTrue(self.w.fetching)
+
+    def test_enter_opens_what_is_shown(self):
+        self.type("game")
+        first = self.page.grid.cards[0].item.key
+        with mock.patch.object(self.w, "search", side_effect=AssertionError):
+            self.w.first_result()
+        self.assertEqual((self.page.tab, self.w.item.key), ("app", first))
+
+    def test_a_long_name_stays_inside(self):
+        self.w.resize(look.px(620), look.px(480))
+        self.type("w" * 90)
+        pause(50)
+        self.assertLessEqual(self.page.widget().width(), self.page.viewport().width())
+
+    def test_a_damaged_package(self):
+        path = pathlib.Path(home.name) / "tool.deb"
+        path.write_text("<html>Not found</html>")
+        self.w.come(f"open={path}")
+        self.assertIn("This file is damaged", self.words())
+        self.assertNotIn("Windows", self.words())
+
+    def test_the_internet_goes_away(self):
+        self.open("Frozen")
+        go = self.page.go
+        go.click()
+        self.until(lambda: go.text() == "No internet")
+        self.assertTrue(go.stops)
+        self.until(lambda: go.text() == "30 %")
+        self.wait()
+        self.assertEqual(self.w.notice.words, "Frozen is ready")
 
     def test_a_double_click_does_not_stop(self):
         self.open("Slow")
@@ -429,6 +577,25 @@ class TestWindow(unittest.TestCase):
         self.wait()
         self.assertIn("root remove chat", self.log())
         self.assertEqual(self.w.notice.words, "Chat is removed")
+
+    def test_remove_an_app_that_is_open(self):
+        self.w.installed = {("flathub", "app/a.unsaved/x86_64/stable")}
+        self.open("Open one")
+        self.pill("Remove").click()
+        self.pill("Yes, remove it").click()
+        self.wait()
+        self.assertEqual((self.w.notice.words, self.w.notice.pill.text()), ("Open one is still open", "Remove it anyway"))
+        self.w.notice.pill.click()
+        self.wait()
+        self.assertEqual(self.w.notice.words, "Open one is removed")
+        self.assertIn("flathub remove --close app/a.unsaved/x86_64/stable", self.log())
+
+    def test_an_app_that_does_not_start(self):
+        self.open("Failing")
+        LAUNCH(self.w, self.w.item, self.w.item.offers[0])
+        self.assertEqual(self.w.notice.words, "Opening Failing")
+        self.until(lambda: self.w.notice.words == "Failing didn't start")
+        self.assertEqual((self.w.notice.more, self.w.notice.pill.text()), ("no runtime", "Try again"))
 
     def test_closing_finishes_the_work(self):
         self.open("Short")
@@ -492,7 +659,8 @@ class TestWindow(unittest.TestCase):
                     self.w.come("open=/nowhere/part.stl")
                     self.assertIn(says, page().words)
             self.w.come("open=mailto:<b>me</b>@example.org")
-            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again.")
+            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again."
+                                           " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps.")
             self.assertFalse([b for b in page().findChildren(look.Pill) if "Inspect" in b.text()])
             self.w.come("open=/nowhere/letter.exe")
             self.assertIn("for Windows", page().words)
@@ -532,6 +700,17 @@ class TestWindow(unittest.TestCase):
             self.w.come(page)
             self.assertEqual(self.w.stack.currentWidget().installer, "")
 
+    def test_start_an_app_for_windows(self):
+        for known, words in (({"programs": [{"name": "A"}]}, ["start", "a" * 24, "0"]), ({"alone": True, "file": "/x/a.exe"}, ["start", "a" * 24, "0"]),
+                             ({"file": "/x/a.exe"}, ["open", "/x/a.exe"])):
+            app = mock.Mock(key="a" * 24, known=known, first=0)
+            with mock.patch.object(window.for_windows, "App", return_value=app), mock.patch.object(window.QProcess, "startDetached") as start, \
+                    mock.patch.dict(os.environ):
+                os.environ.pop("VALCON_CLIENT", None)
+                LAUNCH(self.w, mock.Mock(**{"name": "A"}), {"source": "windows", "ref": "a" * 24})
+            command, arguments = start.call_args[0]
+            self.assertEqual((command, arguments[-len(words) - 1:]), ("/usr/bin/systemd-run", ["/usr/bin/valcon-windows", *words]))
+
     def test_run_a_program_for_windows(self):
         """Opening a program itself: what the store says and offers, and that it gets Windows support first."""
         place = pathlib.Path(home.name) / "Games/One/Thing.exe"
@@ -548,17 +727,23 @@ class TestWindow(unittest.TestCase):
             self.pill("Run it").click()
             self.until(lambda: started)
             self.assertEqual(self.log(), ["windows add"])
-            self.assertEqual(started[0][1][-2:], ["open", str(place)])
+            self.assertEqual(started[0][1][-4:], ["open", "--key", window.windows_file.key(place), str(place)])
             (place.parent / "Thing_Data").mkdir()
             self.w.come(f"open={place}")
             self.assertIn("“Thing_Data” beside it", said())
             self.assertEqual(self.pills(), ["Run it", "Inspect this file"])
-            with mock.patch.object(window.support, "ready", lambda: pathlib.Path("/x")):
+            with mock.patch.object(window.support, "ready", lambda proton=False: None if proton else pathlib.Path("/x")):
                 started.clear()
                 self.pill("Run it").click()
-                self.assertEqual(started[0][1][-3:], ["open", "--with-folder", str(place)])
+                self.assertEqual(started[0][1][-5:], ["open", "--key", window.windows_file.key(place), "--with-folder", str(place)])
                 app = window.for_windows.App(window.windows_file.key(place))
                 app.place.mkdir(parents=True)
+                app.save(proton=True)   # it did not run in Wine
+                self.w.come(f"open={place}")
+                self.assertIn("Proton is 599 MB", said())
+                started.clear()
+                self.pill("Run it with Proton").click()
+                self.assertEqual(started[0][1][-6:], ["open", "--with", "proton", "--key", window.windows_file.key(place), str(place)])
                 app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])
                 self.w.come(f"open={place}")
                 self.assertEqual(self.pills(), ["Open Good <b>App</b>", "Install it again", "Inspect this file"])
@@ -568,6 +753,14 @@ class TestWindow(unittest.TestCase):
                 self.assertIn("Windows support", self.cards())
                 self.w.open_app(self.cards()["Good <b>App</b>"].item)
                 self.assertIn("Remove", self.pills())
+                # What runs it is the user's choice.
+                self.w.show_about()
+                self.pill("Open it with Proton from now on").click()
+                self.until(lambda: "Open it with what Valcon chooses from now on" in self.pills())
+                self.shot("windows-proton")
+                self.assertEqual(window.for_windows.App(app.key).known["choice"], "Proton")
+                self.pill("Open it with what Valcon chooses from now on").click()
+                self.until(lambda: "Open it with Proton from now on" in self.pills())
                 self.w.start_removing(self.w.item, self.w.item.offers[0])
                 self.wait()
                 self.assertEqual(self.log()[-1], f"windows remove {app.key}")
@@ -579,6 +772,67 @@ class TestWindow(unittest.TestCase):
                 self.w.come(f"open={place}")
                 self.assertIn("<b>This game. It needs Windows.", said())
                 self.assertEqual(self.pills(), ["See how to play it", "Inspect this file"])
+
+    def test_a_program_downloaded_for_linux(self):
+        """An AppImage, a package and things for other systems: what the store says and offers, and what the buttons start."""
+        place = pathlib.Path(home.name) / "Downloads"
+        place.mkdir(exist_ok=True)
+        app, started = b"\x7fELF\2\1\1\0AI\2".ljust(18, b"\0") + b"\x3e\0" + bytes(100), []
+
+        def come(name, data):
+            (place / name).write_bytes(data)
+            self.w.come(f"open={place / name}")
+            return self.page.words
+        with mock.patch.object(window.QProcess, "startDetached", lambda *words: started.append(words)), \
+                mock.patch.object(window, "PACKAGE", ["/usr/bin/env", sys.executable, str(FAKE), "package"]):
+            said = come("GIMP-3.0-x86_64.AppImage", app)
+            self.assertIn("keeps it up to date", said)
+            self.assertEqual((list(self.cards()), self.pills()), (["GIMP"], ["Install", "Run it", "Run it with your files", "Inspect this file"]))
+            self.shot("appimage")
+            self.pill("Run it").click()
+            self.pill("Run it with your files").click()
+            self.assertEqual([[*s[1][-5:-3], *s[1][-2:-1]] for s in started], [["open", "--key", "--apart"], ["open", "--key", "--with-my-files"]])
+            said = come("Unheard_1.0.AppImage", app)
+            self.assertNotIn("up to date", said)
+            self.assertEqual(self.cards(), {})
+            for name, data, words in (("gimp.rpm", b"\xed\xab\xee\xdb", "Fedora"), ("Gimp.apk", b"PK\3\4", "Android")):
+                self.assertIn(words, come(name, data))
+                self.assertEqual((list(self.cards()), self.pills()), (["GIMP"], ["Install", "Inspect this file"]))
+            ref = "[Flatpak Ref]\nName=a.Music\nUrl=https://{}/repo/\n"
+            come("music.flatpakref", ref.format("dl.flathub.org").encode())
+            self.assertEqual(list(self.cards()), ["Music"])
+            self.assertIn("comes from evil.example", come("music.flatpakref", ref.format("evil.example").encode()))
+            self.assertEqual(self.cards(), {})
+            self.assertIn("damaged", come("x.deb", b"!<arch>\ndebian-binary   "))
+            self.assertEqual(self.pills(), ["Inspect this file"])
+            with mock.patch.object(window.linux_file, "package", lambda path: {"package": "good<b>tool", "version": "1.0"}):
+                self.assertIn("installs good<b>tool 1.0", come("x.deb", b"!<arch>\ndebian-binary   "))
+                self.shot("deb")
+                with mock.patch.object(window.for_linux, "remember") as remember:
+                    self.pill("Install this file").click()
+                    self.wait()
+                    remember.assert_called_with("good-tool")
+                self.assertEqual(self.log()[-1], f"package {place / 'x.deb'} {window.for_linux.key_of(place / 'x.deb')}")
+        # They are among the user's apps, and can be removed there.
+        mine = window.for_linux.App("a" * 24)
+        mine.place.mkdir(parents=True)
+        mine.save(worked=True, name="Good App")
+        with mock.patch.object(window.for_linux, "packages", lambda: {"good-tool": None}), \
+                mock.patch.object(window, "LINUX", [sys.executable, str(FAKE), "linux"]):
+            type(self.w).read_installed(self.w)
+            self.w.show_tab("Updates")
+            self.w.open_app(self.cards()["good-tool"].item)
+            self.w.toggle_about()
+            self.assertIn("From a package file", self.words())
+            self.w.start_removing(self.w.item, self.w.item.offers[0])
+            self.wait()
+            self.assertEqual(self.log()[-1], "root remove good-tool")
+            self.w.show_tab("Updates")
+            self.w.open_app(self.cards()["Good App"].item)
+            self.assertIn("Remove", self.pills())
+            self.w.start_removing(self.w.item, self.w.item.offers[0])
+            self.wait()
+            self.assertEqual(self.log()[-1], f"linux remove {mine.key}")
 
     def test_lights_need_the_system_too(self):
         """An app for lights gets its access with the install, and loses it when it goes."""

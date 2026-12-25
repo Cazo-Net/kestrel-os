@@ -54,6 +54,21 @@ class Waiting(unittest.TestCase):
         self.apt("", "E: Something about 6.12")      # its trouble is no reason to call the updates failed
         self.assertEqual(self.asked, 2)
 
+    def test_the_older_linux_comes_after_a_failed_update_too(self):
+        self.admin["updates"].__globals__["OLDER_LINUX"] = "/bin/true"     # it may make room for the next try
+        with self.assertRaisesRegex(SystemExit, "^E: No space left"):
+            self.apt("E: No space left", "")
+        self.assertEqual(self.asked, 2)
+
+    def test_an_update_that_was_cut_off_is_finished_first(self):
+        with tempfile.TemporaryDirectory() as journal:
+            self.admin["updates"].__globals__.update(JOURNAL=journal, OLDER_LINUX="/nothing")
+            self.apt("")
+            self.assertEqual(self.asked, 1)
+            pathlib.Path(journal, "0003").touch()
+            self.apt("", "")     # dpkg --configure and apt
+            self.assertEqual(self.asked, 3)
+
     def test_gives_up_in_plain_words(self):
         with self.assertRaisesRegex(SystemExit, "^Another program is still installing something"):
             self.apt(TAKEN[0])
@@ -76,6 +91,24 @@ class Waiting(unittest.TestCase):
             self.assertFalse(updates.in_use())
             fcntl.lockf(lock, fcntl.LOCK_EX)
             self.assertTrue(updates.in_use())
+
+
+class Restart(unittest.TestCase):
+    def test_a_library_that_is_newer_than_the_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            info, asked = pathlib.Path(folder), pathlib.Path(folder) / "reboot-required"
+            with mock.patch.multiple(updates, INFO=info, RESTART=asked):
+                self.assertFalse(updates.restart())
+                (info / "tree.list").touch()             # a program that needs no restart
+                library = info / "libssl3t64:amd64.list"
+                library.touch()
+                self.assertTrue(updates.restart())
+                os.utime(library, (0, 0))                # from before this start
+                self.assertFalse(updates.restart())
+                os.utime(library, (2 ** 32, 2 ** 32))    # the clock was wrong then
+                self.assertFalse(updates.restart())
+                asked.touch()                            # a new Linux
+                self.assertTrue(updates.restart())
 
 
 if __name__ == "__main__":

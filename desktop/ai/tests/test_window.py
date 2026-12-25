@@ -30,6 +30,7 @@ PATH_OF = config.model_path  # the real one, for a test that looks at files
 class Scripted:
     """Stands in for the model server."""
     answers, slow = [], 0
+    note = place = ""
 
     def __init__(self, *args):
         self.stopped = False
@@ -37,6 +38,12 @@ class Scripted:
     def wait(self, progress=lambda percent: None):
         progress(40)
         return self
+
+    def means(self, question, asked):
+        return 0
+
+    def fits(self, question, title, text):
+        return 0
 
     def chat(self, messages, tools=None, on_text=None, max_tokens=0, thinking=False):
         if max_tokens == 1:  # reading the instructions
@@ -54,6 +61,9 @@ class Scripted:
     def stop(self):
         self.stopped = True
 
+    def halt(self):
+        self.stopped = True
+
     def close(self):
         pass
 
@@ -66,7 +76,7 @@ class WindowTest(unittest.TestCase):
     def start(self, *answers, slow=0):
         Scripted.answers, Scripted.slow = list(answers), slow
         settings = {"name": "Valcon AI", "model": "standard", "context": 12288, "threads": 0, "effort": "medium",
-                    "rate_limit": 50, "tool_timeout": 60, "free_memory": 10}
+                    "rate_limit": 50, "tool_timeout": 60, "free_memory": 10, "graphics_card": False}
         for p in (mock.patch.object(window, "Model", Scripted), mock.patch.object(config, "model_path", lambda n: pathlib.Path("x")),
                   mock.patch.object(config, "template_path", lambda n: None),
                   mock.patch.object(config, "model_title", lambda n, key="title": "Qwen3 4B")):
@@ -261,6 +271,61 @@ class WindowTest(unittest.TestCase):
         w.toggle_settings()
         self.assertIs(w.pages.currentWidget(), w.start_page)
         self.assertIs(w.worker, first)          # nothing that needs the model to load again
+
+    def test_leaving_the_settings_does_not_wait_for_the_old_model(self):
+        w = self.start((None, "One."), slow=1.5)
+        self.until(lambda: "Local" in w.status.text())
+        first, w.worker.chat.space.stop = w.worker, lambda: None
+        w.input.setText("First")
+        w.send()
+        self.until(lambda: w.busy)
+        w.open_settings()
+        w.settings["context"] = 4096
+        begun = time.monotonic()
+        w.close_settings()
+        self.assertLess(time.monotonic() - begun, 0.5)
+        self.assertTrue(first.isRunning())
+        self.assertFalse(w.worker.isRunning())  # never two models in the memory
+        self.until(lambda: "Local" in w.status.text())
+        self.assertFalse(first.isRunning())
+
+    def test_a_fault_in_one_question_does_not_end_the_work(self):
+        w = self.start((None, "Two."))
+        self.until(lambda: "Local" in w.status.text())
+        with mock.patch("traceback.print_exc"):
+            w.do(lambda: {}["missing"])
+            self.until(lambda: not w.busy)
+        self.assertIn("did not work", self.words(w))
+        self.ask(w, "Second")
+        self.until(lambda: "Two." in self.words(w))
+
+    def test_try_again_stays_when_the_model_does_not_start(self):
+        with mock.patch.object(Scripted, "wait", side_effect=ModelError("Not enough memory.")):
+            w = self.start()
+            self.until(lambda: "not running" in self.words(w))
+        w.clear()
+        w.do(lambda: None)
+        self.assertFalse(w.busy)
+        self.assertIn("not running", self.words(w))
+        w.again.click()
+        self.until(lambda: "Local" in w.status.text())
+        self.assertTrue(w.clear_action.isEnabled())
+
+    def test_the_graphics_card(self):
+        w = self.start()
+        self.until(lambda: "Local" in w.status.text())
+        w.open_settings()
+        self.assertFalse(w.settings_page.card.isChecked())
+        self.assertIn("As much of the model as fits", w.settings_page.card_row.note.text())
+        with mock.patch("valcon_ai.card.missing", lambda: "The part for graphics cards is not installed."):
+            w.settings_page.card.click()
+        self.assertIn("not installed", w.settings_page.card_row.note.text())
+        self.assertIs(config.load([config.USER])["graphics_card"], True)
+        first = w.worker
+        with mock.patch.object(Scripted, "note", "The model runs on the processor."):
+            w.close_settings()
+            self.assertIsNot(w.worker, first)
+            self.until(lambda: "runs on the processor" in self.words(w))
 
     def test_clear(self):
         w = self.start((None, "One."))

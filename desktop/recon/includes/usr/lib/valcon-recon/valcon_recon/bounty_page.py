@@ -81,7 +81,7 @@ class Asker(QThread):
         try:
             self.answered.emit(self.ask(), None)
         except (platforms.PlatformError, ScopeError) as e:
-            self.answered.emit(None, clean(str(e)))
+            self.answered.emit(None, clean(surface.reason(e)))
 
 
 class Start(QWidget):
@@ -235,7 +235,7 @@ class Start(QWidget):
         try:
             return platform.saved() is not None
         except platforms.PlatformError as e:
-            self.say(clean(str(e)))
+            self.say(clean(surface.reason(e)))
             return False
 
     def choose_platform(self, platform):
@@ -330,7 +330,7 @@ class Start(QWidget):
             try:
                 p.save(*(f.text() for f in fields))
             except (platforms.PlatformError, OSError) as e:
-                self.say(clean(str(e)))
+                self.say(clean(surface.reason(e)))
                 return
             self.choose_platform(p)
         fields[-1].returnPressed.connect(save)
@@ -433,7 +433,7 @@ class Start(QWidget):
         try:
             self.review(self.described(how()))
         except (ScopeError, OSError) as e:
-            self.say(clean(str(e)))
+            self.say(clean(surface.reason(e)))
 
     # One program
 
@@ -449,7 +449,7 @@ class Start(QWidget):
         try:
             plan = bounty.sort_out(program.entries)
         except ScopeError as e:
-            self.say(clean(str(e)))
+            self.say(clean(surface.reason(e)))
             return
         self.say("")
         self.program, self.plan, self.before = program, plan, bounty.known(self.home, program)
@@ -537,7 +537,8 @@ class Start(QWidget):
         self.chosen = label("", "muted")
         self.go = button("Use this scope and open" if known else "Start this bounty", lambda: self.create(False), main=True)
         self.seal = button("Start in a sealed workspace", lambda: self.create(True))
-        self.seal.setToolTip("Client mode: everything for this program stays in an encrypted workspace of its own.")
+        self.seal.setToolTip("Client mode: everything for this program stays in a sealed workspace of its own. "
+                             "Only disk encryption protects its files on this computer.")
         add(ui.Card(label("Ready?" if not known else "Go on", "heading"), self.chosen,
                     label("Header, if the program asks for one", "small"), self.header, label("Speed that it allows", "small"), self.rate, self.wrong,
                     self.go, self.seal, label("Nothing is scanned yet. Valcon asks you first.", "small"), gap=9, warm=.06))
@@ -572,7 +573,7 @@ class Start(QWidget):
             folder = bounty.begin(self.home, self.program, self.plan, [t for t, b in self.boxes.items() if b.isChecked()],
                                   self.header.text(), self.rate.value())
         except (ScopeError, OSError, Busy) as e:
-            self.wrong.setText(clean(str(e)))
+            self.wrong.setText(clean(surface.reason(e)))
             self.wrong.show()
             return
         self.fresh.pop(folder, None)
@@ -628,7 +629,7 @@ class Start(QWidget):
                 try:
                     found[folder] = platform.program(number) if key else f"Connect {platform.title} to look for changes"
                 except (platforms.PlatformError, ScopeError) as e:
-                    found[folder] = clean(str(e))
+                    found[folder] = clean(surface.reason(e))
             return found
 
         def then(found):
@@ -651,7 +652,7 @@ class Start(QWidget):
                 try:
                     found += [(p, r) for r in p.reports()]
                 except platforms.PlatformError as e:
-                    problems.append(clean(str(e)))
+                    problems.append(clean(surface.reason(e)))
             return found, problems
 
         def then(answer):
@@ -731,7 +732,7 @@ class Start(QWidget):
             titles += [r.title for platform, r in self.sent or [] if p and (platform.key, r.program) == (p["key"], p["number"]) and r.number != draft.sent]
             self.editor.open(folder, draft, titles)
         except (ScopeError, OSError) as e:
-            self.say(clean(str(e)))
+            self.say(clean(surface.reason(e)))
             return False
         self.guest = guest
         self.say("")

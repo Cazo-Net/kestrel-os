@@ -48,6 +48,12 @@ the next Debian. `../common/archives/valcon-linux.pref` limits apt to them:
   updates, because fixes for these parts arrive only there. Debian's security team doesn't look after
   backports, so a fix can take days or weeks longer than for Debian 13's own kernel. A new version can also be a
   larger step, such as from 7.3 to 7.4.
+- **Old versions.** Two versions of the newest Linux and one 6.12 stay, always with the running one. Older ones are
+  removed. That is about 0.5 GB of the 2 GB in `/boot`, and up to 0.9 GB while a new version comes. If an update has no room
+  or the power goes, the start menu goes on with the newest Linux that is complete. The next updates finish it,
+  and a message says so if they can't.
+- **Nothing else from the backports.** What Valcon has from Debian 13 stays there, also when an automatic update fails or is held
+  back. At the login, "updates could not be installed automatically" only counts what is really held back.
 - **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, for a
   computer where the newest one doesn't work. After the automatic updates, and after **Install updates** in Valcon Settings,
   `/usr/lib/valcon/older-linux` puts Debian's newest 6.12 in the place of the one before it. If you remove it, it stays away. The live image has it too, as **Older Linux**. Undo for updates brings back the kernel from before an
@@ -108,7 +114,15 @@ reach a computer only with an update of Valcon. To make the list again:
     graphics/pin-nvidia-580.py > graphics/includes/usr/share/valcon-graphics/nvidia-580.list
 
 This driver refuses to sleep unless its own services tell it first, and NVIDIA's packages leave those
-off. `nvidia-580-sleep.conf` turns them on. The newer driver doesn't need them.
+off. `nvidia-580-sleep.conf` turns them on, and two more files do so for hibernation. There is none for hybrid
+sleep, so that is off with this driver. The newer driver doesn't need them.
+
+### A laptop's second card on battery
+
+NVIDIA's driver switches an idle card off by itself only from the RTX 30 on. On a laptop with a GTX 16 or RTX 20,
+Valcon adds `nvidia-battery.conf`, which asks the driver for the same. The laptop's firmware must support it, or the
+driver ignores it. `cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` says `suspended` while the card is off;
+the address can differ. This was read in the driver's code and never tried on a laptop.
 
 ## When something goes wrong
 

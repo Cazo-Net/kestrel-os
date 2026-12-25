@@ -5,7 +5,7 @@ Boots through the ISO's own GRUB menu, picks the serial console entry, waits for
 Plasma session, checks it over the serial console, takes screenshots of the real virtual
 display and powers off. No host disk is attached. Results go to tests/results/.
 """
-import argparse, json, os, pathlib, re, shlex, socket, subprocess, sys, tempfile, time
+import argparse, base64, json, os, pathlib, re, shlex, socket, subprocess, sys, tempfile, textwrap, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 TOP = HERE.parent.parent
@@ -254,6 +254,7 @@ def main():
         extra = {unit.removesuffix(".service") for unit in out.split()} - expected
         check("Only known services run in the background", rc == 0 and not extra, " ".join(sorted(extra)))
         # These would take the processor away from the login screen. A Debian update can move them back.
+        # An installed system has eight: automatic updates are off in the live system.
         rc, out = vm.run("systemctl is-active valcon-background.target firewalld; ls /etc/systemd/system/valcon-background.target.wants | wc -l; "
                          "ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/graphical.target.wants"
                          " | grep -E 'ModemManager|accounts|e2scrub|power-prof|switcheroo|thermald|udisks|unattended'")
@@ -278,6 +279,8 @@ def main():
         rc, out = vm.run("PATH=$PATH:/usr/sbin; for c in ssh man kcalc haruna mkfs.exfat mkfs.ntfs; do command -v $c || echo missing $c; done;"
                          " fc-list :lang=zh family | grep -q CJK || echo missing Chinese font; ls /usr/share/hunspell/en_US.dic")
         check("Everyday basics are installed", rc == 0 and "missing" not in out, out.replace("\n", "; "))
+        rc, out = vm.run("grep '^x-scheme-handler/mailto=' /usr/share/applications/mimeinfo.cache")
+        check("Firefox and GTK apps know which app opens what", "valcon-store.desktop" in out, out)
         rc, out = vm.run("sudo -n ss -tulnH")
         check("No program accepts network connections", rc == 0 and not out, out)
         rc, out = vm.run("nmcli -t -f DEVICE,STATE device; ip -4 -br addr show scope global; ping -c1 -W5 10.0.2.2")
@@ -482,6 +485,19 @@ def main():
         vm.screenshot("performance")
         rc, out = vm.run("valcon-desktop performance on >/dev/null; valcon-desktop performance off >/dev/null" + state)
         check("Performance mode puts the settings back", out == before, out.replace("\n", "; "))
+
+        # What small programs load when they open. The script goes over the serial line in short pieces.
+        vm.key("shift")
+        vm.run("rm -f /tmp/start.b64")
+        for piece in textwrap.wrap(base64.b64encode((HERE / "start_session.py").read_bytes()).decode(), 1000):
+            vm.run(f"echo {piece} >> /tmp/start.b64")
+        rc, out = vm.run("base64 -d /tmp/start.b64 > /tmp/start_session.py && systemd-run --user --quiet --pipe --wait"
+                         " python3 /tmp/start_session.py 2>/tmp/start.err", 900)
+        for line in out.splitlines():
+            if line.startswith("{"):
+                found = json.loads(line)
+                check(found["check"], found["passed"], found["detail"])
+        check("The look at what programs load came to its end", rc == 0, "" if rc == 0 else vm.run("tail -4 /tmp/start.err")[1][-300:])
 
         # A job that was started by a timer stands in for a running backup.
         quiet = "systemctl --user is-active valcon-quiet.service"

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Open with Valcon
+Comment=Run or install a downloaded program, or find the same app in the store
+TryExec=/usr/bin/valcon-open
+Exec=/usr/bin/valcon-open %f
+Icon=valcon-store
+NoDisplay=true
+# Its window belongs to another program, so the hopping icon beside the pointer would stay for 20 seconds.
+StartupNotify=false
+# /etc/xdg/mimeapps.list puts it before Ark, which would show what is packed inside. KDE no longer reads InitialPreference.
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.flatpak.ref;application/vnd.snap;application/vnd.android.package-archive;application/x-apple-diskimage;
+Categories=Qt;System;

@@ -5,9 +5,12 @@ knows. The hunter says how the bug works and what it is good for, because no sca
 """
 import datetime
 import difflib
+import html
 import json
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
+from urllib.parse import unquote
 
 from valcon_ai.scope import ScopeError, Target, matches, parse_host
 from valcon_ai.text import clean, line
@@ -20,11 +23,47 @@ FOLDER, PICTURES = "reports", "screenshots"
 SEVERITIES = ["critical", "high", "medium", "low"]
 LONGEST = {"bugcrowd": 25_000, "bugcrowd-eu": 25_000}      # characters that the platform's form takes
 # What must not go to anyone: keys and sessions, which a copied request often holds. (what it is, how it looks)
-SECRETS = [("a cookie", re.compile(r"^\s*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
+SECRETS = [("a cookie", re.compile(r"^[^\S\n]*(?:set-)?cookie\s*:\s*\S", re.I | re.M)),
            ("a login header", re.compile(r"\bauthorization\s*:\s*(?:basic|bearer|token|digest)\s+[A-Za-z0-9._~+/=:-]{8,}", re.I)),
            ("a token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
-           ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{10,}")),
-           ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"))]
+           ("an access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bsk_live_[A-Za-z0-9]{16,}|\bxox[abeoprs]-[A-Za-z0-9-]{10,}|\bxapp-[A-Za-z0-9-]{10,}"
+                                      r"|\bgithub_pat_\w{20,}|\bgl[a-z]{2,6}-[\w-]{16,}|\bsk-[\w-]{20,}|\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_\w{16,}|\bnpm_[A-Za-z0-9]{30,}"
+                                      r"|\bpypi-[\w-]{30,}|\bAIza[\w-]{30,}|\bGOCSPX-[\w-]{20,}|\bSG\.[\w-]{16,}\.[\w-]{16,}|\bhf_[A-Za-z0-9]{30,}|\bdckr_pat_[\w-]{20,}"
+                                      r"|\bhooks\.slack\.com/(?:services|workflows)/[\w/-]{10,}|\bdiscord(?:app)?\.com/api/webhooks/[\w/-]{10,}")),
+           ("a password hash", re.compile(r"[$](?:[1-7y]|2[abxy]|P|H|S|apr1|scrypt|argon2\w*|pbkdf2[\w-]*|krb5\w*)[$][^\s\"':]{8,}|\{(?:s?sha\d*|s?md5|crypt|pbkdf2[\w-]*)\}[\w+/=$.]{8,}"
+                                          r"|\bscram-sha-\d+[$][^\s\"']{8,}|\bpbkdf2_\w+[$][^\s\"']{8,}", re.I)),
+           (MAYBE := "what can be a password hash", re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", re.I)),     # or a number of something else
+           ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)"))]
+# A setting with a password or key, as in a file that a server gave away. A value of stars is covered already. A value without
+# quotes ends with its line, because a password can hold any character. In a web address it ends with the next part.
+NAME = r"""(?:passw(?:or)?d|passphrase|(?:(?<![a-z])|db|user|root|admin|mail|smtp)pass(?![a-z])|pwd(?!\s*=\s*/)|secret|token|(?:api|app|access|private|encryption)[_-]?key)[\w-]{0,40}"""
+BLOCK, PART, QUOTED, QUERY, ELEMENT, BARE, LOGIN = VALUES = [re.compile(x, re.I) for x in (
+    # name: | with the value in the lines below, which stand further in
+    rf"""(?m:^)((?P<in>[^\S\n]*)(?:- )?\\?["']?[\w.-]{{0,99}}?{NAME}\\?["']?[^\S\n]*:[^\S\n]*[|>][^\n]*\n)(?P=in)[^\S\n]+\S[^\n]*(?:\n(?:[^\S\n]*\n)*(?P=in)[^\S\n]+\S[^\n]*)*""",
+    # a part of a form that is sent in parts: the value stands below an empty line
+    rf"""(\bform-data;[^\n]{{0,200}}?\bname=\\?["']?[\w.\[-]{{0,40}}?{NAME}\]?\\?["']?[^\n]*\n(?:[^\r\n]+\r?\n)*\r?\n)(?!\*+\r?(?:\n|$))(?:(?!\r?\n--)[\s\S])+""",
+    # name = "value", "name": "value", 'name' => 'value', ['name'] = 'value', define('name', 'value'), name="..." value="..."
+    rf"""({NAME}(?:\\?["']\]?)?\s*(?:=>|:=|[:=]|(?<=["'])\s*,|(?<=["'])\s*\bvalue\s*=)\s*(\\?["']))(?!\*+(?:\2|\n|$))(?:\2\2|(?!\2)(?:\\.|[^\n]))+""",
+    rf"""([?&][\w.%\[-]{{0,40}}?{NAME}(?:\]|%5D)?=)(?!\*+(?:[\s"'#&]|$))[^\s"'#&]+""",
+    rf"""(<[\w:.-]{{0,40}}?{NAME}>)(?!\*+<)[^<\n]+""",
+    rf"""((?<![?&\w.-])[\w.-]{{0,99}}?{NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=|[:=])[^\S\n]*)(?!\*+(?:[\s"'),;}}]|&[\w.%\[\]-]+=|$))(?!\\?["'])[^\s][^\n]*""",
+    r"""(\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@\[]*:)(?!\*+@)(?!\d{1,5}(?:[/"',?#)\s]|$))[^\s"<>]+(?=@)""")]
+# In a form, "&" ends a value. Not so after a colon. pwd is a password there, never a folder.
+AFTER_COLON = re.compile(rf"""({NAME}(?:\\?["']\]?)?[^\S\n]*(?:=>|:=?)[^\S\n]*)(?!\*+(?:[\s"'),;}}@&]|$))(?!\\?["'])[^\s][^\n]*""", re.I)
+FIELD = re.compile(rf"""({NAME.replace(r"(?!\s*=\s*/)", "")}[\w.%\[\]-]*\s*=).+""", re.I)
+SECRETS += [("a password or key", look) for look in VALUES]
+
+# The patterns above miss some forms, whatever they are. So this one only finds the lines that a person has to look at, and is broad on purpose:
+# a word for something secret, without asking what follows, and stars, which can also have replaced too little or too much.
+LOOK = re.compile(r"""\*{4}|(?<!by)(?<!com)pass(?!ed\b|es\b|ing\b|ive|age|enger|port)|(?:kenn|pass)wort|contrase|senha|parola|mot[ ]de[ ]passe|пароль|كلمة[ ](?:ال)?(?:مرور|سر)|密码|パスワード|비밀번호
+    |pwd|psk|\bpin\b|\botp\b|secret|token|credential|\bcreds?\b|key\W{0,8}[:=]|[_-]key|(?:api|access|private|encryption)[ ]?key|cookie|sess(?:ion)?[ _-]?id|bearer|jwt
+    |authori[sz]ation|\bauth\b|auth[_-]|\bhash|\bsalt\b|signature|\bsig=|community|[$][\w-]{1,12}[$]|\bAKIA|\bAIza|\beyJ|\bbasic\s+[\w+/=]{6}
+    |(?<![a-z])(?:pw|pswd|mdp|clave)(?![a-z])|(?<![0-9a-f])[0-9a-f]{32}
+    |scram-sha|\{s?(?:sha|md5)|\{crypt|github_pat|\bgl[a-z]{2,6}-\w|\bsk-\w|\b[rs]k_\w|\bnpm_\w|webhook|hooks[.]slack
+    |(?<!\S)(?:-u|--user|--proxy-user)\b|(?<!\S)-p[^\s\d]|[^\s/:@]{1,60}[:/][^\s/@]{1,200}@|//[^\s/@]{1,200}@""", re.I | re.X)
+# Most keys are long and mix digits, large and small letters. This also finds those of a service that nobody listed here.
+PICTURED = re.compile(r"(\bdata:image/[\w.+-]{1,20};base64,)([\w+/=]{40,})", re.I)      # a page's source can hold thousands of such lines
+RANDOM = re.compile(r"(?<!\w)(?=\w*[0-9])(?=\w*[A-Z])(?=\w*[a-z])\w{20,}")
 
 
 @dataclass
@@ -95,9 +134,76 @@ def delete(folder, d):
 def from_issue(i):
     """A report that begins with what a scan reported. It still lacks what only the hunter can say."""
     steps = f"1. Open {i['at']}\n2. "
-    shown = "\n".join(i["shown"])
+    shown = mask("\n".join([*i["shown"], *i.get("matched", [])]))
     return Draft(title=line(f"{i['title']} on {i['host']}", 200), target=i["at"], severity=i["severity"] if i["severity"] in SEVERITIES else "",
                  summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
+
+
+def held(text):
+    """The kinds of secrets that a text seems to hold."""
+    return list(dict.fromkeys(what for what, look in SECRETS if look.search(text)))
+
+
+def alike(one, two):
+    """Whether two paragraphs look like entries of the same list."""
+    begins = [p[0].strip()[0] for p in (one, two)]
+    return len(one) == len(two) and (begins[0] == begins[1] if not all(c.isalnum() for c in begins) else max(len(x.split()) for x in one + two) < 4)
+
+
+def to_look_at(text):
+    """The lines of a text that can hold something secret, each with what stands below it, up to the next empty line. If that is less than three lines, the next paragraph too,
+    and those after it that look the same, because a list can have an empty line after each entry.
+    """
+    text = PICTURED.sub(lambda m: f"{m[1]}[{len(m[2])} characters of a picture]", text)
+    lines, found = text.split("\n"), set()
+    parts, start = [], None       # where each paragraph begins and ends
+    for n, row in enumerate([*lines, ""]):
+        if row.strip():
+            start = n if start is None else start
+        elif start is not None:
+            parts.append((start, n))
+            start = None
+    ends = list(range(len(parts)))      # with which paragraph the list of each one ends
+    for k in reversed(ends[:-1]):
+        if alike(lines[slice(*parts[k])], lines[slice(*parts[k + 1])]):
+            ends[k] = ends[k + 1]
+    part, last = 0, 0
+    for _, look in SECRETS:      # these also know keys that no word tells
+        for m in look.finditer(text):
+            first = text.count("\n", 0, m.start())
+            found.update(range(first, first + m[0].count("\n") + 1))
+    for n, row in enumerate(lines):
+        # also as a browser or a server reads it: &quot;password&quot;, p%61ssword, and letters that only look like others
+        if any(LOOK.search(unicodedata.normalize("NFKC", x)) or RANDOM.search(x) for x in dict.fromkeys((row, html.unescape(row), unquote(row), unquote(html.unescape(row))))):
+            while parts[part][1] <= n:
+                part += 1
+            below, to = parts[part][1] - n - 1, part
+            while below < 3 and to + 1 < len(parts):
+                to += 1
+                below += parts[to][1] - parts[to][0]
+            to = ends[to]
+            found.update(range(max(n, last), parts[to][1]))
+            last = max(last, parts[to][1])
+    return [lines[n] for n in sorted(found) if lines[n].strip()]
+
+
+def mask_body(text):
+    """The same for what a request sends: a form, or an address with one. There, a value ends at the next & and nowhere else."""
+    if "\n" in text.rstrip("\r\n"):
+        return mask(text)
+    for look in (QUOTED, ELEMENT, LOGIN, AFTER_COLON):      # these can hold a & themselves
+        text = look.sub(r"\1********", text)
+    return "&".join(mask(FIELD.sub(r"\1********", part)) for part in text.split("&"))
+
+
+def mask(text):
+    """Stars in place of the passwords and keys that a server gave away. A report travels, and they may still work."""
+    for look in VALUES:
+        text = look.sub(r"\1********", text)
+    for what, look in SECRETS:
+        if what not in ("a cookie", MAYBE) and look not in VALUES:      # a cookie's name says something, so the tester covers that by hand
+            text = look.sub("********", text)
+    return text
 
 
 def pictures(folder):
@@ -173,9 +279,7 @@ def check(d, program, scope, others=()):
     text = "\n".join((d.title, whole(d, program["key"]), *d.answers.values()))
     if (most := LONGEST.get(program["key"])) and len(text) > most:
         missing.append(f"A shorter text. {program['platform']} takes {most:,} characters")
-    for what, look in SECRETS:
-        if look.search(text):
-            hints.append(f"The text seems to hold {what}. Replace it with stars if it is real.")
+    hints += [f"The text seems to hold {what}. Replace it with stars if it is real." for what in held(text)]
     if a and a.most in SEVERITIES and d.severity in SEVERITIES and SEVERITIES.index(d.severity) < SEVERITIES.index(a.most):
         hints.append(f"The program accepts at most {a.most} for {line(a.text, 80)}.")
     if a and a.pays is False:
@@ -197,6 +301,8 @@ def whole(d, key=""):
     parts = [("Summary", d.summary), ("Where", f"`{d.target.strip().replace('`', '%60')}`" if d.target.strip() else ""), ("Steps to reproduce", d.steps), ("Evidence", fence(d.evidence))]
     if key != "hackerone":
         parts.insert(3, ("Impact", d.impact))
+    if not key:     # a platform has a field for it, an email doesn't
+        parts.insert(1, ("Severity", d.severity.capitalize()))
     return "\n\n".join(f"## {name}\n\n{text.strip()}" for name, text in parts if text.strip())
 
 

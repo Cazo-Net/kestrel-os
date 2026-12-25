@@ -31,10 +31,13 @@ sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # wh
 
 import fake_company  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QPlainTextEdit, QPushButton  # noqa: E402
 
+from valcon_ai import program  # noqa: E402
 from valcon_ai.cli import create  # noqa: E402
-from valcon_recon import bounty, settings, window  # noqa: E402
+from valcon_ai.program import TEMPLATES  # noqa: E402
+from valcon_recon import bounty, recon, settings, window  # noqa: E402
+from valcon_recon.recon import OPEN  # noqa: E402
 
 checks = []
 HEADER = "X-Bug-Bounty: valcon-test"
@@ -96,6 +99,8 @@ def main():
     a = p.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     fake_company.start()
+    there = subprocess.run(["grep", "-rhE", "--include=*.yaml", "^id: ", TEMPLATES], capture_output=True, text=True).stdout.split()
+    check("Nuclei still has the checks for services without a login", set(OPEN) <= set(there), str(sorted(set(OPEN) - set(there))))
     app = themed(a.theme)
 
     def spin(until, seconds):
@@ -112,6 +117,20 @@ def main():
     def press(text):
         app.processEvents()     # a new panel shows its buttons first
         next(b for b in w.side.findChildren(QPushButton) if b.text() == text and b.isVisible()).click()
+
+    def listed(*options):
+        r = subprocess.run(["nuclei", "-tl", "-duc", "-nc", "-silent", "-t", program.TEMPLATES, *options], capture_output=True, text=True)
+        files = [pathlib.Path(line) for line in r.stdout.splitlines() if line.endswith(".yaml")]
+        return {next(t for t in (pathlib.Path(program.TEMPLATES) / f).read_text().splitlines() if t.startswith("id:"))[3:].strip() for f in files}
+
+    unwanted = {t for t in pathlib.Path(program.LEFT_OUT).read_text().splitlines() if not t.startswith("#")}
+    check("Every check that Valcon leaves out exists", unwanted == listed("-id", ",".join(unwanted)), str(unwanted - listed("-id", ",".join(unwanted))))
+    for depth, options in recon.DEPTHS.items():
+        chosen = listed(*program.harmless(), *program.elsewhere(), *options)
+        check(f"No {depth} scan changes something", len(chosen) > 100 and not chosen & unwanted and set(OPEN) <= chosen, f"{len(chosen)} checks, {sorted(chosen & unwanted)}")
+        lists = set(program.tries_a_list())
+        alone = listed(*program.harmless(), *program.elsewhere(), *options, "-id", ",".join(lists))
+        check(f"The checks that try a list are split off a {depth} scan", alone == chosen & lists and len(alone) > 20, f"{len(alone)} checks")
 
     folder = bounty_space(a.rate) if a.bounty else create("northwind", "Northwind Ltd", "Letter of 1 December 2026", "northwind.test *.northwind.test 10.77.0.8/29",
                    "payroll.northwind.test 10.77.0.66").folder
@@ -185,18 +204,33 @@ def main():
             w.pick_issue(issue["id"])
         w.confirm(issue)
         app.processEvents()
+        shot("7-finding")
+        form = {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}
+        check("The form says how to repeat it", issue["at"] in form["How to repeat it"].toPlainText(), form["How to repeat it"].toPlainText())
+        form["Why it matters"].setPlainText("Someone who gets into the network could read all orders.\nOthers may have read the file already.")
+        form["How to fix it"].setPlainText("1. Remove the file from the web folder.\n2. Change every password in it.")
+        for box in w.side.findChildren(QCheckBox):      # the same file, as other checks saw it
+            box.setChecked(box.isVisible() and "/.env" in box.toolTip())
         press("Add it")
+        check("One file is one finding", not [i for i in r.issues if i["host"] == issue["host"] and i["at"].endswith("/.env") and not i["reported"]])
         settings.save(settings.DEFAULTS | {"company": "Falcon Testing", "tester": "A. Tester", "contact": "tester@falcon.test"})
         opened = []
         w.open_file = opened.append
         w.report_button.click()
         if a.bounty:
             press("Make a PDF instead")
-        shot("7-report")
+        app.processEvents()
+        ticks = [b for b in w.side.findChildren(QCheckBox) if b.isVisible()]
+        if ticks:       # the report names a file with passwords, so a person has to look first
+            check("It asks to look at the report's lines first", not opened and ticks[0].text() == "I checked this")
+            ticks[0].setChecked(True)
+            press("Create PDF")
+        shot("8-report")
         check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
         pdf = folder / "report-1.pdf"
         text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
         check("The report holds the confirmed finding", issue["title"] in " ".join(text.split()) and "Falcon Testing" in text)
+        check("The report hides the password that the server gave away", "lab-only-not-real" not in text and ("DB_PASSWORD=****" in text or "DB_PASSWORD" not in text))
         (a.results / "report.pdf").write_bytes(pdf.read_bytes())
     for name in ("scope.toml", "recon.json"):       # for ../../tests/recon_test.py
         (a.results / name).write_bytes((folder / name).read_bytes())

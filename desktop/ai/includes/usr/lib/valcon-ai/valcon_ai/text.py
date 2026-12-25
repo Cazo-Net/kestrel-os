@@ -8,10 +8,15 @@ ESCAPES = re.compile(r"\x1b[\]PX^_].*?(?:\x07|\x1b\\|$)|\x1b\[[0-?]*[ -/]*[@-~]|
 MARKERS = re.compile(r"<(?=\s*(?:\||/?\s*(?:think|tool|function|parameter|param|system|im_)))", re.I)
 
 
+def spells(text, i):
+    """True for an invisible character that Persian, Urdu or an Indian language needs in the middle of a word."""
+    return text[i] in "\u200c\u200d" and all("\u0620" <= c <= "\u0dff" for c in (text[i - 1:i] or " ") + (text[i + 1:i + 2] or " "))
+
+
 def clean(text):
     """Remove terminal escapes, control characters and invisible characters."""
     text = ESCAPES.sub("", text.replace("\r\n", "\n"))
-    return "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co"))
+    return "".join(c for i, c in enumerate(text) if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co") or spells(text, i))
 
 
 def line(text, limit=300):

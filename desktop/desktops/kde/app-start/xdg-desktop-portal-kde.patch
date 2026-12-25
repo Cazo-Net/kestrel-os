@@ -1,0 +1,54 @@
+Description: Do not offer "/" as the folder to save in
+ A program may ask for a place to save and name only the file, as Firefox does for "Save to PDF" and
+ for the backup of its bookmarks. The dialog has no folder of its own at that point, so the name was
+ put into "/". Nobody may save there, and Firefox then said nothing: the document was just missing.
+ .
+ The dialog now starts in the folder where the program saved last, or in the documents.
+Author: CAZO NET
+Forwarded: no
+Last-Update: 2026-12-25
+---
+--- a/src/filechooser.cpp
++++ b/src/filechooser.cpp
+@@ -30,6 +30,7 @@
+ #include <KFileFilterCombo>
+ #include <KFileWidget>
+ #include <KLocalizedString>
++#include <KRecentDirs>
+ #include <KSharedConfig>
+ #include <KWindowConfig>
+ 
+@@ -519,8 +520,6 @@
+                                  const QVariantMap &options,
+                                  QVariantMap &results)
+ {
+-    Q_UNUSED(app_id);
+-
+     qCDebug(XdgDesktopPortalKdeFileChooser) << "SaveFile called with parameters:";
+     qCDebug(XdgDesktopPortalKdeFileChooser) << "    handle: " << handle.path();
+     qCDebug(XdgDesktopPortalKdeFileChooser) << "    parent_window: " << parent_window;
+@@ -613,8 +612,14 @@
+     fileDialog->m_fileWidget->setConfirmOverwrite(true);
+ 
+     const QUrl translatedCurrentFolderUrl = kioUrlFromSandboxPath(currentFolder, Entity::Folder);
++    // Where files of this program were saved last, or the documents. The dialog has no folder at this point, so a name
++    // alone would be put into "/", where nobody may save.
++    QString lastFolder;
+     if (!translatedCurrentFolderUrl.isEmpty()) {
+         fileDialog->m_fileWidget->setUrl(translatedCurrentFolderUrl);
++    } else if (currentFile.isEmpty()) {
++        const QUrl last(QStringLiteral("kfiledialog:///save-") + app_id);
++        fileDialog->m_fileWidget->setUrl(KFileWidget::getStartUrl(last, lastFolder));
+     }
+ 
+     if (!currentFile.isEmpty()) {
+@@ -653,6 +658,9 @@
+ 
+     if (fileDialog->exec() == QDialog::Accepted) {
+         const auto urls = fileDialog->m_fileWidget->selectedUrls();
++        if (!lastFolder.isEmpty() && !urls.isEmpty()) {
++            KRecentDirs::add(lastFolder, urls.first().adjusted(QUrl::RemoveFilename).toString());
++        }
+         results.insert(QStringLiteral("uris"), fuseRedirect(urls));
+ 
+         if (optionsWidget) {

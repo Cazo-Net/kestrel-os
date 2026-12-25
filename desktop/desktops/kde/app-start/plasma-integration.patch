@@ -1,0 +1,578 @@
+Description: Load the parts for files and for Qt Quick only where they are needed
+ The theme is loaded into every Qt program. It was linked to KIO and Qt Quick, which bring many
+ more libraries, also into programs that never open a file or draw with Qt Quick.
+ .
+ Both parts are now plugins of their own. A part is loaded at the start if the program uses that
+ library itself, and otherwise when it is first needed, such as for the file dialog.
+Author: CAZO NET
+Forwarded: no
+Last-Update: 2026-12-25
+---
+--- a/qt6/CMakeLists.txt
++++ b/qt6/CMakeLists.txt
+@@ -17,7 +17,7 @@
+ 
+ find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS
+                 Config ConfigWidgets I18n IconThemes KIO Notifications
+-                WindowSystem GuiAddons XmlGui
++                WindowSystem CoreAddons GuiAddons WidgetsAddons XmlGui
+                 StatusNotifierItem
+ )
+ 
+--- a/qt6/src/platformtheme/CMakeLists.txt
++++ b/qt6/src/platformtheme/CMakeLists.txt
+@@ -16,23 +16,15 @@
+     kdeplatformtheme.cpp kdeplatformtheme.h
+     kfontsettingsdata.cpp kfontsettingsdata.h
+     khintssettings.cpp khintssettings.h
+-    kdeplatformfiledialoghelper.cpp kdeplatformfiledialoghelper.h
+-    kdeplatformfiledialogbase.cpp
+     kdeplatformsystemtrayicon.cpp kdeplatformsystemtrayicon.h
+-    kfiletreeview.cpp
+-    kdirselectdialog.cpp
+     kwaylandintegration.cpp kwaylandintegration.h
+     x11integration.cpp x11integration.h
+     main.cpp
+     qxdgdesktopportalfiledialog.cpp
+-    qtquickrenderersettings.cpp
+     qdbusmenubarwrapper.h
+-    kioopenwith.cpp
+-    kiodelegate.cpp
+ )
+ 
+ qt6_add_dbus_interface(platformtheme_SRCS org.kde.StatusNotifierWatcher.xml statusnotifierwatcher_interface)
+-kconfig_add_kcfg_files(platformtheme_SRCS renderersettings.kcfgc)
+ add_library(KDEPlasmaPlatformTheme6 MODULE)
+ 
+ # TODO KF6 Port D-Bus menu support
+@@ -62,15 +54,12 @@
+         Qt6::Gui
+         Qt6::GuiPrivate
+         Qt6::DBus
+-        Qt6::QuickControls2
+         KF6::ConfigCore
+         KF6::ConfigGui
+         KF6::IconThemes
+-        KF6::KIOFileWidgets # KFileFilterCombo, KDirSortFilterProxyModel, KRecentDirs
+-        KF6::KIOWidgets
+-        KF6::KIOGui
+         KF6::StatusNotifierItem
+-        KF6::XmlGui
++        KF6::WidgetsAddons
++        KF6::CoreAddons
+         KF6::I18n
+         KF6::Notifications
+         KF6::WindowSystem
+@@ -79,6 +68,7 @@
+         Qt6::WaylandClient
+         Qt6::GuiPrivate
+         Wayland::Client
++        ${CMAKE_DL_LIBS}
+ )
+ 
+ target_link_libraries(KDEPlasmaPlatformTheme6 PRIVATE KF6::ColorScheme)
+@@ -89,3 +79,46 @@
+ 
+ set_target_properties(KDEPlasmaPlatformTheme6 PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/platformthemes/")
+ install(TARGETS KDEPlasmaPlatformTheme6 DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/platformthemes)
++
++# Parts of the theme with large libraries, see kdeplatformthemeparts.h
++add_library(KDEPlasmaPlatformThemeKio MODULE
++    kiopart.cpp
++    kdeplatformfiledialoghelper.cpp kdeplatformfiledialoghelper.h
++    kdeplatformfiledialogbase.cpp
++    kfiletreeview.cpp
++    kdirselectdialog.cpp
++    kioopenwith.cpp
++    kiodelegate.cpp
++)
++target_link_libraries(KDEPlasmaPlatformThemeKio
++    PRIVATE
++        Qt6::Core
++        Qt6::Gui
++        Qt6::GuiPrivate
++        Qt6::DBus
++        KF6::ConfigCore
++        KF6::ConfigGui
++        KF6::KIOFileWidgets # KFileFilterCombo, KDirSortFilterProxyModel, KRecentDirs
++        KF6::KIOWidgets
++        KF6::KIOGui
++        KF6::XmlGui
++        KF6::I18n
++        KF6::WindowSystem
++)
++
++set(quick_SRCS qtquickrenderersettings.cpp)
++kconfig_add_kcfg_files(quick_SRCS renderersettings.kcfgc)
++add_library(KDEPlasmaPlatformThemeQuick MODULE ${quick_SRCS})
++target_link_libraries(KDEPlasmaPlatformThemeQuick
++    PRIVATE
++        Qt6::Gui
++        Qt6::Widgets
++        Qt6::QuickControls2
++        KF6::ConfigCore
++        KF6::ConfigGui
++)
++
++foreach(part KDEPlasmaPlatformThemeKio KDEPlasmaPlatformThemeQuick)
++    set_target_properties(${part} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/plasma-integration/")
++    install(TARGETS ${part} DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/plasma-integration)
++endforeach()
+--- a/qt6/src/platformtheme/kdeplatformtheme.cpp
++++ b/qt6/src/platformtheme/kdeplatformtheme.cpp
+@@ -9,12 +9,11 @@
+ 
+ #include <config-platformtheme.h>
+ 
+-#include "kdeplatformfiledialoghelper.h"
+ #include "kdeplatformsystemtrayicon.h"
+ #include "kdeplatformtheme.h"
++#include "kdeplatformthemeparts.h"
+ #include "kfontsettingsdata.h"
+ #include "khintssettings.h"
+-#include "kiodelegate.h"
+ #include "kwaylandintegration.h"
+ #if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+ #include "qdbusmenubarwrapper.h"
+@@ -25,15 +24,18 @@
+ #include <QDBusConnection>
+ #include <QDBusConnectionInterface>
+ #include <QDebug>
++#include <QFile>
++#include <QFileInfo>
+ #include <QFont>
+ #include <QLibraryInfo>
+ #include <QPalette>
++#include <QPluginLoader>
+ #include <QString>
++#include <QThread>
++#include <QUrl>
+ #include <QVariant>
+ #include <QWindow>
+-#include <QtQuickControls2/QQuickStyle>
+ 
+-#include <KIO/Global>
+ #include <KLocalizedString>
+ #include <KStandardGuiItem>
+ #include <KWindowSystem>
+@@ -45,6 +47,9 @@
+ 
+ #include <KCountryFlagEmojiIconEngine>
+ 
++#include <dlfcn.h>
++#include <link.h>
++
+ using namespace Qt::StringLiterals;
+ 
+ #if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+@@ -82,15 +87,71 @@
+ #endif
+ 
+     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar, false);
+-    setQtQuickControlsTheme();
++    loadParts(false);
+ 
+-    static KIOUiFactory factory;
+-    KIO::setDefaultJobUiDelegateFactory(&factory);
++    KCountryFlagEmojiIconEngine::setGlobalDefaultFont(QFont(u"Noto Color Emoji, emoji"_qs));
++}
+ 
+-    static KIOUiDelegate delegateExtension;
+-    KIO::setDefaultJobUiDelegateExtension(&delegateExtension);
++template<typename Part, typename... Arguments>
++static Part *loadPart(const QString &name, Arguments... arguments)
++{
++    // Beside this plugin's folder, as a program can change where Qt looks for plugins
++    static const char inHere = 0;
++    Dl_info here;
++    const QString folder = dladdr(&inHere, &here) ? QFileInfo(QFile::decodeName(here.dli_fname)).path() : QString();
++    QPluginLoader loader(folder + QStringLiteral("/../plasma-integration/") + name);
++    auto part = qobject_cast<Part *>(loader.instance());
++    if (part) {
++        part->setUp(arguments...);
++    } else {
++        qWarning() << "A part of the desktop's theme is missing:" << loader.errorString();
++    }
++    return part;
++}
+ 
+-    KCountryFlagEmojiIconEngine::setGlobalDefaultFont(QFont(u"Noto Color Emoji, emoji"_qs));
++static KdePlatformThemeKio *kioPart()
++{
++    static auto part = loadPart<KdePlatformThemeKio>(QStringLiteral("KDEPlasmaPlatformThemeKio"));
++    return part;
++}
++
++static bool isLoaded(const char *library)
++{
++    void *handle = dlopen(library, RTLD_LAZY | RTLD_NOLOAD);
++    if (handle) {
++        dlclose(handle);
++    }
++    return handle;
++}
++
++void KdePlatformTheme::loadParts(bool late) const
++{
++    if (m_hasKio && m_hasQuick) {
++        return;
++    }
++    // A program can also load these libraries later, with a plugin. Look again whenever a library was added.
++    unsigned long long added = 0;
++    dl_iterate_phdr(
++        [](dl_phdr_info *info, size_t, void *data) {
++            *static_cast<unsigned long long *>(data) = info->dlpi_adds;
++            return 1; // the count is the same in all of them
++        },
++        &added);
++    if (added == m_librariesSeen) {
++        return;
++    }
++    m_librariesSeen = added;
++
++    // Set before loading, as the parts can ask the theme for something
++    if (!m_hasKio && isLoaded("libKF6KIOCore.so.6")) {
++        m_hasKio = true;
++        kioPart();
++    }
++    // With Qt Qml the engine can load Qt Quick and its controls in one go, and then it is too late for their style
++    if (!m_hasQuick && (isLoaded("libQt6Quick.so.6") || isLoaded("libQt6Qml.so.6"))) {
++        m_hasQuick = true;
++        loadPart<KdePlatformThemeQuick>(QStringLiteral("KDEPlasmaPlatformThemeQuick"), late);
++    }
+ }
+ 
+ KdePlatformTheme::~KdePlatformTheme()
+@@ -101,6 +162,10 @@
+ 
+ QVariant KdePlatformTheme::themeHint(QPlatformTheme::ThemeHint hintType) const
+ {
++    // Qt asks for hints all the time, also before it shows anything new
++    if (QThread::isMainThread()) {
++        loadParts(true);
++    }
+     QVariant hint = m_hints->hint(hintType);
+     if (hint.isValid()) {
+         return hint;
+@@ -115,7 +180,8 @@
+         return QIcon::fromTheme(QLatin1String("inode-directory"));
+     }
+ 
+-    return QIcon::fromTheme(KIO::iconNameForUrl(QUrl::fromLocalFile(fileInfo.absoluteFilePath())));
++    const auto part = kioPart();
++    return part ? QIcon::fromTheme(part->iconNameForUrl(QUrl::fromLocalFile(fileInfo.absoluteFilePath()))) : QIcon();
+ }
+ 
+ const QPalette *KdePlatformTheme::palette(Palette type) const
+@@ -340,7 +406,10 @@
+         if (useXdgDesktopPortal()) {
+             return new QXdgDesktopPortalFileDialog;
+         }
+-        return new KDEPlatformFileDialogHelper;
++        if (const auto part = kioPart()) {
++            return part->createFileDialogHelper();
++        }
++        return nullptr;
+     case QPlatformTheme::FontDialog:
+     case QPlatformTheme::ColorDialog:
+     case QPlatformTheme::MessageDialog:
+@@ -383,28 +452,6 @@
+ #endif
+ }
+ 
+-// Force QtQuickControls to use org.kde.desktop theme for QApplication,
+-// and org.kde.breeze for QGuiApplication unless it's otherwise set.
+-void KdePlatformTheme::setQtQuickControlsTheme()
+-{
+-    // if the user is running only a QGuiApplication, use org.kde.breeze style if it's installed.
+-    if (!qobject_cast<QApplication *>(qApp)) {
+-        // /org/kde/breeze/components is not installed by org.kde.breeze, but the impl folder is
+-        if (checkIfThemeExists(QStringLiteral("/org/kde/breeze/impl"))) {
+-            QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
+-        }
+-        return;
+-    }
+-    // if the user has explicitly set something else, don't meddle
+-    // Also ignore the default Fusion style
+-    if (!QQuickStyle::name().isEmpty() && QQuickStyle::name() != QLatin1String("Fusion")) {
+-        return;
+-    }
+-    if (checkIfThemeExists(QStringLiteral("/org/kde/desktop"))) {
+-        QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+-    }
+-}
+-
+ bool KdePlatformTheme::useXdgDesktopPortal()
+ {
+     static bool usePortal = qEnvironmentVariableIntValue("PLASMA_INTEGRATION_USE_PORTAL") == 1;
+@@ -433,33 +480,4 @@
+ }
+ #endif
+ 
+-bool KdePlatformTheme::checkIfThemeExists(const QString &themePath)
+-{
+-    // Qt hard-fails if the main style is non-existent, see QTBUG-120194.
+-    // The search is manually implemented since you need a QmlEngine to get the default import list.
+-    // But the import search list is explicitly documented here: https://doc.qt.io/qt-6/qtqml-syntax-imports.html#qml-import-path
+-    QSet<QString> moduleSearchPaths;
+-    moduleSearchPaths.insert(QLibraryInfo::path(QLibraryInfo::LibraryPath::QmlImportsPath));
+-
+-    const auto checkEnvironmentVariable = [&moduleSearchPaths](const char *envName) {
+-        if (auto qmlImportPath = qEnvironmentVariable(envName); !qmlImportPath.isEmpty()) {
+-            for (const auto &entry : qmlImportPath.split(':')) {
+-                moduleSearchPaths.insert(entry);
+-            }
+-        }
+-    };
+-
+-    // QML_IMPORT_PATH is the new one, but QML2_IMPORT_PATH is still used
+-    checkEnvironmentVariable("QML2_IMPORT_PATH");
+-    checkEnvironmentVariable("QML_IMPORT_PATH");
+-
+-    for (const QString &path : moduleSearchPaths) {
+-        if (QDir(path + themePath).exists()) {
+-            return true;
+-        }
+-    }
+-
+-    return false;
+-}
+-
+ #include "kdeplatformtheme.moc"
+--- a/qt6/src/platformtheme/kdeplatformtheme.h
++++ b/qt6/src/platformtheme/kdeplatformtheme.h
+@@ -48,16 +48,17 @@
+     void setMenuBarForWindow(QWindow *window, const QString &serviceName, const QString &objectPath) const;
+ #endif
+     void loadSettings();
+-    void setQtQuickControlsTheme();
++    void loadParts(bool late) const;
+ 
+     static void setWindowProperty(QWindow *window, const QByteArray &name, const QByteArray &value);
+ 
+     static bool useXdgDesktopPortal();
+ 
+-    static bool checkIfThemeExists(const QString &themePath);
+-
+     KHintsSettings *m_hints = nullptr;
+     KFontSettingsData *m_fontsData = nullptr;
++    mutable unsigned long long m_librariesSeen = 0;
++    mutable bool m_hasKio = false;
++    mutable bool m_hasQuick = false;
+     QScopedPointer<KWaylandIntegration> m_kwaylandIntegration;
+     QScopedPointer<X11Integration> m_x11Integration;
+ };
+--- a/qt6/src/platformtheme/kdeplatformthemeparts.h
++++ b/qt6/src/platformtheme/kdeplatformthemeparts.h
+@@ -0,0 +1,42 @@
++/*  This file is part of the KDE libraries
++    SPDX-FileCopyrightText: 2026 CAZO NET
++
++    SPDX-License-Identifier: LGPL-2.0-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
++*/
++
++#ifndef KDEPLATFORMTHEMEPARTS_H
++#define KDEPLATFORMTHEMEPARTS_H
++
++#include <QtPlugin>
++
++class QPlatformDialogHelper;
++class QUrl;
++
++/*
++    The theme is loaded into every program. These two parts of it need large libraries that many
++    programs never use, so each part is a plugin of its own. It is loaded together with the program
++    if the program has that library anyway, and otherwise when it is first needed.
++*/
++
++// Files: what KIO asks the user, icons of files, and the file dialog.
++class KdePlatformThemeKio
++{
++public:
++    virtual ~KdePlatformThemeKio() = default;
++    virtual void setUp() = 0;
++    virtual QString iconNameForUrl(const QUrl &url) const = 0;
++    virtual QPlatformDialogHelper *createFileDialogHelper() const = 0;
++};
++Q_DECLARE_INTERFACE(KdePlatformThemeKio, "org.kde.plasma.integration.kio")
++
++// Qt Quick: how it draws, and the style of its controls.
++class KdePlatformThemeQuick
++{
++public:
++    virtual ~KdePlatformThemeQuick() = default;
++    // late: the program has run for a while and may have chosen a style or a way to draw itself
++    virtual void setUp(bool late) = 0;
++};
++Q_DECLARE_INTERFACE(KdePlatformThemeQuick, "org.kde.plasma.integration.quick")
++
++#endif
+--- a/qt6/src/platformtheme/kiopart.cpp
++++ b/qt6/src/platformtheme/kiopart.cpp
+@@ -0,0 +1,40 @@
++/*  This file is part of the KDE libraries
++    SPDX-FileCopyrightText: 2026 CAZO NET
++
++    SPDX-License-Identifier: LGPL-2.0-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
++*/
++
++#include "kdeplatformfiledialoghelper.h"
++#include "kdeplatformthemeparts.h"
++#include "kiodelegate.h"
++
++#include <KIO/Global>
++
++class KioPart : public QObject, public KdePlatformThemeKio
++{
++    Q_OBJECT
++    Q_PLUGIN_METADATA(IID "org.kde.plasma.integration.kio")
++    Q_INTERFACES(KdePlatformThemeKio)
++
++public:
++    void setUp() override
++    {
++        static KIOUiFactory factory;
++        KIO::setDefaultJobUiDelegateFactory(&factory);
++
++        static KIOUiDelegate delegateExtension;
++        KIO::setDefaultJobUiDelegateExtension(&delegateExtension);
++    }
++
++    QString iconNameForUrl(const QUrl &url) const override
++    {
++        return KIO::iconNameForUrl(url);
++    }
++
++    QPlatformDialogHelper *createFileDialogHelper() const override
++    {
++        return new KDEPlatformFileDialogHelper;
++    }
++};
++
++#include "kiopart.moc"
+--- a/qt6/src/platformtheme/qtquickrenderersettings.cpp
++++ b/qt6/src/platformtheme/qtquickrenderersettings.cpp
+@@ -6,21 +6,25 @@
+     SPDX-License-Identifier: LGPL-2.0-or-later
+ */
+ 
++#include "kdeplatformthemeparts.h"
+ #include "renderersettings.h"
+ 
+-#include <QGuiApplication>
++#include <QApplication>
++#include <QDir>
+ #include <QLibraryInfo>
+ #include <QOffscreenSurface>
+ #include <QOpenGLContext>
+ #include <QOpenGLFunctions>
+ #include <QQuickWindow>
++#include <QSet>
+ #include <QSurfaceFormat>
+ #include <QVersionNumber>
++#include <QtQuickControls2/QQuickStyle>
+ 
+ /**
+  * If QtQuick is configured (QQuickWindow::sceneGraphBackend()) to use the OpenGL backend,
+  * check if it is supported or otherwise reconfigure QtQuick to fallback to software mode.
+- * This function is called by init().
++ * This function is called by initializeRendererSessions().
+  *
+  * @returns true if the selected backend is supported, false on fallback to software mode.
+  */
+@@ -45,7 +49,7 @@
+     return ok;
+ }
+ 
+-void initializeRendererSessions()
++static void initializeRendererSessions(bool late)
+ {
+     PlasmaQtQuickSettings::RendererSettings s;
+ 
+@@ -69,7 +73,9 @@
+         }
+     }
+ 
+-    if (graphicsApi != QSGRendererInterface::Unknown) {
++    // OpenGL is what Qt takes when nobody has chosen
++    const bool chosen = late && (!QQuickWindow::sceneGraphBackend().isEmpty() || QQuickWindow::graphicsApi() != QSGRendererInterface::OpenGL);
++    if (graphicsApi != QSGRendererInterface::Unknown && !chosen) {
+         QQuickWindow::setGraphicsApi(graphicsApi);
+     }
+ 
+@@ -80,5 +86,73 @@
+     }
+ }
+ 
+-// Because this file gets loaded in the platform plugin, the QGuiApplication already exists
+-Q_COREAPP_STARTUP_FUNCTION(initializeRendererSessions)
++
++static bool checkIfThemeExists(const QString &themePath)
++{
++    // Qt hard-fails if the main style is non-existent, see QTBUG-120194.
++    // The search is manually implemented since you need a QmlEngine to get the default import list.
++    // But the import search list is explicitly documented here: https://doc.qt.io/qt-6/qtqml-syntax-imports.html#qml-import-path
++    QSet<QString> moduleSearchPaths;
++    moduleSearchPaths.insert(QLibraryInfo::path(QLibraryInfo::LibraryPath::QmlImportsPath));
++
++    const auto checkEnvironmentVariable = [&moduleSearchPaths](const char *envName) {
++        if (auto qmlImportPath = qEnvironmentVariable(envName); !qmlImportPath.isEmpty()) {
++            for (const auto &entry : qmlImportPath.split(':')) {
++                moduleSearchPaths.insert(entry);
++            }
++        }
++    };
++
++    // QML_IMPORT_PATH is the new one, but QML2_IMPORT_PATH is still used
++    checkEnvironmentVariable("QML2_IMPORT_PATH");
++    checkEnvironmentVariable("QML_IMPORT_PATH");
++
++    for (const QString &path : moduleSearchPaths) {
++        if (QDir(path + themePath).exists()) {
++            return true;
++        }
++    }
++
++    return false;
++}
++
++// Force QtQuickControls to use org.kde.desktop theme for QApplication,
++// and org.kde.breeze for QGuiApplication unless it's otherwise set.
++static void setQtQuickControlsTheme(bool late)
++{
++    if (late && !QQuickStyle::name().isEmpty() && QQuickStyle::name() != QLatin1String("Fusion")) {
++        return;
++    }
++    // if the user is running only a QGuiApplication, use org.kde.breeze style if it's installed.
++    if (!qobject_cast<QApplication *>(qApp)) {
++        // /org/kde/breeze/components is not installed by org.kde.breeze, but the impl folder is
++        if (checkIfThemeExists(QStringLiteral("/org/kde/breeze/impl"))) {
++            QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
++        }
++        return;
++    }
++    // if the user has explicitly set something else, don't meddle
++    // Also ignore the default Fusion style
++    if (!QQuickStyle::name().isEmpty() && QQuickStyle::name() != QLatin1String("Fusion")) {
++        return;
++    }
++    if (checkIfThemeExists(QStringLiteral("/org/kde/desktop"))) {
++        QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
++    }
++}
++
++class QuickPart : public QObject, public KdePlatformThemeQuick
++{
++    Q_OBJECT
++    Q_PLUGIN_METADATA(IID "org.kde.plasma.integration.quick")
++    Q_INTERFACES(KdePlatformThemeQuick)
++
++public:
++    void setUp(bool late) override
++    {
++        initializeRendererSessions(late);
++        setQtQuickControlsTheme(late);
++    }
++};
++
++#include "qtquickrenderersettings.moc"

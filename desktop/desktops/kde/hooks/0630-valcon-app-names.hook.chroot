@@ -5,7 +5,7 @@ The changed entries go to /usr/local/share/applications, which comes before /usr
 the packages stay as they are. The application's own name becomes its description, so the
 launcher still finds it by that name. Other languages use the description they already have.
 
-HIDDEN are parts of other programs, which nobody opens by themselves, and KDE's programs that
+HIDDEN are parts of other programs, which nobody opens by themselves, and programs that
 Valcon has its own for. "Open with" still offers Dolphin for a folder.
 """
 import pathlib
@@ -23,7 +23,7 @@ NAMES = {
     "org.kde.skanpage": "Document Scanner",
     "org.kde.spectacle": "Screenshot",
 }
-HIDDEN = ("kde_wacom_tabletfinder", "org.kde.dolphin", "org.kde.plasma-systemmonitor")
+HIDDEN = ("kde_wacom_tabletfinder", "org.kde.dolphin", "org.kde.plasma-systemmonitor", "system-config-printer")
 target = pathlib.Path("/usr/local/share/applications")
 target.mkdir(parents=True, exist_ok=True)
 
@@ -40,6 +40,8 @@ for ident, name in NAMES.items():
                                 if ident != "org.kde.kinfocenter"]
     entry = re.sub(r"(?m)^(Generic)?Name(\[.+?\])?=.*\n", "", entry)
     entry = entry.replace("[Desktop Entry]\n", "\n".join(["[Desktop Entry]", *names, f"GenericName={own}", ""]), 1)
+    if ident == "org.kde.haruna":   # /usr/local/bin/haruna makes one list of several files. KDE starts a player for each otherwise
+        entry = re.sub(r"(?m)^Exec=haruna %u$", "Exec=haruna %U", entry)
     (target / f"{ident}.desktop").write_text("".join([entry, *actions]))
     print(f"{own} is called {name}")
 
@@ -48,3 +50,8 @@ for ident in HIDDEN:
     if source.exists():
         (target / source.name).write_text(source.read_text().replace("[Desktop Entry]\n", "[Desktop Entry]\nNoDisplay=true\n", 1))
         print(f"{ident} is not in the launcher")
+
+# KDE's System Settings asks for the icon of settings in general, which is Valcon's. It has one of its own.
+source = pathlib.Path("/usr/share/applications/systemsettings.desktop")
+if source.exists():
+    (target / source.name).write_text(re.sub(r"(?m)^Icon=preferences-system$", "Icon=systemsettings", source.read_text()))

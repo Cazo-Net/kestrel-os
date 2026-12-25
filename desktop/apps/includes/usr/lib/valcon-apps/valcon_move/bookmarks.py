@@ -1,5 +1,6 @@
 """Reads the bookmarks of Windows browsers. Runs shut in, because it opens files that others wrote: bookmarks.py BROWSER-FOLDER..."""
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -16,7 +17,7 @@ MOST, DEEP = 50_000, 40
 
 def places(user):
     """[(browser, folder)] for the browsers that this user has."""
-    return [(name, str(Path(user) / where)) for name, where in (*CHROME, FIREFOX) if (Path(user) / where).is_dir()]
+    return [(name, str(Path(user) / where)) for name, where in (*CHROME, FIREFOX) if os.path.isdir(Path(user) / where)]
 
 
 def link(title, url):

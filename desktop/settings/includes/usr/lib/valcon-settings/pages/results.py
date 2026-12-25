@@ -3,6 +3,10 @@ from system import open_module
 from widgets import Page, button
 
 
+# Words that people type along, and that no setting is about. "windows" is what some call their computer.
+SMALL = {"a", "and", "change", "do", "how", "i", "in", "my", "of", "off", "or", "pc", "set", "setting", "settings", "the", "this", "to", "turn", "windows"}
+
+
 def score(words, title, rest):
     """How well something fits the words, or 0 when a word is missing."""
     title, everything = title.lower(), f"{title} {rest}".lower()
@@ -19,7 +23,8 @@ class Results(Page):
         self.list = self.card()
 
     def show_for(self, words):
-        wanted = words.lower().split()
+        said = words.lower().split()
+        wanted = [word for word in said if word not in SMALL] or said
         hits = []
         claimed = set()
         for page in self.window_.pages.values():
@@ -44,4 +49,4 @@ class Results(Page):
         for _fit, title, where, icon, go in hits[:25]:
             self.list.row(title, where, button("Open", go), icon=icon)
         self.list.arrange()
-        self.say("" if hits else f"No setting matches “{words.strip()}”.")
+        self.say("" if hits or self.window_.builder.isActive() else f"No setting matches “{words.strip()}”.")

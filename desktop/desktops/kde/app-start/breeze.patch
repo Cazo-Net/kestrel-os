@@ -1,0 +1,578 @@
+Description: Do not load Qt Quick into every program
+ The style is loaded into every Qt program. It was linked to Qt Quick and Kirigami, for two
+ things: moving a window by an empty place in it, and knowing if the computer is used as a
+ tablet. So every program with only widgets loaded these libraries too, about 20 of them.
+ .
+ The few functions of Qt Quick are now looked up in the library that the program itself has
+ loaded. Tablet mode is read from the same place where Kirigami reads it.
+Author: CAZO NET
+Forwarded: no
+Last-Update: 2026-12-25
+---
+--- a/kstyle/CMakeLists.txt
++++ b/kstyle/CMakeLists.txt
+@@ -48,6 +48,8 @@
+     breezeshadowhelper.cpp
+     breezesplitterproxy.cpp
+     breezestyle.cpp
++    breezequick.cpp
++    breezetabletmode.cpp
+     breezestyleplugin.cpp
+     breezetileset.cpp
+     breezewindowmanager.cpp
+@@ -85,7 +87,7 @@
+ 
+ if( BREEZE_HAVE_QTQUICK )
+     target_link_libraries(breeze${QT_MAJOR_VERSION} 
+-        Qt${QT_MAJOR_VERSION}::Quick
++        ${CMAKE_DL_LIBS}
+         KF${QT_MAJOR_VERSION}::CoreAddons
+     )
+ endif()
+@@ -106,9 +108,6 @@
+     endif()
+ else()
+     target_link_libraries(breeze6 KF6::ColorScheme)
+-    if (BREEZE_HAVE_QTQUICK)
+-        target_link_libraries(breeze6 KF6::KirigamiPlatform)
+-    endif()
+ endif()
+ 
+ target_link_libraries(breeze${QT_MAJOR_VERSION} breezecommon${QT_MAJOR_VERSION})
+--- a/kstyle/animations/breezeanimationdata.h
++++ b/kstyle/animations/breezeanimationdata.h
+@@ -11,7 +11,7 @@
+ #include "breezeanimation.h"
+ 
+ #if BREEZE_HAVE_QTQUICK
+-#include <QQuickItem>
++#include "../breezequick.h"
+ #endif
+ 
+ #include <QEvent>
+@@ -86,10 +86,10 @@
+             widget->update();
+         }
+ #if BREEZE_HAVE_QTQUICK
+-        else if (auto item = qobject_cast<QQuickItem *>(_target)) {
++        else if (Quick::isItem(_target)) {
+             // Note: Calling polish() instead of update() because that's where
+             // Breeze would repaint its image for texture.
+-            item->polish();
++            Quick::polish(_target);
+         }
+ #endif
+     }
+--- a/kstyle/animations/breezebusyindicatorengine.cpp
++++ b/kstyle/animations/breezebusyindicatorengine.cpp
+@@ -11,7 +11,7 @@
+ #include "breezemetrics.h"
+ 
+ #if BREEZE_HAVE_QTQUICK
+-#include <QQuickItem>
++#include "../breezequick.h"
+ #endif
+ 
+ #include <QVariant>
+@@ -41,13 +41,8 @@
+         connect(object, &QObject::destroyed, this, &BusyIndicatorEngine::unregisterWidget, Qt::UniqueConnection);
+ 
+ #if BREEZE_HAVE_QTQUICK
+-        if (QQuickItem *item = qobject_cast<QQuickItem *>(object)) {
+-            connect(item, &QQuickItem::visibleChanged, this, [this, item, object]() {
+-                if (!item->isVisible()) {
+-                    this->setAnimated(object, false);
+-                }
+-                // no need for the else {} branch, as its animation will be reset anyway
+-            });
++        if (Quick::isItem(object)) {
++            connect(object, SIGNAL(visibleChanged()), this, SLOT(quickItemVisibleChanged()));
+         }
+ #endif
+     }
+@@ -56,6 +51,15 @@
+ }
+ 
+ //____________________________________________________________
++void BusyIndicatorEngine::quickItemVisibleChanged()
++{
++    // nothing to do for an item that comes back, as its animation will be reset anyway
++    if (!sender()->property("visible").toBool()) {
++        setAnimated(sender(), false);
++    }
++}
++
++//____________________________________________________________
+ bool BusyIndicatorEngine::isAnimated(const QObject *object)
+ {
+     DataMap<BusyIndicatorData>::Value data(BusyIndicatorEngine::data(object));
+@@ -130,8 +134,8 @@
+             const void *key = iter.key();
+             QObject *obj = const_cast<QObject *>(static_cast<const QObject *>(key));
+ #if BREEZE_HAVE_QTQUICK
+-            if (QQuickItem *item = qobject_cast<QQuickItem *>(obj)) {
+-                item->polish();
++            if (Quick::isItem(obj)) {
++                Quick::polish(obj);
+             } else
+ #endif
+                 if (QWidget *widget = qobject_cast<QWidget *>(obj)) {
+--- a/kstyle/animations/breezebusyindicatorengine.h
++++ b/kstyle/animations/breezebusyindicatorengine.h
+@@ -61,6 +61,10 @@
+     //* remove widget from map
+     bool unregisterWidget(QObject *) override;
+ 
++private Q_SLOTS:
++    //* an item of Qt Quick was shown or hidden
++    void quickItemVisibleChanged();
++
+ protected:
+     //* returns data associated to widget
+     DataMap<BusyIndicatorData>::Value data(const QObject *);
+--- a/kstyle/breezequick.cpp
++++ b/kstyle/breezequick.cpp
+@@ -0,0 +1,118 @@
++/*
++ * SPDX-FileCopyrightText: 2026 CAZO NET
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "breezequick.h"
++
++#include <QPoint>
++#include <QWindow>
++
++#include <dlfcn.h>
++
++class QQuickItem;
++class QQuickWindow;
++
++namespace Breeze::Quick
++{
++namespace
++{
++// Qt keeps these names for all of its major version. Member functions take the object as their first argument.
++struct Functions {
++    QQuickWindow *(*window)(const QQuickItem *) = nullptr;
++    QQuickItem *(*contentItem)(const QQuickWindow *) = nullptr;
++    void (*setAcceptedMouseButtons)(QQuickItem *, Qt::MouseButtons::Int) = nullptr;
++    void (*ungrabMouse)(QQuickItem *) = nullptr;
++    void (*polish)(QQuickItem *) = nullptr;
++    QWindow *(*renderWindowFor)(QQuickWindow *, QPoint *) = nullptr;
++    bool complete = false;
++
++    Functions()
++    {
++        void *library = dlopen("libQt" QT_STRINGIFY(QT_VERSION_MAJOR) "Quick.so." QT_STRINGIFY(QT_VERSION_MAJOR), RTLD_LAZY | RTLD_NOLOAD);
++        if (!library) {
++            return;
++        }
++        complete = find(library, window, "_ZNK10QQuickItem6windowEv") //
++            & find(library, contentItem, "_ZNK12QQuickWindow11contentItemEv") //
++            & find(library, setAcceptedMouseButtons, "_ZN10QQuickItem23setAcceptedMouseButtonsE6QFlagsIN2Qt11MouseButtonEE") //
++            & find(library, ungrabMouse, "_ZN10QQuickItem11ungrabMouseEv") //
++            & find(library, polish, "_ZN10QQuickItem6polishEv") //
++            & find(library, renderWindowFor, "_ZN19QQuickRenderControl15renderWindowForEP12QQuickWindowP6QPoint");
++    }
++
++    template<typename Function>
++    static bool find(void *library, Function &function, const char *name)
++    {
++        function = reinterpret_cast<Function>(dlsym(library, name));
++        return function;
++    }
++};
++
++const Functions &functions()
++{
++    // Only asked for once there is an item, so the library is there at the first call.
++    static const Functions all;
++    return all;
++}
++
++// QQuickItem and QQuickWindow have QObject as their first base, so the pointers are the same.
++QQuickItem *asItem(QObject *object)
++{
++    return reinterpret_cast<QQuickItem *>(object);
++}
++}
++
++bool isItem(const QObject *object)
++{
++    return object && object->inherits("QQuickItem");
++}
++
++bool isComplete()
++{
++    return functions().complete;
++}
++
++QWindow *window(QObject *item)
++{
++    return isComplete() ? reinterpret_cast<QWindow *>(functions().window(asItem(item))) : nullptr;
++}
++
++QObject *contentItem(QWindow *window)
++{
++    if (!isComplete() || !window || !window->inherits("QQuickWindow")) {
++        return nullptr;
++    }
++    return reinterpret_cast<QObject *>(functions().contentItem(reinterpret_cast<QQuickWindow *>(window)));
++}
++
++QWindow *renderWindowFor(QWindow *window)
++{
++    if (!isComplete() || !window || !window->inherits("QQuickWindow")) {
++        return nullptr;
++    }
++    return functions().renderWindowFor(reinterpret_cast<QQuickWindow *>(window), nullptr);
++}
++
++void acceptLeftButton(QObject *item)
++{
++    if (isComplete()) {
++        functions().setAcceptedMouseButtons(asItem(item), Qt::MouseButtons::Int(Qt::LeftButton));
++    }
++}
++
++void ungrabMouse(QObject *item)
++{
++    if (isComplete()) {
++        functions().ungrabMouse(asItem(item));
++    }
++}
++
++void polish(QObject *item)
++{
++    if (isComplete()) {
++        functions().polish(asItem(item));
++    }
++}
++}
+--- a/kstyle/breezequick.h
++++ b/kstyle/breezequick.h
+@@ -0,0 +1,39 @@
++/*
++ * SPDX-FileCopyrightText: 2026 CAZO NET
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#pragma once
++
++#include <QObject>
++
++class QWindow;
++
++/**
++ * What the style needs from Qt Quick, without linking to it.
++ *
++ * Linking made every program load Qt Quick, also one that only has widgets. Whoever holds an
++ * item of Qt Quick has loaded that library already, so its functions are looked up there.
++ */
++namespace Breeze::Quick
++{
++//* whether the object is a QQuickItem
++bool isItem(const QObject *object);
++
++//* the item's window
++QWindow *window(QObject *item);
++
++//* the item that holds everything in the window, or null if this is not a QQuickWindow
++QObject *contentItem(QWindow *window);
++
++//* the window on the screen that a QQuickWindow is drawn into, or null
++QWindow *renderWindowFor(QWindow *window);
++
++void acceptLeftButton(QObject *item);
++void ungrabMouse(QObject *item);
++void polish(QObject *item);
++
++//* whether all functions are found. Only true once Qt Quick is loaded
++bool isComplete();
++}
+--- a/kstyle/breezestyle.cpp
++++ b/kstyle/breezestyle.cpp
+@@ -62,20 +62,8 @@
+ #endif
+ 
+ #if BREEZE_HAVE_QTQUICK
+-#include <KCoreAddons>
+-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+-#include <Kirigami/Platform/TabletModeWatcher>
+-using TabletModeWatcher = Kirigami::Platform::TabletModeWatcher;
+-#else
+-#if __has_include(<Kirigami/TabletModeWatcher>)
+-// the namespaced include is new in KF 5.91
+-#include <Kirigami/TabletModeWatcher>
+-#else
+-#include <TabletModeWatcher>
+-#endif
+-using TabletModeWatcher = Kirigami::TabletModeWatcher;
+-#endif
+-#include <QQuickWindow>
++#include "breezequick.h"
++#include "breezetabletmode.h"
+ #endif
+ 
+ #include "breeze_logging.h"
+@@ -8337,7 +8325,7 @@
+         return qEnvironmentVariableIntValue("BREEZE_IS_TABLET_MODE");
+     }
+ #if BREEZE_HAVE_QTQUICK
+-    return TabletModeWatcher::self()->isTabletMode();
++    return TabletMode::self()->isOn();
+ #else
+     return false;
+ #endif
+@@ -8444,8 +8432,8 @@
+ {
+ #if BREEZE_HAVE_QTQUICK
+     if (!widget && option) {
+-        if (const auto item = qobject_cast<QQuickItem *>(option->styleObject)) {
+-            _windowManager->registerQuickItem(item);
++        if (Quick::isItem(option->styleObject)) {
++            _windowManager->registerQuickItem(option->styleObject);
+             return true;
+         }
+     }
+--- a/kstyle/breezetabletmode.cpp
++++ b/kstyle/breezetabletmode.cpp
+@@ -0,0 +1,84 @@
++/*
++ * SPDX-FileCopyrightText: 2026 CAZO NET
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "breezetabletmode.h"
++
++#if HAVE_QTDBUS
++#include <QDBusConnection>
++#include <QDBusMessage>
++#include <QDBusPendingCallWatcher>
++#include <QDBusPendingReply>
++#endif
++
++namespace Breeze
++{
++#if HAVE_QTDBUS
++static const QString s_service = QStringLiteral("org.freedesktop.portal.Desktop");
++static const QString s_path = QStringLiteral("/org/freedesktop/portal/desktop");
++static const QString s_interface = QStringLiteral("org.freedesktop.portal.Settings");
++static const QString s_group = QStringLiteral("org.kde.TabletMode");
++static const QString s_key = QStringLiteral("enabled");
++#endif
++
++TabletMode *TabletMode::self()
++{
++    static auto mode = new TabletMode;
++    return mode;
++}
++
++TabletMode::TabletMode()
++{
++    // The same variables as in Kirigami
++    for (const char *name : {"QT_QUICK_CONTROLS_MOBILE", "KDE_KIRIGAMI_TABLET_MODE"}) {
++        const QByteArray value = qgetenv(name);
++        _on = _on || value == "1" || value == "true";
++    }
++    if (_on || qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MOBILE") || qEnvironmentVariableIsSet("KDE_KIRIGAMI_TABLET_MODE")
++        || qEnvironmentVariableIsSet("QT_NO_XDG_DESKTOP_PORTAL")) {
++        return;
++    }
++#if HAVE_QTDBUS
++    QDBusConnection::sessionBus().connect(s_service,
++                                          s_path,
++                                          s_interface,
++                                          QStringLiteral("SettingChanged"),
++                                          this,
++                                          SLOT(settingChanged(QString, QString, QDBusVariant)));
++    // Qt first has to tell the portal which program this is, and does so when the program's loop starts.
++    QMetaObject::invokeMethod(this, "ask", Qt::QueuedConnection);
++#endif
++}
++
++#if HAVE_QTDBUS
++void TabletMode::ask()
++{
++    auto message = QDBusMessage::createMethodCall(s_service, s_path, s_interface, QStringLiteral("Read"));
++    message << s_group << s_key;
++    auto watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
++    connect(watcher, &QDBusPendingCallWatcher::finished, this, &TabletMode::answered);
++}
++
++void TabletMode::answered(QDBusPendingCallWatcher *watcher)
++{
++    watcher->deleteLater();
++    const QDBusPendingReply<QDBusVariant> reply = *watcher;
++    if (reply.isValid()) {
++        QVariant value = reply.value().variant();
++        if (value.userType() == qMetaTypeId<QDBusVariant>()) { // Read packs it twice
++            value = value.value<QDBusVariant>().variant();
++        }
++        _on = value.toBool();
++    }
++}
++
++void TabletMode::settingChanged(const QString &group, const QString &key, const QDBusVariant &value)
++{
++    if (group == s_group && key == s_key) {
++        _on = value.variant().toBool();
++    }
++}
++#endif
++}
+--- a/kstyle/breezetabletmode.h
++++ b/kstyle/breezetabletmode.h
+@@ -0,0 +1,53 @@
++/*
++ * SPDX-FileCopyrightText: 2026 CAZO NET
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#pragma once
++
++#include "config-breeze.h"
++
++#include <QObject>
++#include <QVariant>
++
++#if HAVE_QTDBUS
++#include <QDBusVariant>
++#endif
++
++class QDBusPendingCallWatcher;
++
++namespace Breeze
++{
++/**
++ * Whether the computer is used as a tablet right now, as KWin tells it.
++ *
++ * Kirigami has the same in its TabletModeWatcher, but that library brings all of Qt Quick
++ * into programs that only have widgets.
++ */
++class TabletMode : public QObject
++{
++    Q_OBJECT
++
++public:
++    static TabletMode *self();
++
++    bool isOn() const
++    {
++        return _on;
++    }
++
++private:
++    TabletMode();
++
++#if HAVE_QTDBUS
++private Q_SLOTS:
++    void ask();
++    void answered(QDBusPendingCallWatcher *);
++    void settingChanged(const QString &group, const QString &key, const QDBusVariant &value);
++#endif
++
++private:
++    bool _on = false;
++};
++}
+--- a/kstyle/breezewindowmanager.cpp
++++ b/kstyle/breezewindowmanager.cpp
+@@ -43,8 +43,7 @@
+ 
+ #if BREEZE_HAVE_QTQUICK
+ // needed to enable dragging from QQuickWindows
+-#include <QQuickRenderControl>
+-#include <QQuickWindow>
++#include "breezequick.h"
+ #endif
+ 
+ namespace Util
+@@ -164,15 +163,14 @@
+ 
+ #if BREEZE_HAVE_QTQUICK
+ //_____________________________________________________________
+-void WindowManager::registerQuickItem(QQuickItem *item)
++void WindowManager::registerQuickItem(QObject *item)
+ {
+     if (!item) {
+         return;
+     }
+ 
+-    if (auto window = item->window()) {
+-        auto contentItem = window->contentItem();
+-        contentItem->setAcceptedMouseButtons(Qt::LeftButton);
++    if (auto contentItem = Quick::contentItem(Quick::window(item))) {
++        Quick::acceptLeftButton(contentItem);
+         contentItem->removeEventFilter(this);
+         contentItem->installEventFilter(this);
+     }
+@@ -268,8 +266,8 @@
+         }
+ #if BREEZE_HAVE_QTQUICK
+         else if (_quickTarget) {
+-            _quickTarget.data()->ungrabMouse();
+-            startDrag(_quickTarget.data()->window());
++            Quick::ungrabMouse(_quickTarget.data());
++            startDrag(Quick::window(_quickTarget.data()));
+         }
+ #endif
+         resetDrag();
+@@ -311,8 +309,8 @@
+ #if BREEZE_HAVE_QTQUICK
+     // check QQuickItem - we can immediately start drag, because QQuickWindow's contentItem
+     // only receives mouse events that weren't handled by children
+-    if (auto item = qobject_cast<QQuickItem *>(object)) {
+-        _quickTarget = item;
++    if (Quick::isItem(object)) {
++        _quickTarget = object;
+         _dragPoint = mouseEvent->pos();
+         _globalDragPoint =
+ #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+@@ -776,8 +774,8 @@
+ 
+ #if BREEZE_HAVE_QTQUICK
+     if (_quickTarget) {
+-        if (QQuickWindow *qw = qobject_cast<QQuickWindow *>(window)) {
+-            QWindow *renderWindow = QQuickRenderControl::renderWindowFor(qw);
++        if (window->inherits("QQuickWindow")) {
++            QWindow *renderWindow = Quick::renderWindowFor(window);
+             if (renderWindow) {
+                 _dragInProgress = renderWindow->startSystemMove();
+             } else {
+--- a/kstyle/breezewindowmanager.h
++++ b/kstyle/breezewindowmanager.h
+@@ -19,10 +19,6 @@
+ #include <QString>
+ #include <QWidget>
+ 
+-#if BREEZE_HAVE_QTQUICK
+-#include <QQuickItem>
+-#endif
+-
+ namespace Breeze
+ {
+ class AppEventFilter;
+@@ -44,7 +40,7 @@
+ 
+ #if BREEZE_HAVE_QTQUICK
+     //* register quick item
+-    void registerQuickItem(QQuickItem *);
++    void registerQuickItem(QObject *);
+ #endif
+ 
+     //* unregister widget
+@@ -252,7 +248,7 @@
+     WeakPointer<QWidget> _target;
+ 
+ #if BREEZE_HAVE_QTQUICK
+-    WeakPointer<QQuickItem> _quickTarget;
++    WeakPointer<QObject> _quickTarget;
+ #endif
+ 
+     //* true if drag is about to start

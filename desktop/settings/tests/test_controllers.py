@@ -37,9 +37,10 @@ class Describe(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = pathlib.Path(folder.name)
-        patch = mock.patch.object(controllers, "INPUT", self.root / "class")
-        patch.start()
-        self.addCleanup(patch.stop)
+        for name in "INPUT", "HID":
+            patch = mock.patch.object(controllers, name, self.root / {"INPUT": "class"}.get(name, name))
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def plug(self, driver="xpad", where="devices/pci/input/input5", **files):
         place, device = self.root / where, self.root / "hid"
@@ -55,7 +56,7 @@ class Describe(unittest.TestCase):
         self.plug(capacity_level="Full")
         found = controllers.describe("/dev/input/event5", node({e.ABS_X: axis(), e.ABS_Y: axis()}))
         self.assertEqual((found.way, found.battery, found.shakes, found.gamepad, found.swapped, found.letters, found.uniq),
-                         ("cable", "full", True, True, True, "BAXY", "aa:bb"))
+                         ("USB", "full", True, True, True, "BAXY", "aa:bb"))
 
     def test_playstation(self):
         self.plug("playstation", capacity="75")
@@ -63,6 +64,36 @@ class Describe(unittest.TestCase):
                                                                name="Sony Interactive Entertainment DualSense Wireless Controller"))
         self.assertEqual((found.name, found.way, found.battery, found.swapped, found.letters),
                          ("DualSense Wireless Controller", "Bluetooth", "75 %", False, "○✕□△"))
+
+    def test_left_and_upper_button(self):
+        """Which drivers name them by place, as in Linux 7.3. SDL has the same exceptions."""
+        for number, (driver, swapped, letters) in enumerate((("hid-generic", True, "BAXY"), ("hid-steam", True, "BAXY"), ("xpad", True, "BAXY"),
+                                                             ("sony", False, "○✕□△"), ("nintendo", False, "ABYX"))):
+            self.root = self.root / str(number)
+            with self.subTest(driver), mock.patch.object(controllers, "INPUT", self.root / "class"):
+                self.plug(driver)
+                found = controllers.describe("/dev/input/event5", node({e.ABS_X: axis()}, vendor=0x2DC8))
+                self.assertEqual((found.swapped, found.letters), (swapped, letters))
+
+    def test_parts_of_a_controller(self):
+        self.plug("nintendo")
+        cross = [e.BTN_DPAD_UP, e.BTN_DPAD_DOWN, e.BTN_DPAD_LEFT, e.BTN_DPAD_RIGHT]
+        for what, axes, keys in (("left Joy-Con", (e.ABS_X, e.ABS_Y), [e.BTN_TL, *cross]), ("right Joy-Con", (e.ABS_RX, e.ABS_RY), FACES),
+                                 ("only a cross", (e.ABS_HAT0X, e.ABS_HAT0Y), FACES)):
+            with self.subTest(what):
+                self.assertTrue(controllers.describe("/dev/input/event5", node(dict.fromkeys(axes, axis()), keys, vendor=0x057E)).gamepad)
+
+    def test_steam_controller_of_2026_starts_as_a_mouse(self):
+        self.plug("hid-steam")
+        for axes, mouse in (((e.ABS_X, e.ABS_HAT1X), True), ((e.ABS_X, e.ABS_HAT0X), False)):     # then the one of 2015
+            self.assertEqual(controllers.describe("/dev/input/event5", node(dict.fromkeys(axes, axis()), vendor=0x28DE)).mouse, mouse)
+
+    def test_steam_may_only_after_the_switch(self):
+        rule = self.root / "steam.rules"
+        with mock.patch.object(controllers, "RULE", rule):
+            self.assertFalse(controllers.steam_may())
+            rule.write_text("")
+            self.assertTrue(controllers.steam_may())
 
     def test_not_a_controller(self):
         self.plug()
@@ -83,6 +114,11 @@ class Describe(unittest.TestCase):
                 for name, words in ("idVendor", "045e"), ("idProduct", product), ("authorized", allowed):
                     (self.root / "usb" / place / name).write_text(words + "\n")
                 self.assertEqual(look(), (place == "1-2",) * 2)
+            self.assertFalse(controllers.switch_2())
+            (self.root / "usb/1-1/idVendor").write_text("057e\n")
+            for product, new in ("2009", False), ("2069", True):
+                (self.root / "usb/1-1/idProduct").write_text(product + "\n")
+                self.assertEqual(controllers.switch_2(), new)
 
     def test_silent(self):
         def paired(**changes):
@@ -90,6 +126,10 @@ class Describe(unittest.TestCase):
         self.assertEqual(controllers.silent([], paired()), ["Xbox Wireless Controller"])
         self.assertEqual(controllers.silent([types.SimpleNamespace(uniq="aa:bb")], paired()), [])
         self.assertEqual(controllers.silent([], paired(Connected=False) + paired(Icon="input-mouse")), [])
+        # Steam uses this one, so Linux has taken it off the list
+        (self.root / "HID/0005:28DE:1303.0001").mkdir(parents=True)
+        (self.root / "HID/0005:28DE:1303.0001/uevent").write_text("DRIVER=hid-steam\nHID_UNIQ=aa:bb\n")
+        self.assertEqual(controllers.silent([], paired()), [])
 
 
 class Moves(unittest.TestCase):
@@ -100,7 +140,8 @@ class Moves(unittest.TestCase):
         usual = {e.ABS_X: axis(-32768, 32767), e.ABS_Y: axis(-32768, 32767), e.ABS_RX: axis(), e.ABS_RY: axis(), e.ABS_Z: axis(0, 255, 0),
                  e.ABS_RZ: axis(0, 255, 0)}
         other = {e.ABS_X: axis(), e.ABS_Y: axis(), e.ABS_Z: axis(), e.ABS_RZ: axis(), e.ABS_BRAKE: axis(0, 1023, 0), e.ABS_GAS: axis(0, 1023, 0)}
-        for axes, stick, pull in ((usual, e.ABS_RY, e.ABS_RZ), (other, e.ABS_RZ, e.ABS_GAS)):
+        valve = {e.ABS_X: axis(), e.ABS_Y: axis(), e.ABS_RX: axis(), e.ABS_RY: axis(), e.ABS_HAT2X: axis(0, 32767, 0), e.ABS_HAT2Y: axis(0, 32767, 0)}
+        for axes, stick, pull in ((usual, e.ABS_RY, e.ABS_RZ), (other, e.ABS_RZ, e.ABS_GAS), (valve, e.ABS_RY, e.ABS_HAT2X)):
             state = self.state(axes)
             self.assertTrue(all(abs(part) < 0.01 for part in state.stick() + state.stick(right=True)))
             self.assertEqual((state.trigger(), state.trigger(right=True)), (0, 0))
@@ -117,8 +158,13 @@ class Moves(unittest.TestCase):
             state.take(event(e.EV_KEY, left, 0))
             self.assertEqual(state.faces(), [False] * 4)
 
+    def test_cross(self):
+        state = self.state({e.ABS_X: axis(), e.ABS_HAT0X: axis(-1, 1), e.ABS_HAT0Y: axis(-1, 1)})
+        state.take(event(e.EV_ABS, e.ABS_HAT0X, -1))
+        self.assertEqual(state.cross(), (-1, 0))
+
     def test_cross_and_trigger_as_buttons(self):
-        state = self.state({e.ABS_X: axis()}, FACES + [e.BTN_DPAD_UP, e.BTN_DPAD_LEFT, e.BTN_TR2])
+        state = self.state({e.ABS_X: axis(), e.ABS_HAT0X: axis(-32767, 32767, 9000)}, FACES + [e.BTN_DPAD_UP, e.BTN_DPAD_LEFT, e.BTN_TR2])
         for code in (e.BTN_DPAD_UP, e.BTN_DPAD_LEFT, e.BTN_TR2):
             state.take(event(e.EV_KEY, code, 1))
         self.assertEqual((state.cross(), state.trigger(), state.trigger(right=True)), ((-1, -1), 0, 1))

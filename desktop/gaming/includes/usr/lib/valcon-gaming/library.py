@@ -6,6 +6,7 @@ import re
 import stat
 from dataclasses import dataclass
 
+import can_run
 from valcon_apps.addon import Problem
 
 HOME = pathlib.Path.home()
@@ -70,6 +71,10 @@ def started_by(program):
     """The name of the app in the menu that this program belongs to, or "". Many games don't name themselves like their menu entry."""
     name = pathlib.Path(program).name
     for app, told in entries().items():
+        if told.get("Exec", "").startswith(START):
+            if name and pathlib.Path(told["Exec"].removeprefix(START).strip('"')).name == name:
+                return app
+            continue
         words = [word for word in told.get("Exec", "").split() if "=" not in word and word not in ("env", TOOL, pathlib.Path(TOOL).name)]
         if name and words and pathlib.Path(words[0].strip('"')).name == name:
             return app
@@ -102,14 +107,30 @@ def choose(app, game):
             mark.unlink(missing_ok=True)
 
 
+def values(text, word):
+    """What Steam wrote behind this word in one of its files. It puts a backslash before quotes and backslashes."""
+    return [re.sub(r"\\(.)", r"\1", value) for value in re.findall(rf'"{word}"\s+"((?:[^"\\\n]|\\.)+)"', text)]
+
+
+def read(path):
+    """What is in this file of Steam's, or "". Games can write into Steam's folder, so it may be anything."""
+    return can_run.small(path, 1 << 20)
+
+
+def libraries():
+    """The folders where Steam on this desktop keeps its games, also those on other drives."""
+    others = [pathlib.Path(path) / "steamapps" for path in values(read(STEAM / "libraryfolders.vdf"), "path")]
+    return list(dict.fromkeys([STEAM, *(folder for folder in others if folder.is_absolute())]))
+
+
 def in_steam():
-    found = []
-    for manifest in STEAM.glob("appmanifest_*.acf"):
-        text = manifest.read_text(errors="replace")
-        number, name = (re.search(rf'"{word}"\s+"([^"\n]+)"', text) for word in ("appid", "name"))
-        if number and number[1].isdigit() and name and not PARTS.match(name[1]):
-            found.append(Game(number[1], name[1], "steam"))
-    return found
+    found = {}
+    for manifest in (path for folder in libraries() for path in folder.glob("appmanifest_*.acf")):
+        text = read(manifest)
+        number, name = (next(iter(values(text, word)), "") for word in ("appid", "name"))
+        if number.isdigit() and name and not PARTS.match(name):
+            found.setdefault(number, Game(number, name, "steam"))
+    return list(found.values())
 
 
 def games():

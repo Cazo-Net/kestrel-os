@@ -1,0 +1,4 @@
+[General]
+# A copied picture stays when the program it came from is closed, as text does. Without this, what was copied before it
+# comes back instead.
+IgnoreImages=false

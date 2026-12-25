@@ -1,0 +1,7 @@
+[Unit]
+Description=Fonts that stand in for those of Word documents
+ConditionPathExists=!%E/fontconfig/conf.d/60-valcon-office.conf
+
+[Service]
+Type=oneshot
+ExecStart=install -Dm644 /usr/share/valcon/office-fonts.conf %E/fontconfig/conf.d/60-valcon-office.conf

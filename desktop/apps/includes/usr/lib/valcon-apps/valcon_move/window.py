@@ -1,8 +1,9 @@
 """The window: choose the Windows disk, choose what to bring, and watch it come."""
 import json
+import os
 from pathlib import Path
 
-from PySide6.QtCore import QLocale, QThread, QUrl, Signal
+from PySide6.QtCore import QLocale, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMainWindow, QProgressBar, QStackedWidget
 
@@ -147,7 +148,7 @@ class Window(QMainWindow):
 
     def choose_person(self, folder):
         people = disk.people(folder)
-        if not people and any((Path(folder) / name).is_dir() for name, _k in files.KINDS):
+        if not people and any(os.path.isdir(Path(folder) / name) for name, _k in files.KINDS):
             people = [Path(folder)]
         if not people:
             self.start("There are no folders of a Windows user in this place.")
@@ -271,7 +272,10 @@ class Window(QMainWindow):
             event.ignore()
             if self.leaving or self.stack.currentWidget().isEnabled() and ui.ask(self, "Stop bringing your things over?", "What is copied already stays. You can go on later.", "Stop"):
                 self.leaving = True
-                self.stop()
+                if self.job.running():
+                    self.stop()
+                else:  # it ended during the question
+                    QTimer.singleShot(0, self, self.close)
             return
         if self.opening:
             self.opening.wait(1000)

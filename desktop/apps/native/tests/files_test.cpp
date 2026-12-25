@@ -4,6 +4,8 @@
 #include "facts.h"
 #include "look.h"
 #include "model.h"
+#include "nearby.h"
+#include "network.h"
 #include "pane.h"
 #include "places.h"
 #include "previews.h"
@@ -12,21 +14,27 @@
 #include "settings.h"
 #include "start.h"
 #include "terminal.h"
+#include "unfinished.h"
 #include "view.h"
 #include "window.h"
 
 #include <KDirWatch>
+#include <KIO/CopyJob>
 #include <KIO/FileUndoManager>
 #include <KIO/Paste>
 #include <KJob>
+#include <KUrlComboBox>
 #include <KUrlNavigator>
+#include <KZip>
 #include <QApplication>
+#include <QBuffer>
 #include <QClipboard>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusReply>
 #include <QDialogButtonBox>
+#include <QDialog>
 #include <QDir>
 #include <QDropEvent>
 #include <QImage>
@@ -34,6 +42,7 @@
 #include <QLibraryInfo>
 #include <QLineEdit>
 #include <QListView>
+#include <QLocale>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
@@ -46,8 +55,11 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabBar>
+#include <QTcpServer>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeView>
+#include <QUdpSocket>
 #include <QToolButton>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
@@ -174,14 +186,18 @@ public:
 		w->pane()->view()->choose(urls);
 		QTest::qWait(60);
 	}
-	void key(int key, Qt::KeyboardModifiers with = {}) const
+	QWidget *focus() const
 	{
 		if (!QApplication::activeWindow() && QGuiApplication::platformName() == "offscreen") {
 			w->activateWindow();	// KDE's progress window was there for a moment, and without a desktop nobody gives the keys back
 			QTest::qWait(1);
 		}
 		QWidget *to = QApplication::focusWidget();
-		QTest::keyClick(to ? to : w, Qt::Key(key), with);
+		return to ? to : w;
+	}
+	void key(int key, Qt::KeyboardModifiers with = {}) const
+	{
+		QTest::keyClick(focus(), Qt::Key(key), with);
 	}
 	/** Say yes to the question that KIO asks. */
 	void confirm() const
@@ -214,6 +230,30 @@ public:
 	QPointer<Window> w;
 };
 
+/** Closes each question and error as soon as it comes, and remembers what it said. */
+class Asked
+{
+public:
+	Asked()
+	{
+		QObject::connect(&m_clock, &QTimer::timeout, &m_clock, [this] {
+			for (QWidget *w : QApplication::topLevelWidgets()) {
+				auto *dialog = qobject_cast<QDialog *>(w);
+				if (!dialog || !dialog->isVisible())
+					continue;
+				for (const QLabel *l : dialog->findChildren<QLabel *>())
+					texts += l->text();
+				dialog->reject();
+			}
+		});
+		m_clock.start(100);
+	}
+	QStringList texts;
+
+private:
+	QTimer m_clock;
+};
+
 class FilesTest : public QObject
 {
 	Q_OBJECT
@@ -235,6 +275,24 @@ private Q_SLOTS:
 		QCOMPARE(Look::plain("one\n two\t three"), "one two three");
 		QCOMPARE(Look::plain(QString(500, 'x'), 10).size(), 10);
 		QCOMPARE((QStringList{Look::size(0), Look::size(1), Look::size(999), Look::size(1234567)}).join('|'), u"0\u00A0bytes|1\u00A0byte|999\u00A0bytes|1.2\u00A0MB"_s);
+	}
+
+	void englishWordsHaveEnglishDigits()
+	{
+		const QLocale before;
+		QApplication::setLayoutDirection(Qt::RightToLeft);
+		const QDateTime day({2020, 3, 7}, {15, 4});
+		Look::english(QLocale("ar_EG"));
+		QCOMPARE(QApplication::layoutDirection(), Qt::LeftToRight);
+		QCOMPARE(Look::size(1500), u"1.5\u00A0kB"_s);
+		QCOMPARE(Look::moment(day), "7 Mar 2020");
+		QVERIFY(QLocale().toString(day.time(), QLocale::ShortFormat).startsWith("3:04"));
+		Look::english(QLocale("fa_IR"));
+		QCOMPARE(QLocale().toString(day.time(), QLocale::ShortFormat), "15:04");
+		QLocale::setDefault(QLocale("de_DE"));
+		Look::english(QLocale("de_DE"));
+		QCOMPARE(Look::size(1500), u"1,5\u00A0kB"_s);		// the others keep their own
+		QLocale::setDefault(before);
 	}
 
 	void namesThatPretend_data()
@@ -406,6 +464,14 @@ private Q_SLOTS:
 		QCOMPARE(names(w->pane()->model()).first(), "file 19999.txt");
 		QCOMPARE(w->pane()->view()->chosen().size(), n);
 		QVERIFY(all < 6000 * std::max(1, qEnvironmentVariableIntValue("SLOW")));	// for a computer that is only emulated
+
+		w.choose({"file 0.txt"});	// a copy of so many says of each that it is there, and all are chosen in the end
+		w->pane()->expect();
+		t.restart();
+		for (int i = 0; i < n; ++i)
+			w->pane()->made(url(f(QString("file %1.txt").arg(i))));
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().size(), n, 20000);
+		QVERIFY2(t.elapsed() < 6000 * std::max(1, qEnvironmentVariableIntValue("SLOW")), qPrintable(QString::number(t.elapsed())));
 	}
 
 	// Small pictures
@@ -453,6 +519,91 @@ private Q_SLOTS:
 		QVERIFY(all.failed(KFileItem(url(f("broken.png"))), 128));
 		QVERIFY(!Previews::can(KFileItem(url(f("notes.txt")))));
 		QVERIFY2(!QDir(s_home + "/.cache/thumbnails").exists(), "A picture of a file was written to the disk");
+	}
+
+	void brokenPicturesOnlyCostTheirFolder()
+	{
+		const QString was = Previews::program;
+		const auto back = qScopeGuard([&was] {
+			Previews::program = was;
+		});
+		Previews::program = "/usr/bin/false";	// a helper that always crashes
+		Folder f;
+		QDir().mkpath(f("broken"));
+		QImage red(9, 9, QImage::Format_RGB32);
+		red.fill(Qt::red);
+		for (int i = 0; i < 9; ++i)
+			red.save(f(QString("broken/%1.png").arg(i)));
+		red.save(f("good.png"));
+		const KFileItem good(url(f("good.png")));
+		if (Previews::sandbox(Previews::program).isEmpty())
+			QSKIP("bubblewrap is not installed");
+		// The helpers of the tests before are still there, and they work
+		QProcess::execute("pkill", {"-KILL", "-P", QString::number(QCoreApplication::applicationPid()), "-f", was});
+		QTest::qWait(300);
+		Shown w(url(f("broken")));
+		QTRY_VERIFY_WITH_TIMEOUT(Previews::self().failed(good, 77), 20000);
+		w->go(url(s_home));
+		QVERIFY(!Previews::self().failed(good, 77));
+	}
+
+	void picturesOfDocuments()
+	{
+		if (Previews::sandbox(Previews::program).isEmpty())
+			QSKIP("valcon-picture or bubblewrap is not installed");
+		Folder f;
+		const auto painted = [](QColor color) {
+			QImage image(120, 160, QImage::Format_RGB32);
+			image.fill(color);
+			QByteArray bytes;
+			QBuffer buffer(&bytes);
+			image.save(&buffer, "PNG");
+			return bytes;
+		};
+		const QByteArray red = painted(Qt::red), blue = painted(Qt::blue);
+		const auto pack = [&](const char *name, const QList<QPair<QString, QByteArray>> &files) {
+			KZip zip(f(name));
+			QVERIFY(zip.open(QIODevice::WriteOnly));
+			for (const auto &[path, data] : files)
+				QVERIFY(zip.writeFile(path, data));
+		};
+		const QByteArray types = "<Types/>", container = "<container xmlns='urn:oasis:names:tc:opendocument:xmlns:container'><rootfiles><rootfile full-path='OPS/book.opf'/></rootfiles></container>";
+		pack("letter.docx", {{"[Content_Types].xml", types}, {"word/media/image1.png", blue}, {"docProps/thumbnail.jpeg", red}});
+		pack("macros.xlsm", {{"[Content_Types].xml", types}, {"docProps/thumbnail.png", red}});
+		pack("plain.pptx", {{"[Content_Types].xml", types}, {"ppt/media/image1.png", blue}});
+		pack("text.odt", {{"mimetype", "application/vnd.oasis.opendocument.text"}, {"Thumbnails/thumbnail.png", red}});
+		pack("new.epub", {{"mimetype", "application/epub+zip"}, {"META-INF/container.xml", container}, {"a.png", blue}, {"cover 1.png", red},
+			{"OPS/book.opf", "<package xmlns='http://www.idpf.org/2007/opf'><manifest><item id='x' href='../a.png'/><item id='y' href='../cover%201.png' properties='svg cover-image'/></manifest></package>"}});
+		pack("old.epub", {{"mimetype", "application/epub+zip"}, {"META-INF/container.xml", container}, {"OPS/c.png", red},
+			{"OPS/book.opf", "<package><metadata><meta name='cover' content='y'/></metadata><manifest><item id='y' href='c.png'/></manifest></package>"}});
+		pack("bare.epub", {{"mimetype", "application/epub+zip"}, {"META-INF/container.xml", container}, {"OPS/book.opf", "<package"}, {"a.png", blue}});
+		pack("comic.cbz", {{"__MACOSX/0.png", blue}, {"ch/page10.png", blue}, {"ch/page2.png", red}, {"readme.txt", "x"}});
+		pack("files.zip", {{"a.png", blue}});
+		write(f("broken.docx"), read(f("letter.docx")).left(200));
+
+		Previews &all = Previews::self();
+		for (const char *name : {"letter.docx", "macros.xlsm", "text.odt", "new.epub", "old.epub", "comic.cbz", "plain.pptx", "bare.epub", "broken.docx"}) {
+			const KFileItem item(url(f(name)));
+			QVERIFY2(Previews::can(item), name);
+			QTRY_VERIFY_WITH_TIMEOUT(!all.get(item, 80).isNull() || all.failed(item, 80), 20000);
+			const auto *p = all.find(item, 80);
+			if (!strcmp(name, "plain.pptx") || !strcmp(name, "bare.epub") || !strcmp(name, "broken.docx")) {
+				QVERIFY2(!p, name);
+				continue;
+			}
+			QVERIFY2(p, name);
+			QCOMPARE(p->pixmap.size(), QSize(60, 80));
+			QCOMPARE(p->pixmap.toImage().pixelColor(30, 40), QColor(Qt::red));
+			QVERIFY(p->full.isEmpty());	// the document has another size
+		}
+		QVERIFY(!Previews::can(KFileItem(url(f("files.zip")))));
+
+		// One picture that unpacks to far more than it says is no harm to the next
+		QByteArray bomb = QByteArray("\x89PNG\r\n\x1A\n") + QByteArray(200'000'000, '\0');
+		pack("bomb.docx", {{"docProps/thumbnail.png", bomb}});
+		const KFileItem bad(url(f("bomb.docx"))), good(url(f("letter.docx")));
+		QTRY_VERIFY_WITH_TIMEOUT(all.get(bad, 90).isNull() && all.failed(bad, 90), 20000);
+		QTRY_VERIFY_WITH_TIMEOUT(!all.get(good, 90).isNull(), 20000);
 	}
 
 	void picturesOfHostileFiles()
@@ -761,6 +912,180 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"result.tar.gz"}), 10000);
 	}
 
+	/** A script asks whether to run it. One in a client's folder could come from a program that was taken over, so there it never does. */
+	void aScriptOfAClient()
+	{
+		const auto asks = [] {
+			for (const QWidget *x : QApplication::topLevelWidgets()) {
+				if (x->isVisible() && x->inherits("ExecutableFileOpenDialog"))
+					return true;
+			}
+			return false;
+		};
+		const QString client = QDir::homePath() + "/engagements/one";
+		for (const QString &folder : {QDir::homePath() + "/mine", client + "/work", client + "/tool-home"}) {
+			QVERIFY(QDir().mkpath(folder));
+			write(client + "/scope.toml");
+			write(folder + "/a.sh", "#!/bin/sh\ntouch \"$0.ran\"\n");
+			QVERIFY(QFile::setPermissions(folder + "/a.sh", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+			Shown w(url(folder));
+			w.choose({"a.sh"});
+			w.key(Qt::Key_Return);
+			QCOMPARE(QTest::qWaitFor(asks, 3000), !folder.startsWith(client));
+			for (QWidget *x : QApplication::topLevelWidgets()) {
+				if (auto *box = qobject_cast<QDialog *>(x); box && box->isVisible())
+					box->reject();
+			}
+			QVERIFY(!QFile::exists(folder + "/a.sh.ran"));
+		}
+	}
+
+	/** Cancel the question whether to replace the other file: that file must not be the chosen one, because Delete could follow. */
+	void aRenameThatIsNotDone()
+	{
+		Folder f;
+		write(f("a.txt"), "A");
+		write(f("b.txt"), "B");
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w->pane()->rename(w->pane()->view()->chosen().value(0), "b.txt");
+		QDialog *question = nullptr;
+		QTRY_VERIFY_WITH_TIMEOUT(question = [] {
+			for (QWidget *x : QApplication::topLevelWidgets()) {
+				if (x->isVisible() && x->inherits("KIO::RenameDialog"))
+					return static_cast<QDialog *>(x);
+			}
+			return static_cast<QDialog *>(nullptr);
+		}(), 10000);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "a.txt");
+		question->reject();
+		QTest::qWait(500);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "a.txt");
+		QCOMPARE(read(f("b.txt")), "B");
+	}
+
+	void pasteBesideTheOriginal()
+	{
+		Folder f;
+		write(f("a.txt"), "A");
+		write(f("sub/b.txt"), "B");
+		Shown w(url(f()));
+		if (!canCopy())
+			QSKIP("Another program copied something before, and now it takes a real key. apps_test.py has one");
+		w.choose({"a.txt", "sub"});
+		w.key(Qt::Key_X, Qt::ControlModifier);
+		w.key(Qt::Key_V, Qt::ControlModifier);	// they are there already
+		QTest::qWait(500);
+		QCOMPARE(f.list().size(), 2);
+		w.key(Qt::Key_C, Qt::ControlModifier);
+		w.key(Qt::Key_V, Qt::ControlModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(f.list().size(), 4, 10000);	// without a question
+		QCOMPARE(read(f("a.txt")), "A");
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().size(), 2, 10000);
+		for (const KFileItem &item : w->pane()->view()->chosen())
+			QVERIFY(item.name() != "a.txt" && item.name() != "sub");
+	}
+
+	/** A browser copies a picture together with a piece of the page. */
+	void pastePictureFromABrowser()
+	{
+		Folder f;
+		Shown w(url(f()));
+		if (!canCopy())
+			QSKIP("Another program copied something before, and now it takes a real key");
+		QTimer yes;	// the question has a loop of its own, so nothing after it runs meanwhile
+		connect(&yes, &QTimer::timeout, &yes, [] {
+			if (auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+				question->accept();
+		});
+		yes.start(200);
+		auto *page = new QMimeData;
+		page->setHtml("<img src=x>");
+		page->setImageData(QImage(8, 8, QImage::Format_RGB32));
+		page->setData("image/png", "a picture");
+		QApplication::clipboard()->setMimeData(page);
+		w.run("paste");
+		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList("pasted file.png"), 10000);
+		QCOMPARE(read(f("pasted file.png")), "a picture");
+
+		yes.stop();
+		int questions = 0;
+		QTimer no;
+		connect(&no, &QTimer::timeout, &no, [&questions] {
+			if (auto *question = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+				++questions;
+				question->reject();
+			}
+		});
+		no.start(200);
+		w.run("paste");
+		QTest::qWait(1500);
+		QCOMPARE(questions, 1);	// and no error after it
+		QCOMPARE(f.list().size(), 1);
+	}
+
+	void aNameThatIsTooLong()
+	{
+		Folder f;
+		write(f("a.txt"), "A");
+		Shown w(url(f()));
+		Asked asked;
+		w.choose({"a.txt"});
+		w->pane()->rename(w->pane()->view()->chosen().value(0), QString(100, QChar(0x5831)));	// 300 bytes
+		QTest::qWait(500);
+		QVERIFY2(w->pane()->notice()->text().contains("too long"), qPrintable(w->pane()->notice()->text()));
+		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
+		QCOMPARE(read(f("a.txt")), "A");
+	}
+
+	/** What was just made is chosen, but not again after the user chose another file: Delete would take the wrong one. */
+	void theUsersChoiceStays()
+	{
+		Folder f;
+		for (const char *n : {"a.txt", "c.txt", "grows.txt", ".hidden/x"})
+			write(f(n));
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w->pane()->rename(w->pane()->view()->chosen().value(0), "b.txt");
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().value(0).name(), "b.txt", 10000);
+		QTest::qWait(200);
+		w.choose({"c.txt"});
+		write(f("grows.txt"), "more");
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->count().bytes, 6, 3000);
+		QTest::qWait(200);
+		QCOMPARE(w->pane()->view()->chosen().size(), 1);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "c.txt");
+		// The folder that someone came from is hidden, and shows up later
+		w->go(url(f(".hidden")));
+		w.wait();
+		w->pane()->up();
+		w.wait();
+		w.choose({"c.txt"});
+		w.run("hidden");
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 4, 10000);
+		QTest::qWait(200);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "c.txt");
+	}
+
+	/** Also when it is one of several that just came: Delete would take all of them. */
+	void oneOfThoseThatCame()
+	{
+		Folder f;
+		Shown w(url(f()));
+		w->pane()->expect();
+		for (const char *n : {"a", "b"}) {
+			write(f(n));
+			w->pane()->made(url(f(n)));
+		}
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().size(), 2, 10000);
+		w.choose({"a"});
+		write(f("c"));
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 3, 10000);
+		QTest::qWait(300);
+		QCOMPARE(w->pane()->view()->chosen().size(), 1);
+		QCOMPARE(w->pane()->view()->chosen().value(0).name(), "a");
+	}
+
 	void undoWaitsForTheLastStep()
 	{
 		Folder f;
@@ -842,6 +1167,81 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 0, 15000);
 	}
 
+	void keysHeldOrPressedTwice()
+	{
+		Folder f;
+		for (const char *n : {"a", "b", "c", "d"})
+			write(f(n));
+		QDir().mkpath(f("to"));
+		Shown w(url(f()));
+		Asked asked;
+		w.choose({"a"});
+		w.key(Qt::Key_Delete);
+		w.key(Qt::Key_Delete);
+		QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(f("a")), 15000);
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->view()->chosen().value(0).name(), "b", 10000);
+		QTest::qWait(500);
+		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
+		QVERIFY(QFile::exists(f("b")));
+		QWidget *to = w.focus();
+		QTest::keyPress(to, Qt::Key_Delete);
+		for (int i = 0; i < 40; ++i) {
+			QTest::simulateEvent(to, true, Qt::Key_Delete, Qt::NoModifier, QString(QChar(0x7F)), true, -1);
+			QTest::qWait(30);
+		}
+		QTest::keyRelease(to, Qt::Key_Delete);
+		QTest::qWait(500);
+		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
+		QCOMPARE(f.list(), QStringList({"c", "d", "to"}));
+		if (!canCopy())
+			QSKIP("Another program copied something before, and now it takes a real key");
+		w.choose({"c"});
+		w.key(Qt::Key_X, Qt::ControlModifier);
+		w->go(url(f("to")));
+		w.wait();
+		w.key(Qt::Key_V, Qt::ControlModifier);
+		w.key(Qt::Key_V, Qt::ControlModifier);
+		QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(f("to/c")), 10000);
+		QTest::qWait(1000);
+		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
+	}
+
+	/** One file whose place is taken must not keep the others in the trash. */
+	void puttingBackWhereOnePlaceIsTaken()
+	{
+		Folder f;
+		for (const char *n : {"a", "b", "c"})
+			write(f(n), n);
+		Shown w(url(f()));
+		Asked asked;
+		w->pane()->view()->chooseAll();
+		QTest::qWait(60);
+		w.key(Qt::Key_Delete);
+		QTRY_VERIFY_WITH_TIMEOUT(f.list().isEmpty(), 15000);
+		write(f("b"), "new");
+		w->go(QUrl("trash:/"));
+		w.wait();
+		QList<QUrl> mine;
+		const FolderModel *m = w->pane()->model();
+		const QString where = QString(f()).replace(s_home, "~");
+		QTRY_VERIFY_WITH_TIMEOUT(m->rowCount() >= 3, 15000);
+		for (int r = 0; r < m->rowCount(); ++r) {
+			if (m->index(r, FolderModel::Where).data().toString() == where)
+				mine += m->item(m->index(r, 0)).url();
+		}
+		QCOMPARE(mine.size(), 3);
+		w->pane()->view()->choose(mine);
+		QTest::qWait(60);
+		w.run("restore");
+		QTRY_COMPARE_WITH_TIMEOUT(f.list(), QStringList({"a", "b", "c"}), 10000);
+		QCOMPARE(read(f("b")), "new");
+		QTRY_VERIFY2(w->pane()->notice()->text().contains("already exists"), qPrintable(w->pane()->notice()->text()));
+		// The trash shows only the one that is still there
+		QTRY_COMPARE_WITH_TIMEOUT(std::count_if(mine.begin(), mine.end(), [m](const QUrl &file) {
+			return m->find(file).isValid();
+		}), 1, 10000);
+	}
+
 	void aCopyGoesOnWithoutTheWindow()
 	{
 		if (QDBusConnection::sessionBus().interface()->isServiceRegistered("org.kde.kuiserver"))
@@ -919,6 +1319,16 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		w.key(Qt::Key_F5, Qt::ShiftModifier);
 		QTRY_COMPARE_WITH_TIMEOUT(read(f("right/a.txt")), "A", 10000);
 		QTRY_VERIFY_WITH_TIMEOUT(w->tab()->other()->model()->find(url(f("right/a.txt"))).isValid(), 10000);
+		// The same folder on both sides
+		w->tab()->other()->go(url(f("left")));
+		QTRY_VERIFY(!w->tab()->other()->model()->isBusy());
+		Asked asked;
+		w.choose({"a.txt"});
+		w.key(Qt::Key_F6, Qt::ShiftModifier);	// it is there already
+		w.key(Qt::Key_F5, Qt::ShiftModifier);
+		QTRY_COMPARE_WITH_TIMEOUT(QDir(f("left")).entryList(QDir::Files).size(), 2, 10000);
+		QTest::qWait(300);
+		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
 		w.key(Qt::Key_F3);
 		QVERIFY(!w->tab()->other());
 		QCOMPARE(w->pane()->url(), url(f("left")));
@@ -942,6 +1352,9 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(w->pane()->view()->mode(), FileView::Details);
 		QCOMPARE(w->pane()->folder(), url(f()));
 		QCOMPARE(w->pane()->model()->index(0, FolderModel::Where).data().toString(), QString(f("deep/er")).replace(s_home, "~"));
+		w->resize(760, 600);	// beside another window the names stay readable
+		auto *table = qobject_cast<QTreeView *>(w->pane()->view()->view());
+		QTRY_VERIFY(table->columnWidth(FolderModel::Name) > 20 * w->fontMetrics().averageCharWidth());
 		QTest::keyClick(field, Qt::Key_Escape);
 		w.wait();
 		QCOMPARE(w->pane()->url(), url(f()));
@@ -972,6 +1385,44 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTRY_COMPARE_WITH_TIMEOUT(names(w->pane()->model()), QStringList({"100% [new] & #1.txt"}), 15000);
 	}
 
+	void whatWasFoundCanBeRenamedAndDeleted()
+	{
+		Folder f;
+		for (const char *n : {"a/same.txt", "b/same.txt", "c/same.txt"})
+			write(f(n), n);
+		Shown w(url(f()));
+		w.key(Qt::Key_F, Qt::ControlModifier);
+		QTest::keyClicks(w->pane()->field(), "same");
+		QTest::keyClick(w->pane()->field(), Qt::Key_Return);
+		const FolderModel *m = w->pane()->model();
+		QTRY_COMPARE_WITH_TIMEOUT(m->rowCount(), 3, 15000);
+		w->pane()->view()->setFocus();
+		w->pane()->view()->choose({url(f("b/same.txt"))});
+		w.key(Qt::Key_Delete);
+		QTRY_COMPARE_WITH_TIMEOUT(m->rowCount(), 2, 10000);
+		QVERIFY(!m->find(url(f("b/same.txt"))).isValid() && !QFile::exists(f("b/same.txt")));
+		w->pane()->rename(m->item(m->find(url(f("a/same.txt")))), "new.txt");
+		QTRY_COMPARE_WITH_TIMEOUT(names(m), QStringList({"new.txt", "same.txt"}), 10000);
+		QCOMPARE(read(f("a/new.txt")), "a/same.txt");
+	}
+
+	/** KIO tells the list of a folder on a server about a new name. Told twice, the file would be there twice. */
+	void onlyASearchHasToBeToldOfANewName()
+	{
+		Folder f;
+		write(f("a.txt"));
+		Shown w(url(f()));
+		w.choose({"a.txt"});
+		w.key(Qt::Key_Delete);
+		QTRY_VERIFY_WITH_TIMEOUT(f.list().isEmpty(), 15000);
+		w->go(QUrl("trash:/"));	// not a folder on this computer either
+		FolderModel *m = w->pane()->model();
+		QTRY_VERIFY_WITH_TIMEOUT(m->rowCount(), 15000);
+		const QUrl from = m->item(m->index(0, 0)).url();
+		m->renamed(from, QUrl("trash:/new"));
+		QVERIFY(m->find(from).isValid());
+	}
+
 	void aProgramThatPretendsDoesNotJustOpen()
 	{
 		Folder f;
@@ -987,6 +1438,20 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QVERIFY2(w->pane()->notice()->text().contains("ends in “.exe”"), qPrintable(w->pane()->notice()->text()));
 		w->details()->show({there}, {}, {});
 		QTRY_VERIFY2(w->details()->words().contains("ends in “.exe”"), qPrintable(w->details()->words()));
+		// Also as one of many
+		for (int i = 0; i < 9; ++i)
+			write(f(QString("%1.txt").arg(i)));
+		w.wait();
+		QTRY_COMPARE_WITH_TIMEOUT(w->pane()->model()->rowCount(), 10, 10000);
+		Asked asked;	// which program to open them with, if it comes to that
+		w->pane()->view()->chooseAll();
+		w.run("open");
+		QVERIFY2(w->pane()->notice()->text().contains("10 files at once"), qPrintable(w->pane()->notice()->text()));
+		for (QToolButton *b : w->pane()->notice()->findChildren<QToolButton *>()) {
+			if (b->text() == "Open them")
+				b->click();
+		}
+		QVERIFY2(w->pane()->notice()->text().contains("this is a program for Linux"), qPrintable(w->pane()->notice()->text()));
 	}
 
 	void theDetails()
@@ -1187,11 +1652,14 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 			QDir().mkpath(s_home + '/' + name);
 		write(s_home + "/Documents/plan.txt", "a needle");
 		write(s_home + "/Documents/list.txt");
+		int second = 0;
 		QString recent;	// KRecentDocument::add() leaves out what is in /tmp, as this home folder is
-		for (const char *name : {"gone", "plan"})
-			recent += QString("<bookmark href='%1' added='2026-01-02T03:04:05Z' modified='2026-01-02T03:04:05Z' visited='2026-01-02T03:04:05Z'><info><metadata owner='http://freedesktop.org'>"
+		for (int i = 0; i < 9; ++i)
+			write(s_home + QString("/Documents/older %1.txt").arg(i));
+		for (const char *name : {"older 0", "older 1", "older 2", "older 3", "older 4", "older 5", "older 6", "older 7", "older 8", "gone", "plan"})
+			recent += QString("<bookmark href='%1' added='2025-01-02T03:04:05Z' modified='2026-01-02T03:04:%2Z' visited='2026-01-02T03:04:%2Z'><info><metadata owner='http://freedesktop.org'>"
 							  "<mime:mime-type type='text/plain'/><bookmark:applications><bookmark:application name='test' exec='test' modified='2026-01-02T03:04:05Z' count='1'/></bookmark:applications>"
-							  "</metadata></info></bookmark>").arg(url(s_home + "/Documents/" + name + ".txt").toString());
+							  "</metadata></info></bookmark>").arg(url(s_home + "/Documents/" + name + ".txt").toString()).arg(++second, 2, 10, QChar('0'));
 		write(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/recently-used.xbel",
 			  QString("<xbel version='1.0' xmlns:bookmark='http://www.freedesktop.org/standards/desktop-bookmarks' xmlns:mime='http://www.freedesktop.org/standards/shared-mime-info'>%1</xbel>").arg(recent).toUtf8());
 		Folder f;
@@ -1208,8 +1676,9 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		const auto words = [&] {
 			return w->pane()->start()->words();
 		};
-		QTRY_VERIFY2(words().contains("Documents: 2 items") && words().contains("Downloads: Empty"), qPrintable(words().join('|')));
+		QTRY_VERIFY2(words().contains("Documents: 11 items") && words().contains("Downloads: Empty"), qPrintable(words().join('|')));
 		QVERIFY2(words().contains("plan.txt") && !words().contains("gone.txt"), qPrintable(words().join('|')));
+		QVERIFY2(words().indexOf("plan.txt") < words().indexOf("older 8.txt") && !words().contains("older 0.txt"), qPrintable(words().join('|')));
 		QVERIFY2(!words().filter("System disk: ").isEmpty() && words().first().endsWith(" free"), qPrintable(words().join('|')));
 		// What was chosen before is not chosen any more, and nothing here can be made or changed
 		QTest::qWait(60);
@@ -1300,6 +1769,7 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QVERIFY(send(f("a.txt"), f("folder"), {}));
 		QVERIFY(!send(f("a.txt"), {}, {}));	// it is there already
 		QVERIFY(send(f("a.txt"), {}, Qt::ControlModifier));	// a copy
+		QVERIFY(!send(f("a.txt"), {}, Qt::ShiftModifier));	// it cannot be moved to where it is
 		QVERIFY(!send(f("folder"), f("folder"), {}));
 		QVERIFY(send(s_home + "/secret", {}, {}));
 		w.key(Qt::Key_2, Qt::ControlModifier);
@@ -1307,6 +1777,21 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTest::qWait(60);
 		QVERIFY(send(f("a.txt"), f("folder"), {}));
 		QVERIFY(!send(f("a.txt"), {}, {}));
+
+		// The copy beside the original gets a new name without a question
+		Asked asked;
+		QMimeData data;
+		data.setUrls({url(f("a.txt"))});
+		const QPoint free(port->width() - 4, port->height() - 4);
+		QDragEnterEvent enter(free, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::ControlModifier);	// Qt drops nothing without it
+		QCoreApplication::sendEvent(port, &enter);
+		QDropEvent drop(free, Qt::CopyAction | Qt::MoveAction, &data, Qt::LeftButton, Qt::ControlModifier);
+		drop.setDropAction(Qt::CopyAction);
+		QCoreApplication::sendEvent(port, &drop);
+		QTRY_COMPARE_WITH_TIMEOUT(f.list().size(), 3, 10000);
+		QTest::qWait(300);
+		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
+		QVERIFY(QFile::exists(f("a.txt")));
 	}
 
 	void theMenus()
@@ -1344,6 +1829,145 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 				keys.insert(k.toString(), a->objectName());
 			}
 		}
+	}
+
+	void foldersOfOtherComputers()
+	{
+		QCOMPARE(Network::address(u" \\\\PC\\My photos#1 "_s), QUrl("smb://pc/My%20photos%231"));
+		QCOMPARE(Network::address("192.168.1.20/Photos"), QUrl("smb://192.168.1.20/Photos"));
+		QCOMPARE(Network::address("sftp://server/folder"), QUrl("sftp://server/folder"));
+		for (const char *wrong : {"", "\\\\", "a b\\c", "file:///etc", "https://example.com/", "javascript://x/", "smb://"})
+			QVERIFY2(Network::address(wrong).isEmpty(), wrong);
+		const QUrl plain("smb://pc/photos");
+		QCOMPARE(Network::withName(plain), plain);
+		Network::rememberName(QUrl("smb://ann%40home@pc/photos"));
+		QCOMPARE(Network::withName(QUrl("smb://pc/music")), QUrl("smb://ann%40home@pc/music"));
+		QCOMPARE(Network::withName(QUrl("smb://bob@pc/music")), QUrl("smb://bob@pc/music"));
+		QCOMPARE(Network::withName(QUrl("smb://other/music")), QUrl("smb://other/music"));
+		QCOMPARE(Network::withName(QUrl("smb:/")), QUrl("smb:/"));
+	}
+
+	void anAddressIsTypedOverTheOldOne()
+	{
+		Window window(QUrl::fromLocalFile(QDir::homePath()));
+		window.show();
+		auto *line = window.findChild<KUrlNavigator *>()->editor()->lineEdit();
+		window.findChild<QAction *>(u"address"_s)->trigger();
+		QVERIFY(!line->text().isEmpty());
+		QCOMPARE(line->selectedText(), line->text());
+	}
+
+	void aCopyThatWasCutOff()
+	{
+		Folder f;
+		write(f("from/film.mkv"), QByteArray(5000, 'x'));
+		write(f("from/song.mp3"), QByteArray(5000, 'x'));
+		QVERIFY(QDir().mkpath(f("to")));
+		const QUrl to = url(f("to"));
+		Unfinished::began(url(f("from/film.mkv")), url(f("to/film.mkv")));
+		Unfinished::began(url(f("from/song.mp3")), url(f("to/song.mp3")));
+		Unfinished::began(url(f("from")), url(f("to/from")));	// folders are made, not written
+		write(f("to/film.mkv"), QByteArray(2000, 'x'));
+		write(f("to/song.mp3"), QByteArray(5000, 'x'));
+		QCOMPARE(Unfinished::in(to), QStringList());	// while it is being written
+		QCOMPARE(Settings().value("unfinished").toStringList().size(), 2);
+		Unfinished::forTests();	// the power went, and the program starts again
+		QCOMPARE(Unfinished::in(url(f("from"))), QStringList());
+		QCOMPARE(Unfinished::in(to), QStringList{u"film.mkv"_s});
+		QCOMPARE(Unfinished::in(url(f("to/"))), QStringList{u"film.mkv"_s});	// it is said until something is done about it
+		QCOMPARE(Settings().value("unfinished").toStringList().size(), 1);	// the whole song is forgotten
+
+		Window window(to);
+		window.show();
+		QTRY_VERIFY(window.pane()->notice()->isVisible());
+		QVERIFY2(window.pane()->notice()->text().contains(u"“film.mkv” is not complete"_s), qPrintable(window.pane()->notice()->text()));
+
+		write(f("to/film.mkv"), QByteArray(5000, 'x'));	// copied again
+		QCOMPARE(Unfinished::in(to), QStringList());
+		QVERIFY(!Settings().contains("unfinished"));
+
+		auto *job = KIO::copy(url(f("from/film.mkv")), url(f("to/other.mkv")), KIO::HideProgressInfo);
+		Unfinished::watch(job);
+		QVERIFY(job->exec());
+		QVERIFY(!Settings().contains("unfinished"));
+	}
+
+	void computersNearby()
+	{
+		QTcpServer shares;
+		QVERIFY(shares.listen(QHostAddress::LocalHost));
+		QUdpSocket names;
+		QVERIFY(names.bind(QHostAddress::LocalHost));
+		const auto line = [](const char *name, char kind, char flags) {
+			return QByteArray(name).leftJustified(15, ' ') + kind + flags + '\0';
+		};
+		const QByteArray answer = QByteArray(56, 'x') + '\3' + line("HOME", 0, char(0x84)) + line("ANNAS-PC", 0x20, 4) + line("ANNAS-PC", 0, 4);
+		connect(&names, &QUdpSocket::readyRead, &names, [&names, &answer] {
+			QByteArray asked(names.pendingDatagramSize(), 0);
+			QHostAddress from;
+			quint16 port;
+			names.readDatagram(asked.data(), asked.size(), &from, &port);
+			QCOMPARE(asked.size(), 50);
+			names.writeDatagram(answer, from, port);
+		});
+		Nearby nearby;
+		QSignalSpy found(&nearby, &Nearby::found), named(&nearby, &Nearby::named), finished(&nearby, &Nearby::finished);
+		QList<QHostAddress> addresses;
+		for (int i = 2; i < 200; ++i)
+			addresses << QHostAddress(0x7f000000 + i);	// 127.0.0.2 and so on, where nothing listens
+		addresses << QHostAddress(QHostAddress::LocalHost);
+		nearby.look(addresses, shares.serverPort(), names.localPort());
+		QVERIFY(finished.wait(10000));
+		QCOMPARE(found.size(), 1);
+		QCOMPARE(found.at(0).at(0).toString(), u"127.0.0.1"_s);
+		QCOMPARE(named.size(), 1);
+		QCOMPARE(named.at(0).at(1).toString(), u"ANNAS-PC"_s);
+		Nearby alone;
+		QSignalSpy end(&alone, &Nearby::finished);
+		alone.look({});	// without a network
+		QVERIFY(end.wait(10000));
+
+		for (int size = 0; size < answer.size() - 1; ++size)
+			QVERIFY(Nearby::name(answer.left(size)).isEmpty());
+		QVERIFY(Nearby::name(QByteArray(56, 'x') + '\1' + line("a\nb", 0, 4)).isEmpty());
+	}
+
+	void aNetworkFolderIsKeptOnce()
+	{
+		PlacesModel places;
+		const auto known = [&places](const QUrl &url) {
+			int found = 0;
+			for (int row = 0; row < places.rowCount(); ++row)
+				found += places.url(places.index(row, 0)) == url;
+			return found;
+		};
+		const QUrl folder("smb://ann@pc/photos");
+		places.keep("photos", folder);
+		QTRY_COMPARE(known(folder), 1);
+		places.keep("photos", folder);
+		QTest::qWait(200);
+		QCOMPARE(known(folder), 1);
+	}
+
+	void aDiskWithALinuxSystemKeepsItsOwner()
+	{
+		QTemporaryDir disk;
+		const QDir top(disk.path());
+		QVERIFY(top.mkpath(u"Films/etc"_s));
+		QVERIFY(!PlacesModel::hasSystem(disk.path()));
+		QVERIFY(top.mkpath(u"@/etc"_s));	// as on a disk with Btrfs
+		QVERIFY(QFile::link(u"../usr/lib/os-release"_s, top.filePath(u"@/etc/os-release"_s)));	// leads nowhere here
+		QVERIFY(PlacesModel::hasSystem(disk.path()));
+		QVERIFY(PlacesModel::hasSystem(top.filePath(u"@"_s)));
+	}
+
+	void disksInPlainWords()
+	{
+		const QString broken = PlacesModel::plain(u"An error occurred while accessing 'STICK', the system responded: The requested operation has failed: Error mounting /dev/sdb1 at /media/ada/STICK: wrong fs type, bad option, bad superblock on /dev/sdb1, missing codepage or helper program, or other error"_s);
+		QVERIFY2(broken.startsWith("This disk can't be read."), qPrintable(broken));
+		const QString locked = PlacesModel::plain(u"An error occurred while accessing 'STICK', the system responded: The requested operation has failed: Error unlocking /dev/sdb1: Failed to activate device: Incorrect passphrase."_s);
+		QVERIFY2(locked.startsWith("That password is wrong."), qPrintable(locked));
+		QCOMPARE(PlacesModel::plain(u"One or more files on this device are open within an application."_s), u"One or more files on this device are open within an application."_s);
 	}
 };
 

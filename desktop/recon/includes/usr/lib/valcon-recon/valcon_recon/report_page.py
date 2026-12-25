@@ -201,6 +201,7 @@ class Editor(QWidget):
                 w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                 w.addItems(["", *q["items"]])
                 w.setCurrentText(given)
+                w.setAccessibleDescription(q["label"])      # its name on Linux is its value
                 w.currentIndexChanged.connect(self.changed)
             else:
                 w = QLineEdit(given)
@@ -294,7 +295,7 @@ class Editor(QWidget):
         try:
             drafts.save(self.folder, self.draft)
         except OSError as e:
-            ui.tell(self, "The report was not saved", clean(str(e)))
+            ui.tell(self, "The report was not saved", clean(surface.reason(e)))
             return False
         self.away.setVisible(True)
         return True
@@ -381,7 +382,7 @@ class Editor(QWidget):
             try:
                 return drafts.send(folder, d, p, platform), None
             except (platforms.PlatformError, ScopeError, OSError, Busy) as e:
-                return None, clean(str(e))
+                return None, clean(surface.reason(e))
         self.asked.emit(job)
 
     def after(self, answer):
@@ -399,5 +400,5 @@ class Editor(QWidget):
         try:
             drafts.settle(self.folder, self.draft, arrived)
         except OSError as e:
-            ui.tell(self, "This was not saved", clean(str(e)))
+            ui.tell(self, "This was not saved", clean(surface.reason(e)))
         self.fill()

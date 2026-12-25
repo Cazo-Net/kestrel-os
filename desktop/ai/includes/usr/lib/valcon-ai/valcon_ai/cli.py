@@ -1,6 +1,5 @@
 """The valcon-ai command."""
 import argparse
-import datetime
 import os
 import shlex
 import sys
@@ -8,14 +7,14 @@ import termios
 import threading
 from pathlib import Path
 
-from . import config, library, look
+from . import card, config, library, look
 from .chat import PERSONAL, Chat
-from .engagement import Engagement
+from .engagement import HOME, Engagement, create
 from .model import Model, ModelError
 from .scope import ScopeError
 from .text import clean, line
 
-HOME = Path.home() / "engagements"
+
 def say(text="", end="\n"):
     print(clean(text), end=end, flush=True)
 
@@ -127,7 +126,7 @@ def command(chat, text):
         say("  The conversation starts again with this scope.")
     elif name == "/findings":
         for f in e.findings():
-            say(f"  {f['severity']}: {f['title']} on {f['target']} (run {f['run']})")
+            say(f"  {f['severity']}: {f['title']} on {f['target']} ({f"run {f['run']}" if f['run'] else 'found by hand'})")
     else:
         say(f"Draft written to {chat.report()}. Check every statement before you send it.")
     return True
@@ -141,7 +140,9 @@ def change(settings, key, text):
     else:
         config.save(key, value)
         settings[key] = value
-    say(f"{config.ABOUT[key][0]}: {config.model_title(value) if key == 'model' else value}")
+    say(f"{config.ABOUT[key][0]}: {config.model_title(value) if key == 'model' else config.shown(value)}")
+    if key == "graphics_card" and value and (why := card.missing()):
+        say(why)
     return "restart" if key in config.RESTART else True
 
 
@@ -152,7 +153,7 @@ def show_effort(settings):
 
 def show_settings(settings):
     for key, (title, about) in config.ABOUT.items():
-        say(f"  {key} = {settings[key]}\n      {title}: {about}")
+        say(f"  {key} = {config.shown(settings[key])}\n      {title}: {about}")
     say(f"Change one with: valcon-ai set KEY VALUE, or /set KEY VALUE in a chat.\nThey are kept in {config.USER}")
 
 
@@ -182,24 +183,6 @@ def show_scope(e):
         s.check_open()
     except ScopeError as err:
         say(f"  Nothing can run now: {err}")
-
-
-def create(name, client, permission, targets, exclude, *dates):
-    """Make a client folder from text that the user typed. The window uses this too."""
-    name = name.strip()
-    if not name or Path(name).name != name or name.startswith("."):
-        raise ScopeError("Use a plain folder name, without slashes.")
-    if not client.strip() or not permission.strip():
-        raise ScopeError("The client name and the written permission are both needed.")
-    if (HOME / name / "scope.toml").exists():
-        raise ScopeError(f"{name} already has a scope. Edit {HOME / name / 'scope.toml'} to change it.")
-    days = []
-    for text in dates:
-        try:
-            days.append(datetime.date.fromisoformat(text.strip()) if text.strip() else None)
-        except ValueError:
-            raise ScopeError(f"{text!r} is not a date like 2027-01-31") from None
-    return Engagement.create(HOME / name, client.strip(), permission.strip(), targets.split(), exclude.split(), *days)
 
 
 def new(name):
@@ -327,6 +310,11 @@ def talk(chat):
 
 def converse(settings, engagement, question=None):
     """Load the model and answer one question, or chat. A switch of model loads again, and goes back if it fails."""
+    if question:
+        chat = Chat(None, settings, Terminal(), engagement)
+        chat.once = True
+        if chat.documented(question):
+            return 0  # no need to load the model
     worked = None  # the settings that the model last loaded with
     while True:
         try:
@@ -338,6 +326,8 @@ def converse(settings, engagement, question=None):
             except BaseException:
                 model.close()
                 raise
+            if model.note or model.place:
+                say(line(model.note or f"The model runs on {model.place}."))
         except (config.ConfigError, ModelError) as e:
             if worked is None:
                 raise
@@ -352,6 +342,7 @@ def converse(settings, engagement, question=None):
             worked = dict(settings)
             chat = Chat(model, settings, Terminal(), engagement)
             if question:
+                chat.once = True
                 chat.ask(question)
                 say()
                 return 0

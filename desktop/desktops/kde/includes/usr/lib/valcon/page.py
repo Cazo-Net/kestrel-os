@@ -1,4 +1,5 @@
 """What the pages of Valcon Customize have in common."""
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from surface import Rows, Scroll, words
@@ -43,6 +44,7 @@ class Page(QWidget):
     def sure(self, question, effect, yes):
         """Ask before something that can't be taken back. yes is the word on its button. Enter and Escape mean no."""
         box = QMessageBox(QMessageBox.Icon.Question, question, effect, QMessageBox.StandardButton.Cancel, self)
+        box.setTextFormat(Qt.TextFormat.PlainText)      # the name of a file can look like HTML
         button = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
         box.exec()

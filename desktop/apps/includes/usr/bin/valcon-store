@@ -2,6 +2,7 @@
 """valcon-store [FILE | LINK | --find=WORDS]: the store, what it has for this file or link, or a search."""
 import os
 import re
+import subprocess
 import sys
 import urllib.parse
 
@@ -12,16 +13,45 @@ def whole(what):
     """A link as it is, and the full path of a file. Some programs pass files as links."""
     if what.startswith("file://"):
         what = urllib.parse.unquote(urllib.parse.urlsplit(what).path)
-    return what if re.match("(mailto|magnet|webcal):", what) else os.path.abspath(what)
+    return what if re.match("(mailto|magnet|webcals?|zoommtg|msteams):", what) else os.path.abspath(what)
 
 
 if not sys.argv[1:2] or not sys.argv[1].startswith("--find="):
     sys.argv[1:] = ["--open=" + os.fsencode(whole(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
 
-if sys.argv[1:] and sys.argv[1].lower().endswith((".exe", ".msi")):
-    from valcon_windows import apps
-    if apps.opens_at_once(sys.argv[1].removeprefix("--open=")):   # this program ran here before
-        os.execv("/usr/bin/valcon-windows", ["valcon-windows", "open", sys.argv[1].removeprefix("--open=")])
+if sys.argv[1:] and sys.argv[1].startswith("--open=/"):
+    from valcon_apps import way
+    path = sys.argv[1].removeprefix("--open=")
+    if (way.look(path) or path.lower().endswith((".exe", ".msi"))) and (of := way.client(path)):   # it may only run in this client's workspace
+        os.execv("/usr/bin/valcon-client", ["valcon-client", str(of)])
+    if command := way.at_once(path):   # this program ran here before
+        os.execv(f"/usr/bin/{command[0]}", command)
+
+
+def opened_by_another(what):
+    """True if an app for this document or link is here by now and opens it. KDE chooses between it and the store by chance."""
+    from gi.repository import Gio, GLib
+    file = what.startswith("/")
+    kind = Gio.content_type_guess(what, None)[0] if file else "x-scheme-handler/" + what.partition(":")[0]
+    for app in Gio.AppInfo.get_recommended_for_type(kind):   # only those that name this very type
+        if app.get_id() != "valcon-store.desktop":
+            try:
+                return app.launch_uris([GLib.filename_to_uri(what) if file else what])
+            except GLib.Error:
+                continue
+    return False
+
+
+if sys.argv[1:] and sys.argv[1].startswith("--open="):
+    thing = sys.argv[1].removeprefix("--open=")
+    if not (thing.startswith("/") and way.look(thing)) and opened_by_another(thing):
+        sys.exit()
+
+# If the store is open already, its window shows this. single.py asks the same, but only after 200 ms of loading what a window needs.
+if not subprocess.run(["busctl", "--user", "--auto-start=no", "--timeout=10", "--", "call", "com.cazonet.valcon.store", "/", "com.cazonet.valcon.App", "Open", "ss",
+                       "".join(sys.argv[1:]).removeprefix("--"), os.environ.get("XDG_ACTIVATION_TOKEN", "")],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+    sys.exit()
 
 from valcon_apps import single, ui
 from valcon_store.window import Window

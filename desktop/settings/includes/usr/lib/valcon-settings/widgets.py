@@ -1,8 +1,10 @@
 """The parts every page is made of: cards, rows with one control each, switches and sliders."""
+import time
+
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 import surface
 import system
@@ -49,6 +51,7 @@ class _Job(QRunnable):
 
     def run(self):
         result = error = None
+        time.tzset()   # Python keeps the time zone that it began with, and this window can have changed it
         try:
             result = self.function()
         except Exception as problem:  # shown to the user by the page that asked
@@ -111,29 +114,30 @@ class Choice(QComboBox):
 
 
 class Tabs(Segments):
-    """The pages of a group, side by side, with light on the open one."""
+    """The pages of a group, side by side. They move closer together where there is little room, and then into a second line."""
+    HIGH = 38
 
     def __init__(self):
-        super().__init__(())
-        self.room = 28      # around the words of each tab
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        super().__init__((), room=28)
 
     def set_options(self, options):
-        measure = QFontMetrics(QApplication.font())
-        self.options = list(options)
-        self.widths = [measure.horizontalAdvance(words) + self.room for _value, words in self.options]
-        self.at = -1
+        super().set_options(options)
+        self.measured = QApplication.font()
         self.setVisible(len(self.options) > 1)
-        self.updateGeometry()
 
-    def set_room(self, room):
-        open_one = self.value() if self.at >= 0 else None
-        self.room = room
-        self.set_options(self.options)
-        self.show_value(open_one)
-
-    def sizeHint(self):
-        return QSize(sum(self.widths) + 2, 38)
+    def set_room(self, room, width):
+        """room is what is best around the words, and width is how much all tabs may take."""
+        measure = QFontMetrics(QApplication.font())
+        spare = width - 2 - sum(measure.horizontalAdvance(words) for _value, words in self.options)
+        fitting = spare // max(1, len(self.options))
+        if fitting >= 8:     # or they stand in two lines, with all the room around them
+            room = min(room, fitting)
+        if room != self.room or self.measured != QApplication.font():
+            open_one = self.value() if self.at >= 0 else None
+            self.room = room
+            self.set_options(self.options)
+            self.show_value(open_one)
+        self.arrange(width)
 
 
 def button(words, action, icon=None, main=False):
@@ -157,6 +161,10 @@ class Row(surface.Row):
         self.title_text, self.advanced = title, advanced
         self.available = True
         self.flash = 0
+        # An Arabic network's name would otherwise stand at the far end of the row, away from what is said about it.
+        side = Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft
+        for label in (self.title, self.note):
+            label.setAlignment(side | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter)
 
     def set_available(self, available):
         """Hide a control that this computer has no hardware for."""
@@ -292,7 +300,7 @@ class Page(QWidget):
         self.window_ = window
         self.advanced = False
         self.cards = []
-        self.jobs = 0
+        self.jobs, self.troubles = 0, {}
         self.loading = self.stale = False
         self.column = QVBoxLayout(self)
         self.set_edge(32)
@@ -383,26 +391,42 @@ class Page(QWidget):
         if self.jobs or any(row.busy() for row in self.rows()):
             self.stale = True   # the user is changing something: look again afterwards
             return
-        if error:
-            self.say(f"Some settings could not be read. {error}")
-        elif state is not None:
+        self.unread("the page", error and f"Some settings could not be read. {error}")
+        if not error and state is not None:
             self.show_state(state)
         if self.stale:
             self.refresh()
-        self.window_.build_rest()
 
     def say(self, words=""):
         self.message.setText(words)
         self.message.setVisible(bool(words))
 
-    def do(self, change, then=None):
-        """Make a change in the background, then read the settings again."""
+    def unread(self, part, why):
+        """What could not be read. It goes once it can, and what a change said stays."""
+        if why:
+            self.say(why)
+        elif self.troubles.get(part) and self.message.text() == self.troubles[part]:
+            self.say()
+        self.troubles[part] = why
+
+    def show_message(self):
+        """It stands at the top, and the switch that it is about can be far below."""
+        area = self.window_.areas.get(self)
+        if area and self.message.isVisible():
+            area.ensureWidgetVisible(self.message, 0, 24)
+
+    def do(self, change, then=None, wait=""):
+        """Make a change in the background, then read the settings again. "wait" is said meanwhile."""
         self.jobs += 1
+        if wait:
+            self.say(wait)
+            self.show_message()
 
         def finished(result, error):
             self.jobs -= 1
             if error:
-                self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {error}")
+                self.say(str(error) if isinstance(error, system.Failed) else f"That change did not work. {surface.reason(error)}")
+                QTimer.singleShot(0, self, self.show_message)
             else:
                 self.say()
                 if then:
@@ -418,7 +442,7 @@ class Page(QWidget):
         def finished(said, error):
             self.jobs -= 1
             row.control.setEnabled(True)
-            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {error}")
+            row.set_note(said if not error else str(error) if isinstance(error, system.Failed) else f"That did not work. {surface.reason(error)}")
             self.refresh()
         self.jobs += 1
         row.control.setEnabled(False)

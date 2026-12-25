@@ -3,6 +3,7 @@ import datetime
 import json
 import pathlib
 import re
+import time
 
 from PySide6.QtWidgets import QInputDialog
 
@@ -12,6 +13,8 @@ from widgets import Page, Row, Switch, button
 LISTS = pathlib.Path("/var/lib/apt/lists")
 STATUS = pathlib.Path("/var/lib/dpkg/status")
 RESTART = pathlib.Path("/run/reboot-required")
+INFO = pathlib.Path("/var/lib/dpkg/info")
+SHARED = "libc6", "libssl3t64", "libgnutls30t64", "libglib2.0-0t64", "libsystemd0"     # nearly every program holds one of them open
 UNDO = "/usr/bin/valcon-undo"
 LOCKS = pathlib.Path("/var/lib/dpkg/lock-frontend"), LISTS / "lock", pathlib.Path("/var/cache/apt/archives/lock")
 OTHER = "Another program is installing something, for example the automatic security updates. Valcon waits until it is done, then "
@@ -51,6 +54,14 @@ def in_use(table=pathlib.Path("/proc/locks")):
     return any(str(path.stat().st_ino) in held for path in LOCKS if path.exists())
 
 
+def restart():
+    """Does an update wait for a restart? Linux says so itself. The libraries don't, but running programs keep the old ones."""
+    now = time.time()
+    started = now - float(pathlib.Path("/proc/uptime").read_text().split()[0])
+    lists = (INFO / f"{name}:amd64.list" for name in SHARED)     # dpkg writes these when it installs a package
+    return RESTART.exists() or any(started < path.stat().st_mtime <= now for path in lists if path.exists())   # later than now: the clock was wrong
+
+
 def by_itself():
     return 'Unattended-Upgrade "1"' in run("apt-config", "dump", "APT::Periodic::Unattended-Upgrade", check=False)
 
@@ -77,7 +88,7 @@ class Updates(Page):
     name, title, icon, again = "updates", "Updates", "view-refresh-symbolic", 0
     also = ("update",)
     note = "New versions of the system and its programs."
-    words = "upgrade security patch version software undo go back rollback"
+    words = "upgrade security patch version software undo go back rollback system restore"
 
     def build(self):
         card = self.card()
@@ -85,7 +96,7 @@ class Updates(Page):
         self.install = card.row("Install", "", button("Install all", self.go, main=True))
         self.restart = card.row("Restart needed", "An update takes effect after a restart.",
                                 button("Restart", self.ask_restart))
-        self.auto = card.row("Install security updates by themselves", "Fixes for known holes arrive within a day. Nothing restarts by itself.",
+        self.auto = card.row("Install security updates by themselves", "Fixes for known holes arrive within a day, and wait while you use a limited data plan. Nothing restarts by itself.",
                              Switch(), words="automatic unattended")
         self.auto.control.chosen.connect(self.set_auto)
         self.past = self.card("Undo an update")
@@ -93,7 +104,7 @@ class Updates(Page):
         self.list = self.card("Waiting")
 
     def load(self):
-        return {"waiting": waiting(), "checked": checked(), "auto": by_itself() if has("unattended-upgrade") else None, "restart": RESTART.exists(), "live": live(), "past": earlier()}
+        return {"waiting": waiting(), "checked": checked(), "auto": by_itself() if has("unattended-upgrade") else None, "restart": restart(), "live": live(), "past": earlier()}
 
     def show_state(self, state):
         found, when = state["waiting"], state["checked"]

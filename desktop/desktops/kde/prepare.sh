@@ -17,7 +17,7 @@ python3 "$part/light/generate.py" "$out"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
 python3 "$part/startup/sound.py" "$part/desktop-login.wav"
 mkdir -p "$out/usr/share/sounds/valcon/stereo"
-oggenc -Q -q 5 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part/desktop-login.wav"
+oggenc -Q -q 5 -s 1 -o "$out/usr/share/sounds/valcon/stereo/desktop-login.oga" "$part/desktop-login.wav"
 
 # The falcon as a line icon, for the bar
 install -D -m 644 art/logo.svg "$out/usr/share/valcon/lines/falcon.line.svg"
@@ -47,6 +47,9 @@ for plugin in rescue games screenshot screencast; do
 done
 
 cc -O2 -Wall -Wextra -s -o "$out/usr/libexec/valcon-boot-end" "$part/startup/boot-end.c" -lpng -lX11 -lXfixes
+# The hook 9910-valcon-qml compiles the bars' QML files with this and then deletes it.
+mkdir -p "$out/usr/lib/valcon-build"
+cp /usr/lib/qt6/libexec/qmlcachegen /usr/lib/*/libQt6QmlCompiler.so.6 "$out/usr/lib/valcon-build/"
 
 # The loading screen speaks Wayland. Its protocols' licence goes with every copy.
 protocols="$part/startup/protocols"

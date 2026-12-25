@@ -1,0 +1,29 @@
+#!/bin/sh
+# Keep the charge limit of a laptop's battery, which Plasma sets, over a restart. Many laptops forget it, and
+# Plasma doesn't set it again: https://bugs.kde.org/show_bug.cgi?id=450551
+# valcon-charge-limit.service runs "charge-limit save" at shutdown and "charge-limit restore" at the start.
+batteries=/sys/class/power_supply
+saved=/var/lib/valcon-settings/charge-limit
+start=charge_control_start_threshold end=charge_control_end_threshold
+
+case $1 in
+	save)
+		mkdir -p "${saved%/*}"
+		for battery in "$batteries"/*; do
+			limit=$(cat "$battery/$end" 2>/dev/null)
+			[ "${limit:-0}" -gt 0 ] && [ "$limit" -lt 100 ] || continue
+			echo "${battery##*/} $limit $(cat "$battery/$start" 2>/dev/null)"
+		done > "$saved.new"
+		mv "$saved.new" "$saved" ;;
+	restore)
+		[ -f "$saved" ] || exit 0
+		while read -r name limit from; do
+			battery=$batteries/$name
+			# Another number means that the laptop remembers a limit by itself, maybe a newer one.
+			[ "$(cat "$battery/$end" 2>/dev/null)" = 100 ] || continue
+			[ -z "$from" ] || echo "$from" > "$battery/$start"
+			echo "$limit" > "$battery/$end"
+		done < "$saved" ;;
+	*) echo "Usage: charge-limit save|restore" >&2; exit 2 ;;
+esac
+exit 0    # a battery that refuses is no reason to skip the next "save"

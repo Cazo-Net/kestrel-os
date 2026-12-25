@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "CAZO NET" }],
+        "Category": "Windows",
+        "Description": "Makes a dialog that is larger than the screen fit on it",
+        "EnabledByDefault": true,
+        "Id": "valcon-fit",
+        "License": "GPL-3.0-only",
+        "Name": "Valcon Fit"
+    },
+    "X-Plasma-API": "javascript"
+}

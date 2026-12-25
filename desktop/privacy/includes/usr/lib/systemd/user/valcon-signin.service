@@ -3,7 +3,7 @@ Description=Look whether this network wants a sign-in first
 ConditionPathExists=!%E/valcon-privacy/no-signin-check
 PartOf=graphical-session.target
 # It opens a window. Only here: in the .path it would be a loop, because user paths come before everything else.
-After=graphical-session.target
+After=graphical-session.target plasma-ksplash.service
 # A network that comes and goes must not turn this off
 StartLimitIntervalSec=0
 

@@ -8,7 +8,6 @@ import fcntl
 import hashlib
 import os
 import shutil
-import urllib.request
 from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
@@ -131,6 +130,7 @@ def download(name, progress=lambda done, size: None, cancelled=lambda: False):
 
 
 def fetch(m, f, done, progress, cancelled):
+    import urllib.request   # not above: it would hold up the window
     request = urllib.request.Request(m["url"], headers={"Range": f"bytes={done}-"} if done else {})
     with urllib.request.urlopen(request, timeout=60) as r:
         if done and r.status != 206:  # the server sends the whole file again

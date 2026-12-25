@@ -17,7 +17,9 @@ BOOT = pathlib.Path("/boot")
 SAVED = BOOT / "valcon-undo"
 MENU = BOOT / "grub/valcon-undo.cfg"
 GRUBENV = "/boot/grub/grubenv"
-PINS = "etc/apt/preferences.d/valcon-undo"
+# apt takes the first file that names a package, and valcon-linux.pref names Linux and the graphics parts.
+PINS = "etc/apt/preferences.d/00-valcon-undo"
+OLD_PINS = "etc/apt/preferences.d/valcon-undo"    # until 25 December 2026
 STATE = pathlib.Path("/var/lib/valcon-undo")
 RUN = pathlib.Path("/run/valcon-undo")
 UPDATING = RUN / "updating"  # there while apt changes a system that was kept before
@@ -33,6 +35,7 @@ OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cup
                "var/lib/AccountsService", "var/lib/bluetooth", "var/lib/containerd", "var/lib/containers",
                "var/lib/docker", "var/lib/fprint", "var/lib/gems", "var/lib/incus", "var/lib/lxc", "var/lib/machines",
                "etc/apt/apt.conf.d/99valcon-settings",  # whether updates install by themselves
+               "etc/apt/apt.conf.d/98valcon-proxy",     # the rest of this setting is in the home folder
                # What was closed since then must not open again.
                "etc/firewalld", "etc/iptables", "etc/nftables.conf", "etc/samba", "etc/sddm.conf.d/kde_settings.conf",
                "etc/ssh", "etc/ufw", "etc/valcon-privacy", "var/lib/samba", "var/lib/valcon-security",
@@ -41,6 +44,8 @@ OWNERS_DATA = ("etc/NetworkManager/system-connections", "etc/cups/ppd", "etc/cup
                "etc/cron.deny", "var/lib/valcon-gaming/account-made",
                # The login screen has the colors of the desktop's theme.
                "usr/share/sddm/themes/valcon/theme.conf.user")
+# Each version of the older Linux is a package with a name of its own, see /usr/lib/valcon/older-linux.
+OLDER_LINUX = re.compile(r"linux-image-6\.12\.\d+\+deb13(\.\d+)?-amd64(:amd64)?")
 # A firewall that is on now stays on, and what doesn't listen on the network now stays quiet.
 FIREWALLS = ("firewalld", "netfilter-persistent", "nftables", "ufw")
 LISTENERS = ("avahi-daemon", "nmbd", "smbd", "ssh")
@@ -55,7 +60,7 @@ def run(*command, **options):
 def mounted(path):
     """(subvolume, file system type, device) of a mount point, or None."""
     found = None
-    for line in open("/proc/self/mountinfo"):
+    for line in open("/proc/self/mountinfo", errors="surrogateescape"):     # the name of a disk can be any bytes
         left, right = line.split(" - ")
         fields = left.split()
         if fields[4] == path:
@@ -175,10 +180,11 @@ def planned():
 
 def blocked(root=pathlib.Path("/")):
     """Updates that were undone and must not return, as {(package, version)}."""
-    try:
-        return set(re.findall(r"^Package: (\S+)\nPin: version (\S+)$", (root / PINS).read_text(), re.M))
-    except OSError:
-        return set()
+    found = set()
+    for file in (PINS, OLD_PINS):
+        with contextlib.suppress(OSError):
+            found |= set(re.findall(r"^Package: (\S+)\nPin: version (\S+)$", (root / file).read_text(), re.M))
+    return found
 
 
 def write_menu(found):
@@ -396,7 +402,7 @@ def stopping():
 def installed(root):
     """Installed packages below a folder, as {name: version}."""
     found = {}
-    for entry in (root / "var/lib/dpkg/status").read_text().split("\n\n"):
+    for entry in (root / "var/lib/dpkg/status").read_text(errors="surrogateescape").split("\n\n"):
         f = dict(re.findall(r"^(Package|Architecture|Version|Status): (.*)$", entry, re.M))
         if f.get("Status", "").endswith(" installed"):
             # apt's preferences don't know the architecture "all".
@@ -412,13 +418,20 @@ def newer(a, b):
 def block(root, versions):
     """Refuse these versions, as {(package, version)}, as far as they are newer than what is installed."""
     now = installed(root)
-    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(versions) if n in now and newer(v, now[n])]
+    older = None  # the newest of the older Linux
+    for name, version in now.items():
+        if OLDER_LINUX.fullmatch(name) and (older is None or newer(version, older)):
+            older = version
+    # What an update replaced. None for a package that only came with the update: its owner may want it again.
+    before = {n: now.get(n) or (older if OLDER_LINUX.fullmatch(n) else None) for n, _ in versions}
+    lines = [f"Package: {n}\nPin: version {v}\nPin-Priority: -1\n" for n, v in sorted(versions) if before[n] and newer(v, before[n])]
     if lines:
         (root / PINS).parent.mkdir(exist_ok=True)
         write(root / PINS, "# Updates that were undone. Newer versions install as usual.\n"
               "# \"valcon-undo allow\" removes this file.\n\n" + "\n".join(lines))
     else:
         (root / PINS).unlink(missing_ok=True)
+    (root / OLD_PINS).unlink(missing_ok=True)
 
 
 def block_updates(old, new):
@@ -529,7 +542,7 @@ def keep_data(old, new):
     steam = entry.read_text() if entry.exists() else None
     for root in (old, new):
         for f in (root / "var/lib/dpkg/info").glob("*.list"):
-            packaged |= set(re.findall(r"^/((?:opt/|usr/share/)?[^/\n]+)", f.read_text(), re.M))
+            packaged |= set(re.findall(r"^/((?:opt/|usr/share/)?[^/\n]+)", f.read_text(errors="surrogateescape"), re.M))
     # Folders that no package knows are the owner's: /data, or a word list in /usr/share.
     own = [str(f.relative_to(old)) for folder in ("", "mnt", "opt", "usr/share") for f in (old / folder).glob("*")
            if not f.name.startswith((".", "initrd.img", "vmlinuz"))]
@@ -748,7 +761,7 @@ def main():
         why = problem()
         try:
             found = [] if why else json.loads((STATE / "points.json").read_text())
-        except OSError:
+        except (OSError, ValueError):
             found = []
         next_one = planned()
         if a.json:
@@ -765,7 +778,8 @@ def main():
         return
     need_root()
     if a.command == "allow":
-        pathlib.Path("/", PINS).unlink(missing_ok=True)
+        for file in (PINS, OLD_PINS):
+            pathlib.Path("/", file).unlink(missing_ok=True)
         print("The updates that were undone can install again.")
         return
     available()
@@ -798,4 +812,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:   # a full disk, for example
+        why = (getattr(error, "stderr", None) or getattr(error, "strerror", None) or str(error)).strip()
+        sys.exit(f"valcon-undo: this did not work: {why}")

@@ -6,6 +6,6 @@ Comment=Analyze a suspicious file on this computer without opening it
 Exec=/usr/bin/valcon-inspector %F
 Icon=valcon
 Categories=System;Security;
-Keywords=malware;virus;suspicious;analyze;file;
+Keywords=malware;virus;suspicious;analyze;file;antivirus;defender;check;
 StartupWMClass=valcon-inspector
 X-KDE-Shortcuts=Meta+I

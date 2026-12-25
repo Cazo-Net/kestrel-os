@@ -1003,6 +1003,22 @@ class TestWindow(Case):
         self.wait(.5)
         self.assertEqual(tree.topLevelItemCount(), 0)
 
+    def test_a_place_that_could_not_be_saved_leaves_the_old_history(self):
+        self.set_up()
+        settings.update_state(last=1234, changed=5)
+        before, old = settings.state(), settings.STATE / "state.json.before"
+        for failing in ("save_config", "keep_passphrase"):
+            old.write_text('{"last": 1}')   # left by a power cut
+            self.w.places.setCurrentRow(0)
+            self.w.check_place()
+            self.wait()
+            self.w.first.setText(GOOD)
+            with mock.patch.object(settings, failing, side_effect=OSError(28, "No space left on device")):
+                self.w.set_up()
+                self.wait()
+            self.assertIn("could not be saved", self.w.secret_note.text())
+            self.assertEqual((settings.state(), old.exists()), (before, False))
+
     def test_an_existing_backup_on_a_new_computer(self):
         self.set_up()
         self.w.close()
@@ -1030,6 +1046,52 @@ class TestWindow(Case):
         self.wait()
         self.assertEqual((HOME / "Documents/report.txt").read_text(), "first version", w.restore_note.text())
         store.Vault.open(HOME / "Vaults/Northwind", GOOD).close()
+
+    def test_a_full_disk_says_so(self):
+        w, full = self.w, mock.patch.object(settings, "write", side_effect=OSError(28, "No space left on device"))
+        with full:
+            self.set_up()
+            self.assertEqual(w.pages.currentIndex(), 1)
+            self.assertIn("could not be saved on this computer", w.secret_note.text())
+            self.assertEqual(settings.config(), {})
+        w.set_up()    # the backup is already there, and the passphrase still typed in
+        self.wait()
+        self.assertEqual(w.pages.currentIndex(), 2, w.secret_note.text())
+        before = settings.config()
+        with full:
+            with mock.patch.object(window.QFileDialog, "getExistingDirectory", return_value="/etc"):
+                w.add_folder("leave_out")
+            w.when.show_value("week")
+            w.change_when()
+        self.assertEqual(self.said[-2:], ["That could not be saved"] * 2)
+        self.assertEqual((w.config, settings.config(), w.when.value()), (before, before, "day"))
+        with full:    # the plan needs the passphrase for as long as it stays
+            w.when.show_value("hand")
+            w.change_when()
+        self.assertEqual((settings.config(), settings.passphrase()), (before, GOOD))
+        w.when.show_value("hand")
+        w.change_when()
+        self.assertEqual((settings.config()["when"], settings.passphrase()), ("hand", None))
+        with mock.patch.object(settings, "save_config", side_effect=OSError(28, "No space left on device")):
+            w.when.show_value("day")
+            w.change_when()
+        self.assertEqual((settings.config()["when"], settings.passphrase()), ("hand", None))
+
+    def test_why_a_backup_does_not_open_stays_on_the_screen(self):
+        self.set_up()
+        w = self.w
+        w.show_restore()
+        self.wait()
+        with mock.patch.object(borg.Repo, "files", side_effect=borg.BorgError("This backup is damaged.")):
+            w.open_archive(w.archives.item(0).data(window.DATA))
+            w.search.setText("report")
+            self.wait(.5)
+            w.search.clear()
+        w.search_timer.stop()
+        with mock.patch.object(borg.Repo, "files", side_effect=borg.BorgError("This backup is damaged.")):
+            w.open_archive(w.archives.item(0).data(window.DATA))
+            self.wait()
+        self.assertEqual(w.restore_note.text(), "This backup is damaged.")
 
     def test_without_the_disk(self):
         self.set_up()

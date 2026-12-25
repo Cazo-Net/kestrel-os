@@ -43,6 +43,21 @@ kcalc | 2d91029d7edc72cc8bf7356616fbbfa417c531ea560b8bd14f7e30e8be75f68c | kcalc
 kde-spectacle | defcb1b2ea285be8c5d9c9ede389a6628e0bce5d99d0916ce9258655239ef160 | kde-spectacle_6.3.5.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kde-spectacle/kde-spectacle_6.3.5.orig.tar.xz
 kde-spectacle | 55b9779ba40c8198590329c20043d1762e0da21f740f208c174f1196b456ab3c | kde-spectacle_6.3.5-2.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kde-spectacle/kde-spectacle_6.3.5-2.debian.tar.xz
 
+# KDE's window style, platform theme and icons, which load less when a program opens, and its dialogs for
+# other programs, see
+# desktop/desktops/kde/app-start, which is also part of their source.
+kde-style-breeze | 5803d8e3d4edf7de26e2df21ec28662b611a0bca505c39b991c7763dba6026ab | breeze_6.3.5.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/b/breeze/breeze_6.3.5.orig.tar.xz
+kde-style-breeze | 215c98794867469c9bdacc75461007612f151b8b68dc32f4d49e2ab3dc5e1517 | breeze_6.3.5-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/b/breeze/breeze_6.3.5-1.debian.tar.xz
+breeze | - | - | built from the source listed for kde-style-breeze
+kwin-style-breeze | - | - | built from the source listed for kde-style-breeze
+plasma-integration | ff5ebc832a053a2081fc414c8d050ff674c98a4127e240ee6259c95e3346036a | plasma-integration_6.3.6.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/p/plasma-integration/plasma-integration_6.3.6.orig.tar.xz
+plasma-integration | 39a9f851343a195bc39c0b6f9d206b6ed8aac8946b8950c8366f996325be297e | plasma-integration_6.3.6-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/p/plasma-integration/plasma-integration_6.3.6-1.debian.tar.xz
+libkf6iconthemes6 | a3278c5d29c2fdb0ef5dd72a0d5f9b5a75c072663026e1e4fdbb27f51bfa5aa1 | kf6-kiconthemes_6.13.0.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kf6-kiconthemes/kf6-kiconthemes_6.13.0.orig.tar.xz
+libkf6iconthemes6 | 7f3e272061803d2877256ca43b38b3f453f3fa21c28d8b21f95b20b3eebbbb84 | kf6-kiconthemes_6.13.0-2.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/k/kf6-kiconthemes/kf6-kiconthemes_6.13.0-2.debian.tar.xz
+libkf6iconwidgets6 | - | - | built from the source listed for libkf6iconthemes6
+xdg-desktop-portal-kde | 0c2bdc572a6f40ee45d1bda090ed742551b0ca348c469ba1470f8745395a6cf8 | xdg-desktop-portal-kde_6.3.5.orig.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/x/xdg-desktop-portal-kde/xdg-desktop-portal-kde_6.3.5.orig.tar.xz
+xdg-desktop-portal-kde | 866f3467242be251678a5d2fb6b31331b377a784dd7663e49c91270ff42344be | xdg-desktop-portal-kde_6.3.5-1.debian.tar.xz | https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/x/xdg-desktop-portal-kde/xdg-desktop-portal-kde_6.3.5-1.debian.tar.xz
+
 # The attack surface tools, see desktop/tools. Their own source code comes from the sources/
 # folder that desktop/tools/build-packages.sh writes: pass it with --add. ZAP is under the
 # Apache licence, so only the parts below need their source: LGPL, GPL, CDDL and MPL libraries,

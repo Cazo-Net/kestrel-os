@@ -12,10 +12,30 @@ Use it only on systems that you have written permission to test.
 2. **Your approval.** Recon lists the hosts it would test and what each step does. You choose the hosts, the depth and
    the speed. Nothing goes further without your yes.
 3. **Test.** The chosen names are looked up once more, and one that now points somewhere not approved is left out. Naabu finds open ports, httpx finds and describes the web servers, fingerprintx names the other services, and Nuclei
-   checks for known weaknesses.
+   checks for known weaknesses. The quick checks also look for databases, message brokers and screens that anyone can use without a login.
+   When no program can name a service, the host's panel says what usually is on that port.
+   The checks that try a list run first, by themselves, because a server's refusal would end them early otherwise.
+   After the checks httpx asks for each front page once more. If a server slowed or blocked the scan, or stopped answering, Recon names it and says
+   that the checks are not complete. Ask the client to let this computer through, or scan again with fewer requests a second. Recon never tries to get round a block.
 4. **Confirm.** A reported issue is a lead. It goes in the report only after you say that you checked it.
+   Then you write what is wrong, why it matters, how to repeat it and how to fix it. Valcon fills in what the scan knows.
 5. **Report.** For a client, press **Report** once. Recon writes a summary from the records, makes the PDF on this computer and opens it.
    You can then change the summary, or add your name and logo, and create it again. Read it before you send it.
+
+### The findings and the report
+
+- **Add a finding of your own** is for what no scan reports. Its address must be in the scope too.
+- A finding can be changed or taken out at any time: press **Report** and choose it. Its number, such as F2, stays the same in every
+  version of the report, and no later finding gets the number of a removed one. Text that you have not saved waits in the form, and Valcon asks before it is lost.
+- **Pictures** come from the client's `screenshots` folder, or from any file that you add. A sandbox opens them.
+- The list of findings says what is still missing, and warns about passwords, keys and cookies in the text. Passwords in a
+  scan's answer are replaced with stars before you see them, from the setting's name to the end of its line. This works from patterns, and they miss some forms.
+  So before Recon makes the PDF, it shows every line with stars or with a word such as password, token or cookie, the lines below it, and the pictures, and waits
+  until you tick **I checked this**. Later it asks only about what is new. It can't find a password that stands without any such word, or one in a picture.
+- After the client's repairs, test again, open the finding and tick **Fixed. I tested it again**. The report then says what is still open.
+
+The PDF has a summary for managers, the scope, each finding with its steps and proof, how it was tested, what the severities
+mean, the limits, the hosts and the runs. CVE, CWE and CVSS values are those of the check's author. Valcon calculates none.
 
 ## What the code enforces
 
@@ -24,6 +44,10 @@ Use it only on systems that you have written permission to test.
   lists that address.
 - Checks that Nuclei tags as able to crash a service, guess passwords or try default logins are always left out, and
   so are its public callback servers.
+- Checks that are known to change something at the client are left out as well, also in a full scan. Signing in through a
+  weakness counts as a change, because it leaves a session on the server. Nuclei has no tag for most of these checks, so
+  `/usr/share/valcon-ai/checks-left-out.txt` names them, with what they do. Run one by hand if your client agrees to it.
+- Checks that contact another company, for example to try a key that they found on the client's page, are left out too.
 - Each client has a separate workspace. A scan runs in a sandbox that holds the programs, its own list of targets and a
   home folder for this client. It cannot see other clients, your files or the findings. A program that gets one of your
   keys starts with an empty home folder.
@@ -190,11 +214,14 @@ The top of `company_test.py` says how to start the container. With `--bounty` it
 - Quick checks at 50 requests a second need several minutes for each host. The full set takes hours.
 - One approved network can have at most 1,024 addresses. Split a larger one in `scope.toml`.
 - UDP ports are not scanned.
+- FTP that lets anyone in as "anonymous" is named as FTP, but not reported: Nuclei files that check under default logins, which Recon leaves out.
+- Nuclei's checks for open X11 and MQTT can miss one now and then, because two of its timers end at the same moment.
+- Of a name with several addresses, Naabu scans one. An address that has a name is tested under that name, unless the scope lists the address itself.
 - Names are looked up again when you approve, and every scanner is held to the addresses found then. One that starts to point
   elsewhere during the test is not followed, and not noticed.
 - CAZO EASM scans are tested with a fake server only. They are not offered for bug bounty programs.
 - Everything about HackerOne and Bugcrowd, sending a report too, is tested with a local server that answers as their references say, not with real accounts.
 - fingerprintx can't send a program's header or limit its speed. So httpx finds the web servers first, with both, and
   fingerprintx only asks the other ports, one connection after the other. Below 10 requests a second it only tries what usually is on a port.
-- For a program, Nuclei spreads its requests evenly over each second. httpx still sends a second's requests together, so two seconds' worth can fall within one.
-- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, those that send a bare HTTP/1.0 request, and those that hide a second request in the first.
+- For a program, Nuclei spreads its requests evenly over each second. httpx can send two seconds' worth within one, so it gets half the program's speed.
+- When a program asks for a header, Nuclei leaves out the checks that can't send it: those that use plain TCP, WebSocket or JavaScript, those with a digest login, those that send a bare HTTP/1.0 request, and those that hide a second request in the first. It then only gets web servers, not other open ports.

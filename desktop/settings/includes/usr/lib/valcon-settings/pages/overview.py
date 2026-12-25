@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 import surface
 from pages.about import computer, first, release
 from pages.appearance import desktop, set_theme, theme_pictures
-from pages.bluetooth import look as bluetooth, turn
+from pages.bluetooth import blocked, look as bluetooth, turn
 from pages.display import lights, night, set_light, set_night
 from pages.network import devices, networks, set_wifi, wifi_on
 from pages.notifications import quiet_until, set_quiet
@@ -28,6 +28,7 @@ def volume():
 
 class Overview(Page):
     name, title, icon = "overview", "Home", "go-home-symbolic"
+    also = ("settings", "system settings", "control panel", "preferences", "options", "configure")
     headless = True     # its large card is the heading
 
     def build(self):
@@ -139,7 +140,7 @@ class Overview(Page):
     def load(self):
         def adapter():
             try:
-                return bluetooth()[0]
+                return bluetooth()[0] or ({"Powered": False} if blocked() else None)
             except Failed:
                 return None
 

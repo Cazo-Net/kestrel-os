@@ -41,13 +41,18 @@ def stop_if(problem):
 
 
 def save_region(answers):
-    language, zone = answers["language"] + ".UTF-8", answers["zone"]
+    zone = answers["zone"]
+    paper = rules.paper(answers["language"], zone)
     listed = Path("/etc/locale.gen")
-    text = listed.read_text()
-    if not re.search(rf"(?m)^{re.escape(language)} UTF-8$", text):
-        listed.write_text(re.sub(rf"(?m)^#\s*{re.escape(language)} UTF-8\s*$", f"{language} UTF-8", text))
+    before = text = listed.read_text()
+    for language in {answers["language"], *paper.values()}:
+        name = re.escape(language) + r"(\.UTF-8)?"      # some, such as Hindi, are only listed without it
+        text = re.sub(rf"(?m)^#\s*({name} UTF-8)\s*$", r"\1", text)
+    if text != before:
+        listed.write_text(text)
         run("locale-gen")
-    run("update-locale", f"LANG={language}")
+    # A setting without a value is taken out: an earlier try may have written it.
+    run("update-locale", f"LANG={answers['language']}.UTF-8", *(f"{key}={paper[key]}.UTF-8" if key in paper else key for key in ("LC_PAPER", "LC_MEASUREMENT")))
 
     link = Path("/etc/localtime")
     link.unlink(missing_ok=True)
@@ -202,7 +207,11 @@ def main():
     if sys.argv[1:] == ["--again"]:  # the live system, when Valcon Storage has the answers
         answers = json.loads((STORAGE / "setup/answers.json").read_text())
         stop_if(rules.region_problem(answers))
-        save_region(answers)
+        try:
+            save_region(answers)
+        except (OSError, subprocess.CalledProcessError) as error:
+            # Good answers, but a full stick, for example. The setup could not save them either, so go on to the desktop.
+            print(error, file=sys.stderr)
         return
     # On a finished computer, starting over would delete the owner's account.
     stop_if("" if OPEN.exists() else "The setup is finished already.")

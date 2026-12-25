@@ -3,4 +3,12 @@
 # its own libraries, and with those KDE's opener fails without a word: a login button does nothing.
 # LD_PRELOAD stays, because torsocks uses it to keep a program's traffic inside Tor.
 [ -z "$APPIMAGE" ] || unset LD_LIBRARY_PATH QT_PLUGIN_PATH
+# After going back to a system from before 26 December 2026 this file is still here, but valcon-open is not.
+[ -x /usr/bin/valcon-open ] || exec /usr/bin/xdg-open "$@"
+# KDE's opener refuses every program, also one that Valcon Store would only show.
+case $1 in
+file://*.[Ee][Xx][Ee] | file://*.[Aa][Pp][Pp][Ii][Mm][Aa][Gg][Ee]) exec /usr/bin/valcon-open "$1" ;;
+*://*) ;;
+*.[Ee][Xx][Ee] | *.[Aa][Pp][Pp][Ii][Mm][Aa][Gg][Ee]) exec /usr/bin/valcon-open "$1" ;;
+esac
 exec /usr/bin/xdg-open "$@"

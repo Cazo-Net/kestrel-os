@@ -53,7 +53,6 @@ class Processor:
         # Intel names its two kinds of core
         self.small = threads_in(read(self.system / "devices/cpu_atom/cpus")) if (self.system / "devices/cpu_core/cpus").exists() else set()
         self.most = max((number(self.of(n, "cpufreq/cpuinfo_max_freq")) for n in self.threads), default=0) * 1000
-        psutil.cpu_percent(percpu=True)
 
     def of(self, n, what):
         return self.folder / f"cpu{n}" / what
@@ -78,8 +77,8 @@ class Processor:
         return found
 
     def loads(self):
-        """Percent of each thread since the last look."""
-        return dict(zip(self.threads, psutil.cpu_percent(percpu=True)))
+        """Percent of each thread since the last look. The kernel leaves out those that are switched off."""
+        return dict(zip(sorted(threads_in(read(self.folder / "online"))) or self.threads, psutil.cpu_percent(percpu=True)))
 
     def mode(self):
         first = self.threads[0]

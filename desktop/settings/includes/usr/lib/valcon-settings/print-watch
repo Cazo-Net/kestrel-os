@@ -1,0 +1,12 @@
+#!/bin/sh
+# Wait until something is printed, then let print-tell see how it goes. CUPS sends its news over D-Bus while Plasma's
+# list of printers in the bar asks for it. Between prints, only this and dbus-monitor run, with 5 MB together.
+last=0
+dbus-monitor --system "type='signal',interface='org.cups.cupsd.Notifier',member='PrinterStateChanged'" 2>/dev/null | while read -r line; do
+	case $line in signal\ time=*) ;; *) continue ;; esac
+	when=${line#signal time=}
+	# What came while print-tell was looking is old news, unless the clock was set back since.
+	[ "${when%%.*}" -gt "$last" ] || [ "$last" -gt "$(date +%s)" ] || continue
+	/usr/lib/valcon-settings/print-tell </dev/null
+	last=$(date +%s)
+done
