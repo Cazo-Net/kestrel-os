@@ -126,7 +126,8 @@ class Screen(QWidget):
         """Tell once when the machine shows a window. Before that its screen is black, or black with a line of text."""
         if not self.seen:
             small = self.image.scaled(48, 30, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-            if sum(small.pixelColor(x, y).lightness() > 12 for x in range(48) for y in range(30)) > 48 * 30 // 2:
+            light = [y for x in range(48) for y in range(30) if small.pixelColor(x, y).lightness() > 12]
+            if len(light) > 48 * 30 // 2 or any(y >= 10 for y in light):    # a theme can be black, but its text is in the middle
                 self.seen = True
                 self.ready.emit()
 

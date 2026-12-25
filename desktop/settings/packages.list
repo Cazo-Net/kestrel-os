@@ -24,12 +24,14 @@ wireplumber
 upower
 power-profiles-daemon
 ddcutil
-# Printers
+# Printers. The page adds a printer by its address with ipptool, and shows what waits with python3-cups
 cups
+cups-ipp-utils
 cups-pk-helper
 ipp-usb
 libnss-mdns
 print-manager
+python3-cups
 system-config-printer
 # Printers that need a driver, mostly older ones, set themselves up when they are plugged in
 foomatic-db-compressed-ppds

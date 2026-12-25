@@ -364,17 +364,24 @@ class Window(ui.ThemeWatch, QMainWindow):
             # Another place starts from the beginning, but what is copied stays as it was chosen
             chosen = {k: self.config[k] for k in ("folders", "leave_out") if k in self.config}
             config, before = settings.new_config(target, when) | chosen, settings.passphrase()
+            history, aside = settings.STATE / "state.json", settings.STATE / "state.json.before"
             try:
+                aside.unlink(missing_ok=True)   # one that a power cut left
                 settings.keep_passphrase(secret if when != "hand" else None)
-                (settings.STATE / "state.json").unlink(missing_ok=True)
+                with contextlib.suppress(FileNotFoundError):
+                    history.replace(aside)
                 if found:
                     settings.update_state(found=len(found), newest=found[0]["time"])
                 settings.save_config(config)   # last: with it, the backup is set up
             except OSError as e:
                 with contextlib.suppress(OSError):
                     settings.keep_passphrase(before)   # it belongs to the place that is still set
+                with contextlib.suppress(OSError):
+                    aside.replace(history)   # needs no room on the disk
                 self.secret_note.setText(f"Your choice could not be saved on this computer: {say(e)}. Make room, then try again.")
                 return
+            with contextlib.suppress(OSError):
+                aside.unlink(missing_ok=True)
             self.config, self.secret = config, secret
             for f in (self.first, self.second):
                 f.clear()

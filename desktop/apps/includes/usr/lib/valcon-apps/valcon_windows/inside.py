@@ -4,26 +4,33 @@
     inside.py             read one JSON object per line from standard input, and answer the same way
 """
 import base64
+import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import pathlib
 import queue
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import threading
 import time
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out. At the end, so that nothing in it hides a part of Python
+import keyboard
+
 HOME = pathlib.Path(os.environ["HOME"])
 DRIVE = HOME / ".wine/drive_c"
 LOG = HOME / "last.log"
+NO_SCREEN = 3
 EARLY = 20   # seconds; an error after that is the program's own business
 # Name, Windows version, more environment. The first is for nearly all; each other one has helped some program.
 WAYS = {"Windows 10": (None, {}), "Windows 7": ("win7", {}), "Windows XP": ("winxp64", {}), "Windows 10 without 3D": (None, {"WINED3D_CONFIG": "renderer=gdi"})}
 MENUS = ("users/*/AppData/Roaming/Microsoft/Windows/Start Menu", "ProgramData/Microsoft/Windows/Start Menu", "users/*/Desktop")
-HELPERS = re.compile(r"unins|setup|install|redist|dotnet|crash|report|updat|readme|read me|manual|website|web site|license|on the web|release notes|documentation|\bhelp\b|\bfaq\b", re.I)
+HELPERS = re.compile(r"unins|setup|install|redist|dotnet|crash|report|updat|readme|read me|manual|website|web site|license|on the web|release notes|documentation|\bhelp\b|helper|\bfaq\b", re.I)
 SERVICES = {b"services", b"winedevice", b"plugplay", b"svchost", b"explorer", b"rpcss", b"tabtip", b"conhost", b"wineboot", b"spoolsv"}
 NO_NET = re.compile(r"aka\.ms/dotnet-core-applaunch\?([\w.&=-]+)")   # the address that a program made with .NET names if it doesn't find it
 NOT_PROGRAMS = {".chm", ".hlp", ".htm", ".html", ".ini", ".log", ".md", ".pdf", ".rtf", ".txt", ".url"}
@@ -36,6 +43,23 @@ FONTS = {"Inter": ("Segoe UI", "Segoe UI Light", "Segoe UI Semilight", "Segoe UI
          "Liberation Serif": ("Times New Roman", "Georgia", "Palatino Linotype"), "Liberation Mono": ("Courier New",), "Comic Neue": ("Comic Sans MS",),
          "Noto Sans CJK JP": ("MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "Yu Gothic"), "Noto Sans CJK KR": ("Malgun Gothic", "Gulim"),
          "Noto Sans CJK SC": ("Microsoft YaHei", "Microsoft YaHei UI", "SimSun", "SimHei"), "Noto Sans CJK TC": ("Microsoft JhengHei", "MingLiU", "PMingLiU")}
+# Windows has a font of its own for each of these scripts.
+FONTS |= {f"Noto Sans {script}": names for script, names in {
+    "Devanagari": ("Mangal", "Nirmala UI"), "Bengali": ("Vrinda",), "Gurmukhi": ("Raavi",), "Gujarati": ("Shruti",), "Oriya": ("Kalinga",), "Tamil": ("Latha",),
+    "Telugu": ("Gautami",), "Kannada": ("Tunga",), "Malayalam": ("Kartika",), "Sinhala": ("Iskoola Pota",), "Georgian": ("Sylfaen",), "Ethiopic": ("Nyala",),
+    "Khmer": ("DaunPenh",), "Lao": ("DokChampa",), "Myanmar": ("Myanmar Text",), "Thaana": ("MV Boli",)}.items()}
+# Some programs only look into the folder of fonts and don't ask Windows, such as BleachBit. It is empty in Wine. These are copies, and few:
+# with links to Tahoma there, Geany stayed black and Sigil crashed.
+FONT_FILES = {"arial.ttf": "LiberationSans-Regular.ttf", "arialbd.ttf": "LiberationSans-Bold.ttf", "cour.ttf": "LiberationMono-Regular.ttf",
+              "times.ttf": "LiberationSerif-Regular.ttf"}
+POWERSHELL = r"PowerShell\1\ShellIds\Microsoft.PowerShell"
+SETTINGS = {
+    r"HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements": {name: ours for ours, names in FONTS.items() for name in names},
+    r"HKEY_CURRENT_USER\Control Panel\Desktop": {"FontSmoothingGamma": 1400},   # Java 8 ends if smooth text has none
+    # Some installers only want to know that it is there.
+    **{rf"HKEY_LOCAL_MACHINE\Software\{part}Microsoft\{POWERSHELL}": {"Path": r"C:\windows\System32\WindowsPowerShell\v1.0\powershell.exe"} for part in ("", "Wow6432Node\\")},
+}
+CRASHED = re.compile(r"wine: Unhandled (page fault|exception)")
 OWN = {"common files", "internet explorer", "windows media player", "windows nt"}   # what every Windows has
 
 
@@ -47,6 +71,20 @@ def setting(key, name, value, kind="REG_SZ"):
     wine("reg", "add", key, "/v", name, "/t", kind, "/d", str(value), "/f")
 
 
+def keep(note, usual, key, name, value, kind="REG_SZ"):
+    """A setting that depends on this computer. usual is what holds without one."""
+    if (keyboard.noted(HOME, note) or usual) != str(value):
+        setting(key, name, value, kind)
+        setting(keyboard.NOTES, f"Valcon {note}", value)
+
+
+def log_end():
+    """The last words of the program. Some write hundreds of MB."""
+    with LOG.open("rb") as log:
+        log.seek(max(0, LOG.stat().st_size - 100000))
+        return log.read().decode("utf-8", "replace")
+
+
 def prepare():
     if wine("wineboot", "-i"):
         return 1
@@ -55,28 +93,76 @@ def prepare():
         setting(r"HKCU\Control Panel\Desktop", name, value, kind)
     for name in ("MS Shell Dlg", "MS Shell Dlg 2"):
         setting(r"HKLM\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes", name, "Inter")
-    fonts()
+    settings()
     subprocess.run(["wineserver", "-w"])
-    # What a program saves in "Documents" or "Downloads" lands in the folder that the user sees too.
-    for name in ("Documents", "Downloads"):
-        place = DRIVE / "users/windows" / name
-        if place.is_symlink():
-            place.unlink()
-        elif place.exists():
-            place.rmdir()
-        place.symlink_to(HOME / "Files")
+    folders()
     return 0
 
 
-def fonts():
-    """Fonts that every Windows has, and what stands in for them. Some programs refuse to start without one, and others draw boxes."""
-    if (note := HOME / ".fonts").exists() and note.read_text() == repr(FONTS):
+def folders():
+    """What a program saves in "Documents", "Pictures" and so on lands in the folder that the user sees too."""
+    for name in ("Documents", "Downloads", "Music", "Pictures", "Videos"):
+        place, files = DRIVE / "users/windows" / name, HOME / "Files"
+        if place.is_symlink() and place.readlink() == files:
+            continue
+        with contextlib.suppress(OSError):   # a program can do with these folders what it likes, and that must not keep it from starting
+            if place.is_symlink():
+                place.unlink()
+            elif place.exists():
+                move_out(place, files)
+                place.rmdir()
+            place.symlink_to(files)
+
+
+def move_out(place, files):
+    """Move what was saved in this folder to the user's own. Nothing there is replaced."""
+    for entry in list(place.iterdir()):
+        if entry.name.lower() == "desktop.ini":
+            entry.unlink()
+        elif entry.is_dir() and not entry.is_symlink() and not any(entry.iterdir()):
+            entry.rmdir()
+        else:
+            move(entry, files)
+
+
+def move(entry, files):
+    target, n = files / entry.name, 2
+    while os.path.lexists(target):
+        target, n = files / f"{entry.stem} ({n}){entry.suffix}", n + 1
+    shutil.move(entry, target)
+
+
+def from_the_desktop():
+    """Many programs save on their "Desktop" at first, which nobody sees. Shortcuts and programs stay there, and folders with nothing else."""
+    def saved(entry):
+        return entry.is_file() and not entry.is_symlink() and entry.suffix.lower() not in (".lnk", ".url", ".ini", ".exe")
+    with contextlib.suppress(OSError):
+        for entry in list((DRIVE / "users/windows/Desktop").iterdir()):
+            if saved(entry) or entry.is_dir() and not entry.is_symlink() and any(map(saved, entry.rglob("*"))):
+                with contextlib.suppress(OSError):   # one that can't be moved must not keep the others there
+                    move(entry, HOME / "Files")
+
+
+def settings():
+    """What the small Windows needs besides. Installed programs get it at their next start: fonts that every Windows has, and what stands in for
+    them. Some programs refuse to start without one, and others draw boxes."""
+    note = hashlib.sha256(repr((SETTINGS, FONT_FILES)).encode()).hexdigest()
+    if keyboard.noted(HOME, "settings") == note:
         return
-    lines = [f'"{name}"="{ours}"' for ours, names in FONTS.items() for name in names]
-    file = HOME / "fonts.reg"
-    file.write_text("\n".join(["REGEDIT4", "", r"[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]", *lines, ""]))
-    if not wine("regedit", "/S", str(file)):
-        note.write_text(repr(FONTS))
+    for name, ours in FONT_FILES.items():
+        file = DRIVE / "windows/Fonts" / name
+        if not file.exists():   # a program may have brought the real one
+            for folder in ("", "truetype/liberation/"):   # seal.fonts() has them all in one folder
+                with contextlib.suppress(OSError):
+                    shutil.copyfile(f"/usr/share/fonts/{folder}{ours}", file)
+                    break
+    lines = ["REGEDIT4"]
+    for key, values in [*SETTINGS.items(), (keyboard.NOTES, {"Valcon settings": note})]:
+        lines += ["", f"[{key}]", *('"{}"={}'.format(name, f"dword:{value:08x}" if isinstance(value, int) else '"{}"'.format(value.replace("\\", "\\\\")))
+                                    for name, value in values.items())]
+    file = HOME / "settings.reg"
+    file.write_text("\n".join([*lines, ""]))
+    wine("regedit", "/S", str(file))
     file.unlink()
 
 
@@ -130,6 +216,7 @@ class Screen:
 class Starter:
     def __init__(self):
         self.screen, self.lock, self.told, self.known = Screen(), threading.Lock(), threading.Lock(), None
+        self.quiet = []   # what ended at once, without an error and without a window
         self.answers, self.getting = queue.Queue(), threading.Lock()
 
     def say(self, **what):
@@ -142,17 +229,26 @@ class Starter:
 
     def look_of_text(self):
         """Large text on a sharp screen, as everywhere else in Valcon."""
-        dpi, note = self.screen.scale(), HOME / ".scale"
-        if (note.read_text() if note.exists() else "96") != str(dpi):
-            setting(r"HKCU\Control Panel\Desktop", "LogPixels", dpi, "REG_DWORD")
-            note.write_text(str(dpi))
+        keep("scale", "96", r"HKCU\Control Panel\Desktop", "LogPixels", self.screen.scale(), "REG_DWORD")
+
+    @staticmethod
+    def drawn_by_the_processor():
+        """True without a graphics card that Linux can use for 3D. Wine's newer way to 3D and Qt's web pages leave parts of a window empty then."""
+        return not any(pathlib.Path("/dev/dri").glob("renderD*"))
+
+    def look_of_3d(self):
+        keep("3D", "Y", r"HKCU\Software\Wine\X11 Driver", "UseEGL", "N" if self.drawn_by_the_processor() else "Y")
 
     def lacks_net(self):
-        """The kind (x64 or x86) and version of .NET that a program looked for last and did not find, or None."""
-        found = NO_NET.findall(LOG.read_text("utf-8", "replace")[-100000:])
+        """The kind (x64 or x86), the version and the name of the .NET that a program looked for last and did not find, or None."""
+        found = NO_NET.findall(log_end())
         facts = dict(part.partition("=")[::2] for part in found[-1].split("&")) if found else {}
         version = (facts.get("framework_version") or facts.get("apphost_version") or "").partition(".")[0]
-        return (facts.get("arch", ""), int(version)) if version.isdecimal() else None
+        if not version.isdecimal():
+            return None
+        if "AspNetCore" in facts.get("framework", ""):   # a part for web servers that Valcon doesn't fetch
+            return "", int(version), "ASP.NET Core"
+        return facts.get("arch", ""), int(version), ".NET"
 
     def get_net(self, lacks, late=False):
         """Have .NET fetched. True once it is here. late: the program is not started again by itself."""
@@ -160,9 +256,11 @@ class Starter:
             self.say(event="needs", kind=lacks[0], version=lacks[1], late=late)
             return self.answers.get()
 
-    def attempt(self, command, environment, folder, worked):
-        """Start it. True if it worked, so if it showed a window, ended well or ran for a while."""
+    def attempt(self, command, environment, folder, worked, console=False):
+        """Start it. "worked" if it showed a window or ran for a while, "quiet" if it ended at once without an error, and else nothing."""
         before, others, began, seen, asked = self.windows(), running(), time.monotonic(), False, False
+        if self.drawn_by_the_processor():
+            environment = {"QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu", **environment}
         with LOG.open("ab") as log:
             program = subprocess.Popen(command, cwd=folder, env={**os.environ, **NET_WAY, **environment}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
             # Many programs only start another one and end.
@@ -173,8 +271,12 @@ class Starter:
                 if seen and not asked and (lacks := self.lacks_net()):   # an installer often opens its program at the end
                     asked = True
                     self.get_net(lacks, late=True)
+                if LOG.stat().st_size > 50 << 20:
+                    os.truncate(LOG, 0)
                 time.sleep(.3)
-        return seen or program.returncode == 0 or time.monotonic() - began > EARLY
+        if seen or before or time.monotonic() - began > EARLY:   # with a window open, a second start only tells the first one
+            return "worked"
+        return "" if program.returncode else "worked" if console else "quiet"
 
     def start(self, order):
         """Try the ways to run a program, the one that worked last time first."""
@@ -182,7 +284,10 @@ class Starter:
         if not path.startswith("/"):
             path = str(DRIVE / path)
         name, kind = os.path.basename(path), path.lower().rpartition(".")[2]
-        ways = sorted(WAYS, key=lambda way: way != known) if kind == "exe" else ["Windows 10"]
+        if kind == "lnk":   # the setting for a Windows version goes by the name of the program itself
+            with contextlib.suppress(OSError, ValueError, struct.error):
+                name = target(pathlib.Path(path).read_bytes())[0].rpartition("\\")[2]
+        ways = sorted(WAYS, key=lambda way: way != known) if name.lower().endswith(".exe") else ["Windows 10"]
         command = {"exe": ["wine", path], "msi": ["wine", "msiexec", "/i", path]}.get(kind, ["wine", "start", "/wait", "/unix", path])
         if order.get("console"):   # in a window that stays, so that its words can be read
             command = ["wine", "wineconsole", "cmd", "/k", "call", "Z:" + path.replace("/", "\\")]
@@ -192,37 +297,45 @@ class Starter:
             place = rf"HKCU\Software\Wine\AppDefaults\{name}"
             if version:
                 setting(place, "Version", version)
-            elif way != ways[0] or known:
+            elif way != ways[0] or known not in (None, "Windows 10"):
                 wine("reg", "delete", place, "/v", "Version", "/f")
             noted = []
 
             def worked(way=way, noted=noted):
                 if not noted:
                     noted.append(way)
-                    self.say(event="worked", program=order.get("program"), way=way)
-            if self.attempt(command, more, os.path.dirname(path), worked):
-                worked()
-                return
+                    self.say(event="worked", program=order.get("program"), way=way, icon=icon(pathlib.Path(path)) if order.get("icon") and kind == "exe" else "")
+            rest = os.path.dirname(path), worked, order.get("console")
+            ended = self.attempt(command, more, *rest)
+            if ended != "worked" and CRASHED.search(log_end()):
+                # Many installers (electron-builder's until 2026) read past the end of their memory, which goes well or not by the size of the environment.
+                ended = self.attempt(command, {**more, "VALCON_ROOM": "x" * 1000}, *rest)
             for _ in range(2):   # it may name another version once there is one
-                if not (lacks := self.lacks_net()) or not self.get_net(lacks):
+                if ended or not (lacks := self.lacks_net()) or not self.get_net(lacks):
                     break
                 LOG.write_bytes(b"")
-                if self.attempt(command, more, os.path.dirname(path), worked):
-                    worked()
-                    return
+                ended = self.attempt(command, more, *rest)
+            if ended == "worked":
+                worked()
+            elif ended:
+                self.quiet.append({"program": order.get("program"), "way": way})
+            if ended:
+                return
             if self.lacks_net():   # no other way helps
                 break
-        missing = re.findall(r"Library (\S+) \(which is needed by [^\n]*not found", LOG.read_text("utf-8", "replace")[-100000:])
+        missing = re.findall(r"Library (\S+) \(which is needed by [^\n]*not found", log_end())
         if lacks := self.lacks_net():
-            missing = [f".NET {lacks[1]}"]
+            missing = [f"{lacks[2]} {lacks[1]}"]
         self.say(event="failed", program=order.get("program"), tried=ways, missing=missing[-1:])
 
     def programs(self, thorough=False):
         """Say what installers have put into the Start menu, when that changed. thorough: or else the largest programs of the topmost folder."""
         files = {}
         for file in sorted(file for menu in MENUS for folder in DRIVE.glob(menu) for file in folder.rglob("*.lnk")):
-            if not HELPERS.search(file.stem) and not only_a_document(file):
+            if not only_a_document(file):
                 files.setdefault(file.stem, file)
+        # Unless that leaves nothing: a program may be called "Bulk Uninstaller".
+        files = {name: file for name, file in files.items() if not HELPERS.search(name)} or {n: f for n, f in files.items() if not n.lower().startswith("unins")}
         # Discord's and many other installers (Squirrel) keep a starter here. They fail to add shortcuts if the maker's name ends with a dot.
         files = files or {file.stem: file for updater in DRIVE.glob("users/windows/AppData/Local/*/Update.exe") if any(updater.parent.glob("app-*"))
                           for file in updater.parent.glob("*.exe") if file != updater and not HELPERS.search(file.stem)}
@@ -234,7 +347,7 @@ class Starter:
             top = min((len(file.parts) for file in found), default=0)
             files = {file.stem: file for file in sorted(found, key=lambda file: -file.stat().st_size) if len(file.parts) == top}
             files = dict(list(files.items())[:3])
-        if (now := sorted(map(str, files.values()))) != self.known and (now or self.known):
+        if (now := sorted(map(str, files.values()))) != self.known and (now or thorough):   # while a program is updated, there are none for a moment
             self.known = now
             self.say(event="programs", programs=[{"name": name, "path": os.path.relpath(file, DRIVE), "icon": icon(file)} for name, file in list(files.items())[:40]])
 
@@ -266,12 +379,14 @@ def only_a_document(shortcut):
         place = on_disk(path)
     except (OSError, ValueError, struct.error):
         return False
-    return os.path.splitext(path)[1].lower() in NOT_PROGRAMS or place is not None and place.is_dir()
+    return path.endswith("\\") or os.path.splitext(path)[1].lower() in NOT_PROGRAMS or place is not None and place.is_dir()
 
 
 def on_disk(path):
     """The file for a path on drive C:, where large and small letters are the same."""
-    path = path.replace("%ProgramFiles(x86)%", r"C:\Program Files (x86)").replace("%ProgramFiles%", r"C:\Program Files").replace("%SystemRoot%", r"C:\windows")
+    for name, place in ((r"%ProgramFiles(x86)%", r"C:\Program Files (x86)"), ("%ProgramFiles%", r"C:\Program Files"), ("%SystemRoot%", r"C:\windows"),
+                        ("%APPDATA%", r"C:\users\windows\AppData\Roaming"), ("%LOCALAPPDATA%", r"C:\users\windows\AppData\Local")):
+        path = path.replace(name, place)
     if path[:3].lower() != "c:\\":
         return None
     place = DRIVE
@@ -348,15 +463,22 @@ def icon(file):
 
 
 def main():
-    starter, orders = Starter(), queue.Queue()
+    try:
+        starter, orders = Starter(), queue.Queue()
+    except OSError:
+        return NO_SCREEN
 
     def listen():
         for line in sys.stdin:
             order = json.loads(line)
             starter.answers.put(order["got"]) if "got" in order else orders.put(order)
     threading.Thread(target=listen, daemon=True).start()
-    fonts()
+    settings()
+    folders()
     starter.look_of_text()
+    starter.look_of_3d()
+    with contextlib.suppress(OSError):
+        keyboard.write(starter.screen.x, starter.screen.display, HOME, wine)
     working, first = [], True
     while first or working or not orders.empty():
         try:
@@ -373,8 +495,11 @@ def main():
             pass
         working = [thread for thread in working if thread.is_alive()]
         starter.programs()
-    starter.known = starter.known and []   # again, now that every picture is there
+    from_the_desktop()
+    starter.known = None   # again, now that every picture is there
     starter.programs(thorough=True)
+    for order in starter.quiet:
+        starter.say(event="quiet", **order)
     return 0
 
 

@@ -160,15 +160,25 @@ def command(name):
     return words if words[:2] == plain[:2] and name in words else plain
 
 
+# Keeps the first messages of an app, and lets all later ones go. It lives as long as the app: without a reader, the app would stand still or end.
+READER = ["/bin/sh", "-c", "head -c 65536; exec cat >/dev/null"]
+
+
 def launch(name, patience=10):
     """Start an app, and watch its first seconds. Returns why it didn't start, or nothing. It runs on without the store."""
     for _ in range(4):
         with tempfile.TemporaryFile() as told:
-            app = subprocess.Popen(command(name), stdout=subprocess.DEVNULL, stderr=told, stdin=subprocess.DEVNULL, start_new_session=True, cwd=pathlib.Path.home())
+            reader = subprocess.Popen(READER, stdin=subprocess.PIPE, stdout=told, stderr=subprocess.DEVNULL, start_new_session=True)
+            app = subprocess.Popen(command(name), stdout=subprocess.DEVNULL, stderr=reader.stdin, stdin=subprocess.DEVNULL, start_new_session=True, cwd=pathlib.Path.home())
+            reader.stdin.close()
             try:
                 code = app.wait(patience)
             except subprocess.TimeoutExpired:
                 return ""
+            try:
+                reader.wait(1)  # until it has read everything
+            except subprocess.TimeoutExpired:
+                pass  # something that the app started still has the line open
             told.seek(0)
             lines = told.read().decode(errors="replace").strip().splitlines()
         if not code:

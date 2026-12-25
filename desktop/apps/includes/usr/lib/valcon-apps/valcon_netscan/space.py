@@ -70,14 +70,17 @@ def here(route="/proc/net/route", arp="/proc/net/arp"):
     return None
 
 
-def own_addresses():
+def own_addresses(nets):
     """This computer's address on the way to each network. No packet is sent."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    found = set()
+    for net in nets:
         try:
-            s.connect(("192.0.2.1", 9))
-            return {s.getsockname()[0]}
+            with socket.socket(socket.AF_INET6 if net.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((str(net[min(1, net.num_addresses - 1)]), 9))
+                found.add(s.getsockname()[0])
         except OSError:
-            return set()
+            continue
+    return found
 
 
 def saved():
@@ -86,7 +89,7 @@ def saved():
     for path in HOME.glob("*/scope.toml") if HOME.is_dir() else ():
         try:
             scope = Scope.load(path)
-        except (ScopeError, OSError):
+        except (ScopeError, OSError, ValueError):   # ValueError: it was saved in another encoding than UTF-8
             continue
         if networks(scope):
             result = path.parent / "network.json"
@@ -106,15 +109,15 @@ class Network(Engagement):
             self.lock.close()
             raise Busy(f"{line(self.scope.client, 60)} is already open in another window.") from None
         self.file = self.folder / "network.json"
-        self.devices, self.places, self.scans = {}, [], []
+        self.devices, self.places, self.scans, self.number = {}, [], [], 0
         try:
             data = json.loads(self.file.read_text())
-            self.devices, self.places, self.scans = data["devices"], data["places"], data["scans"]
+            number = data["scans"][-1]["number"] if data["scans"] else 0
+            self.devices, self.places, self.scans, self.number = data["devices"], data["places"], data["scans"], number
         except FileNotFoundError:
             pass
         except (ValueError, KeyError, TypeError):
             os.replace(self.file, self.file.with_name("network-damaged.json"))
-        self.number = self.scans[-1]["number"] if self.scans else 0
         self.came = {}   # address: key of its device, in this scan
 
     def close(self):
@@ -184,7 +187,7 @@ class Network(Engagement):
             else:
                 return None
             return key
-        except (ValueError, KeyError, TypeError, ScopeError):
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError, ScopeError):
             return None
 
     # What the window shows

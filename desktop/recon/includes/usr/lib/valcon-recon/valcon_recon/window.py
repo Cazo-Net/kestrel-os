@@ -1,6 +1,7 @@
 """The recon window: start page, live map, tables, and the panel that asks before active steps."""
 import contextlib
 import functools
+import locale
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
                                QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QWidget)
 
-from valcon_ai.engagement import HOME, create
+from valcon_ai.engagement import HOME, Damaged, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
@@ -520,8 +521,12 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def report_pdf(self):
         """One click makes the PDF and opens it. The panel then offers changes."""
-        if not self.space.findings() and self.recon.issues:
-            self.show_report()      # nobody has confirmed anything yet, so ask first
+        try:
+            nothing = not self.space.findings()
+        except Damaged:
+            nothing = True
+        if nothing and self.recon.issues:
+            self.show_report()      # nobody has confirmed anything yet, or the list is damaged. It says so
         else:
             self.write_report()
 
@@ -535,6 +540,9 @@ class Window(ui.ThemeWatch, QMainWindow):
     def write_report(self):
         from . import report
         try:
+            if not findings.is_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
+                self.show_report()      # it shows the lines
+                return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
         except (OSError, ValueError) as e:
             self.show_report()
@@ -550,8 +558,12 @@ class Window(ui.ThemeWatch, QMainWindow):
         from . import report
         self.clear_panel()
         self.picked = ("report", None)
-        brand, found = settings.load(), findings.ranked(self.space)
         self.add(label("Report", "heading"))
+        try:
+            brand, found = settings.load(), findings.ranked(self.space)
+        except Damaged as e:
+            self.add(label(clean(str(e)), "strong"))
+            return
         doubts = {f["id"]: findings.doubts(f, self.recon) for f in found}
         open_points = sum(map(bool, doubts.values()))
         if path:
@@ -563,6 +575,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                                        "Open an issue, check it, and add it to the report.", "muted"))
             self.add(button("Show the issues", lambda: self.pick("")))
         self.add(label(f"{len(found)} confirmed finding{'' if len(found) == 1 else 's'}. Only issues that you confirmed are included.", "muted"))
+        looked = findings.to_look_at(self.space, self.recon, self.summary())
+        checked = findings.is_checked(self.space, looked)
+        if not checked:
+            self.add(label("There is no new PDF yet. Some lines need your look first. They are at the end of this page, with a box to tick.", "strong"))
         if open_points:
             self.add(label(f"{open_points} {'needs' if open_points == 1 else 'need'} another look before the report goes out.", "strong"))
         self.add(*(ReportRow(f["title"], " ".join(doubts[f["id"]]) or f["target"], f["severity"], "Fixed" if f.get("fixed") else "",
@@ -600,9 +616,13 @@ class Window(ui.ThemeWatch, QMainWindow):
                 fields["logo"].setText(path)
         self.add(button("Choose a logo", choose))
 
+        tick = None if checked else self.ask_to_look(looked)
+
         def write():
             words = summary.toPlainText()
             try:
+                if tick and tick.isChecked():
+                    findings.set_checked(self.space, looked)
                 # Text that nobody changed is not kept, so that it follows the findings.
                 saved.write_text("" if words.strip() == report.draft(self.space, self.recon).strip() else words)
                 settings.save(brand | {k: f.text().strip() for k, f in fields.items()})
@@ -610,7 +630,33 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.tell("The report was not written", clean(surface.reason(e)))
                 return
             self.write_report()
-        self.add(button("Create it again" if path else "Create PDF", write, main=True))
+        create = button("Create it again" if path else "Create PDF", write, main=True)
+        if tick:
+            create.setEnabled(False)
+            tick.toggled.connect(create.setEnabled)
+        self.add(create)
+
+    def ask_to_look(self, looked):
+        """Show the lines of the report that can hold something secret. Returns the box to tick."""
+        self.add(label("Look at these lines first", "heading"))
+        self.add(label("They hold stars, or a word such as password, token or cookie. Valcon covers what it recognizes, but it can miss a part. "
+                       "Stars can also stand where the client needs your test input to repeat the steps. Open a finding to change its text.", "muted"))
+        for number, title, rows in looked:
+            self.add(label(f"F{number}. {line(title, 120)}" if number else title, "strong"))
+            names = {}
+            for name, row in rows[:30]:
+                names.setdefault(name, []).append(line(row, findings.LONGEST))
+            for name, some in names.items():
+                self.add(label(name, "small"), Code("\n".join(some)))
+            if len(rows) > 30:
+                self.add(label(f"{len(rows) - 30} more lines are in this finding. Open it to read them.", "strong"))
+            if number:
+                self.add(button(f"Open F{number}", lambda n=number: self.edit(next(f for f in findings.every(self.space) if f["id"] == n))))
+        if any(f.get("pictures") for f in findings.every(self.space)):
+            self.add(label("Valcon can't read the pictures in the report. Look at them too.", "strong"))
+        tick = QCheckBox("I checked this")
+        self.add(tick)
+        return tick
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
@@ -663,6 +709,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             t.setFixedHeight(high)
             t.setTabChangesFocus(True)
             self.add(t)
+            if name == "steps" and "****" in f.get(name, ""):
+                self.add(label("The stars cover what looks like a password or key. If it was your own test input, such as a script tag, write it back, or nobody can repeat the steps.", "small"))
         also = {}
         if issue and (same := self.recon.same(issue)):
             self.add(label("These may be the same weakness. Tick those that you checked, and they become part of this finding.", "small"))
@@ -1018,7 +1066,11 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(button("Write a report", lambda: self.write_about(i), main=True))
         elif i["reported"]:
             self.add(label("You confirmed this, and it is in the findings for the report.", "muted"))
-            if f := next((f for f in findings.every(self.space) if i in findings.results(f, self.recon.issues)), None):
+            try:
+                f = next((f for f in findings.every(self.space) if i in findings.results(f, self.recon.issues)), None)
+            except Damaged:
+                f = None
+            if f:
                 self.add(button("Change what the report says", lambda: self.edit(f), main=True))
         else:
             self.add(button("I checked this. Add it to the report", lambda: self.confirm(i), main=True))
@@ -1141,6 +1193,7 @@ def main(argv=None):
     app = QApplication(argv[:1])
     surface.tell_when_the_disk_is_full()
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop
+    locale.setlocale(locale.LC_TIME, "C")      # and so are the months in it
     app.setApplicationName("valcon-recon")
     app.setDesktopFileName("valcon-recon")
     folder, bounty = None, argv[1:] == ["--bounty"]

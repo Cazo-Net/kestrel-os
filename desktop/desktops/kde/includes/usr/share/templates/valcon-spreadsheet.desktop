@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Link
+Name=Spreadsheet...
+Comment=Enter a name for the spreadsheet:
+Icon=x-office-spreadsheet
+URL=/usr/share/valcon/templates/spreadsheet.xlsx

@@ -41,6 +41,10 @@ public:
 	KFileItemList items() const;
 	Count count() const;
 
+	/** During a search: a file that was found has another name now, or is not there any more. */
+	void renamed(const QUrl &from, const QUrl &to);
+	void forgetGone();
+
 	/** Only show names with this text in them, or that match it if it has * or ?. */
 	void setFilter(const QString &text);
 	QString filter() const;

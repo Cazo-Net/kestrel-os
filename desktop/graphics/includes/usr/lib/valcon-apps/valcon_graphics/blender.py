@@ -2,6 +2,8 @@
 
 Debian's own Blender is older and can't render on the graphics card.
 """
+import fcntl
+import http.client
 import os
 import pathlib
 import re
@@ -47,7 +49,7 @@ def newest():
         name = f"blender-{SERIES}.{max(map(int, fixes))}"
         with fetch(name + ".sha256") as sums:
             checksum = re.search(rf"^([0-9a-f]{{64}})  {re.escape(name)}-linux-x64\.tar\.xz$", sums.read().decode(), re.M)[1]
-    except (OSError, ValueError, TypeError) as error:
+    except (OSError, ValueError, TypeError, http.client.HTTPException) as error:
         raise Problem(f"Can't find Blender on its makers' site: {error}") from None
     return name + "-linux-x64", checksum
 
@@ -73,6 +75,19 @@ def install():
     if in_use():
         raise Problem("Close Blender first.")
     HOME.mkdir(parents=True, exist_ok=True)
+    lock = os.open(HOME, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        unpack(name, checksum, old)
+    except BlockingIOError:
+        raise Problem("Blender is being added already.") from None
+    finally:
+        os.close(lock)
+
+
+def unpack(name, checksum, old):
+    for left in HOME.glob(".new-*"):  # by an install that was cut short, when the power failed for example
+        shutil.rmtree(left, ignore_errors=True)
     if shutil.disk_usage(HOME).free < GIGABYTES * 10**9:
         raise Problem(f"At least {GIGABYTES} GB of free disk space is needed.")
     with tempfile.TemporaryDirectory(dir=HOME, prefix=".new-") as new:
@@ -125,12 +140,15 @@ def card(*options):
 def prepare():
     if amd := amd_runtime():
         os.environ["LD_LIBRARY_PATH"] = str(amd)
-    CHOSEN.touch()
-    tried = CHOSEN.read_text()
-    if driver() and tried not in (driver(), "yes"):
-        CHOSEN.write_text(driver())  # first, so that a driver that crashes Blender is tried only once
-        if card().returncode == 0:
-            CHOSEN.write_text("yes")  # from now on the choice is the user's
+    try:
+        CHOSEN.touch()
+        tried = CHOSEN.read_text()
+        if driver() and tried not in (driver(), "yes"):
+            CHOSEN.write_text(driver())  # first, so that a driver that crashes Blender is tried only once
+            if card().returncode == 0:
+                CHOSEN.write_text("yes")  # from now on the choice is the user's
+    except OSError:
+        pass  # on a full disk Blender still starts, so that the user can open and save elsewhere
 
 
 def start(files):

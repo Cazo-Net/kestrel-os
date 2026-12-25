@@ -96,3 +96,5 @@ if __name__ == "__main__":
         main()
     except Problem as problem:
         sys.exit(str(problem))
+    except OSError as error:  # a full disk, for example
+        sys.exit(f"This did not work: {error.strerror or error}.")

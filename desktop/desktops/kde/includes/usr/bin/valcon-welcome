@@ -353,6 +353,7 @@ class Tour(ui.ThemeWatch, QDialog):
             return
         self.running = QProcess(self)
         self.running.finished.connect(self.theme_set)
+        self.running.errorOccurred.connect(lambda what: what == QProcess.ProcessError.FailedToStart and self.theme_set(1, None))
         self.running.start(TOOL, ["theme", self.jobs.pop()])
 
     def theme_set(self, code, _status):
@@ -364,14 +365,20 @@ class Tour(ui.ThemeWatch, QDialog):
 
     def done(self, result):
         # Closing the window must not stop a theme halfway.
-        if self.running:
-            self.running.waitForFinished(20000)
+        # It goes away at once, and the last theme that was clicked still gets its turn.
+        self.hide()
+        while job := self.running:
+            if not job.waitForFinished(20000) and job is self.running:
+                break
         super().done(result)
 
 
 def tour():
-    SEEN.parent.mkdir(parents=True, exist_ok=True)
-    SEEN.touch()
+    try:
+        SEEN.parent.mkdir(parents=True, exist_ok=True)
+        SEEN.touch()
+    except OSError:
+        pass    # a full disk is no reason to keep the tour closed
     return Tour()
 
 

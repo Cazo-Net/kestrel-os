@@ -38,6 +38,15 @@ QString plain(const QString &text, int limit)
 	return out;
 }
 
+void english(const QLocale &here)
+{
+	QApplication::setLayoutDirection(Qt::LeftToRight);
+	if (here.textDirection() == Qt::LeftToRight && here.zeroDigit() == QLatin1String("0"))
+		return;
+	const bool noon = here.timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive);
+	QLocale::setDefault(QLocale(QLocale::English, noon ? QLocale::UnitedStates : QLocale::UnitedKingdom));
+}
+
 QString size(qint64 bytes)
 {
 	QString text = bytes == 1 ? QStringLiteral("1 byte") : QLocale().formattedDataSize(bytes, bytes < 1000 ? 0 : 1, QLocale::DataSizeSIFormat);

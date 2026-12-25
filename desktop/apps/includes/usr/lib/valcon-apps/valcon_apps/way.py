@@ -22,7 +22,7 @@ def client(path):
     """The folder of the client whose workspace this file belongs to, or None. Programs in the workspace can write there, so nothing may start such a file outside."""
     places = pathlib.Path(os.path.abspath(path)), pathlib.Path(os.path.realpath(path))   # a link may lead in or out
     for scope in (pathlib.Path.home() / "engagements").glob("*/scope.toml"):
-        for part in ("home", "work", "inbox"):
+        for part in ("home", "work", "inbox", "tool-home"):
             inside = scope.parent / part
             if any(place.is_relative_to(base) for place in places for base in (inside, inside.resolve())):
                 return scope.parent
@@ -50,7 +50,9 @@ def at_once(path):
     """The command for a program that ran here before, which opens without the store, or None. What it takes is only loaded for such files."""
     if path.lower().endswith((".exe", ".msi")):
         from valcon_windows import apps
-        return ["valcon-windows", "open", path] if apps.opens_at_once(path) else None
+        if apps.opens_at_once(path):
+            return ["valcon-windows", "open", "--key", windows.key(path), path]
+        return None
     if linux.look(path).get("run") == "appimage":
         from valcon_linux import apps
         return ["valcon-linux-app", "open", path] if apps.opens_at_once(path) else None

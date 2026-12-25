@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+"""Tell the user when a printer can't go on with their pages, such as without paper. Ends when nothing waits any more."""
+import html
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+from printing import MINOR, REFUSED, look, trouble
+from system import Failed
+
+PAUSE = 5   # seconds between two looks. Trouble counts when it is there twice: a printer that wakes up is silent at first.
+
+
+def tell(printer, problem, title):
+    """Say it with a button that shows the page with the printers. The title of a page can come from a website."""
+    subprocess.Popen(["sh", "-c", '[ "$(notify-send "$@")" != 0 ] || exec valcon-settings printers', "sh", "--app-name=Printers", "--icon=printer",
+                      "--action=Show", "--expire-time=30000", f"{printer}: {problem}", html.escape(title, quote=False)], stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+def watch():
+    before, told, mine = set(), set(), set()
+    while True:
+        known, waiting, refused = look()
+        now = set()
+        for _number, title, name, printing in waiting:
+            here = known.get(name, {})
+            problem = trouble(here.get("printer-state"), here.get("printer-state-message", ""), here.get("printer-state-reasons", ()))
+            if problem and problem not in MINOR and name not in {n for n, _ in now}:
+                now.add((name, problem))
+                if (name, problem) in before - told:
+                    tell(here.get("printer-info") or name, problem, f"{title} waits for it.")
+        told = (told & now) | (now & before)
+        for name in refused & mine - {name for _, _, name, _ in waiting}:
+            tell(known.get(name, {}).get("printer-info") or name, REFUSED, "Look at its own screen, then print again.")
+        mine = {name for _, _, name, _ in waiting}
+        if not waiting:
+            return
+        before = now
+        time.sleep(PAUSE)
+
+
+if __name__ == "__main__":
+    try:
+        watch()
+    except Failed as problem:
+        sys.exit(str(problem))

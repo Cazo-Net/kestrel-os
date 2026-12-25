@@ -222,7 +222,7 @@ class Terminal(Page):
         self.tool = module(TERMINAL)
         self.controls, self.backs, self.pictures = {}, {}, []
         self.now = self.read()      # quick, and the pictures need it from the start
-        self.shades = {name: [self.tool.color(self.tool.ini(file), f"Color{n}") for n in range(1, 7)] for name, file in self.tool.schemes().items()}
+        self.shades = {name: self.shades_of(file) for name, file in self.tool.schemes().items()}
         self.preview = Preview(self.main, self.open_one)
         self.tabs = Segments(enumerate(("Look", "Prompt and cursor", "Tabs and split views", "Shortcuts")), 28)
         self.tabs.setAccessibleName("Settings of the terminal")
@@ -242,6 +242,9 @@ class Terminal(Page):
         self.column.addLayout(self.top)
         self.column.addWidget(self.sheets, 1)
         self.show_tab(0)
+
+    def shades_of(self, file):
+        return [self.tool.color(self.tool.ini(file), f"Color{n}") for n in range(1, 7)]
 
     # The large card stays in sight, and only the settings below it scroll.
 
@@ -406,6 +409,8 @@ class Terminal(Page):
                 each[2] = now
                 choices.renew()
         scheme = values["colors"]
+        if scheme not in self.shades:       # it came while this window was open
+            self.shades[scheme] = self.shades_of(self.tool.schemes().get(scheme, ""))
         self.preview.show_values(values, self.shades[scheme], self.main.colors())
         self.preview.headline.setText(scheme.removeprefix("Valcon"))
         self.preview.line.setText(f"{values['font']}, {round(float(values['font-size']))} pt")
@@ -418,10 +423,8 @@ class Terminal(Page):
         if name.startswith("key-"):
             action = name.removeprefix("key-")
             shown = self.tool.KEYS[action][2] if value == "default" else value
-            used = [self.tool.KEYS[other][1] for other, theirs in keys.items() if shown and theirs == shown and other != action]
-            used += [self.tool.TAKEN[shown]] if shown in self.tool.TAKEN else []
-            if used:
-                QMessageBox.information(self, "Already used", f"{shown} is already used for: {used[0]}")
+            if wrong := self.tool.problem(action, self.tool.normal(shown), keys):
+                QMessageBox.information(self, "Choose other keys", wrong)
                 return
             keys = keys | {action: shown}
             changed = changed - {name} if shown == self.tool.KEYS[action][2] else changed | {name}

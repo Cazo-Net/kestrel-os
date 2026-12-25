@@ -29,7 +29,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QSystemTrayIcon
 
 from valcon_apps import tables, ui, wire
-from valcon_monitor import history, live, model, seals, traffic, watch, window
+from valcon_monitor import history, live, model, seals, stream, traffic, watch, window
 
 app = QApplication([])
 TCP, UDP, PING = socket.IPPROTO_TCP, socket.IPPROTO_UDP, socket.IPPROTO_ICMP
@@ -432,6 +432,29 @@ class TestTraffic(unittest.TestCase):
         self.assertEqual(self.t.history(self.t.talks), [(1000, 100), (50_000, 5000)])
         self.assertEqual((rest.service(), self.t.place(rest)), ("1000+ ports", f"{rest.others:,} other computers"))
 
+    def test_a_clock_that_goes_back(self):
+        """New talks are not the oldest ones then."""
+        p = self.process(20, "x")
+        self.told(flows(*(p | {"cookie": n + 1, "remote": f"10.0.0.{n}"} for n in range(traffic.FEW))))
+        with mock.patch.object(traffic.time, "time", return_value=time.time() - 7200):
+            found = self.told(flows(p | {"cookie": 999, "remote": "9.9.9.9"}))
+        self.assertEqual(found[("x", "9.9.9.9", False)].total, [1000, 100])
+
+    def test_a_chart_has_no_night_in_it(self):
+        self.told()
+        self.told()
+        self.t.take(second(passed=8 * 3600 * 10 ** 9))     # the computer slept
+        self.assertEqual(len(self.t.history()), 1)
+
+    def test_the_latest_processes_of_an_app_are_kept(self):
+        app_ = traffic.App("x")
+        with mock.patch.object(self.t, "app_of", return_value=app_):
+            for pid in range(20, 1100):
+                self.t.found[pid] = p = model.Process()
+                p.pid, p.started, p.exe = pid, 1, ""
+                self.t.ask(pid, 0, TCP, 40000, "9.9.9.9", pid, pid, b"x", 0)
+        self.assertEqual((len(app_.processes), 1099 in app_.processes, 20 in app_.processes), (1000, True, False))
+
     def test_owners(self):
         (self.top / "route").write_text("Iface Destination Gateway Flags\nwlan0 00000000 0101A8C0 3\nwlan0 0001A8C0 00000000 1\n")
         with mock.patch.dict(sys.modules, location=None):
@@ -466,6 +489,23 @@ class TestTraffic(unittest.TestCase):
         with open(self.top / "t.csv", "w", newline="") as f:
             tables.write(f, rows)
         self.assertEqual(list(csv.reader((self.top / "t.csv").read_text().splitlines()))[1][2], "'=x")
+
+    def test_a_recording_after_a_full_disk(self):
+        """The disk was full in the middle of a line. The next line is one of its own."""
+        with mock.patch.object(traffic.Record, "FOLDER", self.top / "kept"):
+            record = traffic.Record(self.t)
+            with open(record.file, "a") as f:
+                f.write('2026-12-22 23:58,"cut o')
+            self.told(flows(self.process(20, "x")))
+            record.flush()
+            entry, = history.read_day(record.file)
+        self.assertEqual((entry.program, entry.bytes), ("x", (1000, 100)))
+
+    def test_a_damaged_day(self):
+        """After a power cut a file can hold zeros, and a quote that is open would swallow all that follows."""
+        good = "2026-12-20 09:00,x,/usr/bin/x,Outgoing,a.example,9.9.9.9,Quad9,CH,Web,1,2,,1\r\n"
+        (self.top / "day").write_text(good + "\0" * 200_000 + '\n2026-12-20 09:00,"\n' + good)
+        self.assertEqual([e.program for e in history.read_day(self.top / "day")], ["x", "x"])
 
     def test_record_does_not_follow_links(self):
         (self.top / "kept").mkdir()
@@ -522,7 +562,8 @@ class TestWatch(TestTraffic):
 
     def test_a_damaged_file(self):
         self.file.parent.mkdir()
-        for text in ("", "[]", "{}", '{"key": "zz", "seconds": 1, "known": {}}', '{"key": "00", "seconds": "x", "known": []}', "\0" * 100):
+        for text in ("", "[]", "{}", '{"key": "zz", "seconds": 1, "known": {}}', '{"key": "00", "seconds": "x", "known": []}', "\0" * 100, "[" * 200_000,
+                     '{"key": "00", "seconds": Infinity, "known": {}}', '{"key": "%s", "seconds": 1, "known": {}}' % ("ab" * 65)):
             self.file.write_text(text)
             self.assertEqual((watch.Watch().beats, watch.Watch().known), (0, {}))
 
@@ -773,7 +814,7 @@ class TestPage(unittest.TestCase):
         s = self.page.stream
         room = s.height() // 40
         self.assertEqual((len(s.nodes[0]), len(s.nodes[1])), (room, room))
-        self.assertEqual({side["more"].title for side in s.nodes}, {f"{40 - room + 1} more", f"{400 - room + 1} more"})
+        self.assertEqual({side[stream.MORE].title for side in s.nodes}, {f"{40 - room + 1} more", f"{400 - room + 1} more"})
         self.assertEqual(self.page.table.topLevelItemCount(), 400)
         start = time.process_time()
         for _ in range(10):
@@ -941,6 +982,53 @@ class TestPage(unittest.TestCase):
             self.page.record_button.click()
         self.assertIn("stopped", told.call_args[0][1])
         self.assertEqual((self.page.record, self.page.record_button.isChecked()), (None, False))
+
+    def test_a_recording_without_window_never_ends_silently(self):
+        """The program ends with such a recording, so the user has to hear of it before."""
+        for why in ("disk", "counter"):
+            with self.subTest(why), mock.patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=True):
+                self.page.record_button.click()
+                self.w.close()
+                self.assertFalse(self.w.isVisible())
+                happened = []
+                with mock.patch.object(ui, "tell", lambda *words: happened.append(words[1])), mock.patch.object(QApplication, "quit", lambda *_: happened.append("quit")):
+                    if why == "disk":
+                        with mock.patch.object(self.page.record, "tick", side_effect=OSError(28, "No space left on device")):
+                            self.second()
+                    else:
+                        self.there.close()
+                        self.wait(30, lambda: self.page.counter is None)
+                self.assertEqual(happened, ["The recording has stopped", "quit"])
+                self.assertIsNone(self.page.record)
+                self.w.show()
+
+    def test_the_counter_comes_back_while_the_message_is_read(self):
+        """A click on the tray opens the window, which counts again. Closing the message may not end that."""
+        self.page.record_button.click()
+        with mock.patch.object(ui, "tell", lambda *_words: self.page.start()):
+            self.there.close()
+            self.wait(30, lambda: self.page.record is None)
+        self.there, _ = self.door.accept()
+        self.assertIsNotNone(self.page.counter)
+        self.assertEqual(self.page.stack.currentIndex(), 0)
+
+    def test_recordings_in_a_closed_folder(self):
+        closed = pathlib.Path(self.tmp.name, "closed")
+        (closed / "traffic").mkdir(parents=True)
+        closed.chmod(0)
+        self.addCleanup(closed.chmod, 0o700)
+        with mock.patch.object(traffic.Record, "FOLDER", closed / "traffic"), mock.patch.object(ui, "tell") as told:
+            self.page.history.find_days()
+            self.page.open_recordings()
+        self.assertEqual((self.page.history.days.count(), told.call_count), (1, 1))
+
+    def test_odd_names(self):
+        self.programs[24].exe = "/tmp/.x/helper\n/usr/bin/true\u202e\udcff"
+        self.second(*(said(traffic.DNS, dns("more", "9.9.9.9"), cookie=99), flows({"pid": 24, "remote": "9.9.9.9"})))
+        talk = next(t for t in self.t.talks if t.name == "more")
+        self.page.choose(talk.app, None, None)
+        self.assertEqual(self.page.facts["Program file"][1].text(), "/tmp/.x/helper /usr/bin/true")
+        self.assertEqual([n.title for n in self.page.stream.nodes[1].values()], ["more"])     # and not "0 more"
 
     def test_the_counter_ends(self):
         self.there.close()

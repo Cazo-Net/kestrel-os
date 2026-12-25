@@ -21,6 +21,10 @@ if [ -d /run/systemd/system ]; then
 	systemctl try-restart systemd-udevd.service || true
 	udevadm trigger --subsystem-match=misc --subsystem-match=hidraw || true
 	systemctl daemon-reload
+	# Debian's own update of one of them may have restarted it just before its account was there.
+	for unit in bluetooth.service wpa_supplicant.service; do
+		! systemctl -q is-failed $unit || { systemctl reset-failed $unit; systemctl start $unit || true; }
+	done
 	systemctl try-restart valcon-traffic.service    # the monitor and its counter must be of the same version
 fi
 
@@ -58,6 +62,9 @@ install -D -m 755 "$new/xdg-open" /usr/local/bin/xdg-open
 
 # Steam's own controller settings, where they are switched on: the list of controllers may have grown.
 [ ! -e /etc/udev/rules.d/71-valcon-steam-controllers.rules ] || /usr/lib/valcon-settings/admin controllers on || true
+
+# Which font shows which language. The link in /etc is in no package.
+[ -e /etc/fonts/conf.d/59-valcon.conf ] || ln -sfn /usr/share/valcon/fonts.conf /etc/fonts/conf.d/59-valcon.conf
 
 # Sound on laptops with SoundWire.
 /usr/lib/valcon/sound-profiles

@@ -1,4 +1,5 @@
 """Finds and copies someone's files. Nothing that is there already is ever replaced."""
+import hashlib
 import os
 import shutil
 import stat
@@ -10,6 +11,7 @@ SKIP = {"desktop.ini", "thumbs.db", "$recycle.bin", "system volume information"}
 LINKS = {"my music", "my pictures", "my videos"}  # Windows puts these links to the other folders into Documents
 CHUNK = 1 << 20
 SPARE = 1 << 30  # stays free on Valcon's disk
+OLDEST, LATEST = -(1 << 31), (1 << 34) - (1 << 31) - 1  # the times that ext4 can keep. Windows writes 1601 where it knows none
 
 
 def home_folder(kind):
@@ -20,14 +22,14 @@ def home_folder(kind):
 
 def sources(user):
     """{name: [(from, to)]} for this home folder. OneDrive moves some of the folders into its own."""
-    user, found = Path(user), {}
-    drives = sorted(p for p in listed(user) if p.name.lower().startswith("onedrive") and p.is_dir() and not p.is_symlink())
+    user, found = Path(user), {}  # os.path, because Path's own tests raise an error in a closed folder
+    drives = sorted(p for p in listed(user) if p.name.lower().startswith("onedrive") and os.path.isdir(p) and not p.is_symlink())
     for name, kind in KINDS:
-        places = [p for p in (user / name, *(d / name for d in drives)) if p.is_dir() and not p.is_symlink()]
+        places = [p for p in (user / name, *(d / name for d in drives)) if os.path.isdir(p) and not p.is_symlink()]
         if places:
             found[name] = [(str(p), str(home_folder(kind))) for p in places]
     names = {n for n, _k in KINDS}
-    rest = [(str(p), str(Path.home() / d.name / p.name)) for d in drives for p in listed(d) if p.name not in names]
+    rest = [(str(p), str(Path.home() / d.name / short(p.name))) for d in drives for p in listed(d) or [d] if p.name not in names]  # one that is closed counts as unreadable
     if rest:
         found["OneDrive"] = rest
     return found
@@ -38,6 +40,31 @@ def listed(folder):
         return list(Path(folder).iterdir())
     except OSError:
         return []
+
+
+def gone(folder):
+    """Whether the disk was pulled out."""
+    try:
+        os.listdir(folder)
+    except PermissionError:
+        return False
+    except OSError:
+        return True
+    return False
+
+
+def short(name):
+    """A name that fits here, with room for a number: Windows allows 255 letters, Linux 255 bytes.
+
+    A cut one ends with a mark made from all of it, so that two names with the same beginning stay two names.
+    """
+    if len(os.fsencode(name)) <= 240:
+        return name
+    base, end = os.path.splitext(name)
+    if len(os.fsencode(end)) > 40:
+        base, end = name, ""
+    end = "~" + hashlib.sha256(os.fsencode(name)).hexdigest()[:8] + end
+    return os.fsencode(base)[:240 - len(os.fsencode(end))].decode(errors="ignore") + end
 
 
 def in_the_cloud(path, info):
@@ -62,11 +89,15 @@ def walk(source, target, missed):
         try:
             info = os.lstat(here)
             if stat.S_ISDIR(info.st_mode):
-                todo += [(os.path.join(here, n), os.path.join(there, n)) for n in sorted(os.listdir(here), reverse=True) if n.lower() not in SKIP and not n.startswith("~$")]
+                base, n = there, 1
+                while os.path.lexists(there) and not os.path.isdir(there):  # a file has the folder's name
+                    n += 1
+                    there = f"{base} ({n})"
+                todo += [(os.path.join(here, n), os.path.join(there, short(n))) for n in sorted(os.listdir(here), reverse=True) if n.lower() not in SKIP and not n.startswith("~$")]
             elif stat.S_ISREG(info.st_mode) and in_the_cloud(here, info):
                 missed["linked"] += 1
             elif stat.S_ISREG(info.st_mode):
-                yield here, there, info.st_size, info.st_mtime
+                yield here, there, info.st_size, min(max(info.st_mtime, OLDEST), LATEST)
             elif os.path.basename(here).lower() not in LINKS:
                 missed["linked"] += 1
         except OSError:

@@ -7,7 +7,7 @@ describes. The programs underneath stay KDE's, with all their functions, setting
 
 | Folder | Program | What is different |
 | --- | --- | --- |
-| `ark/` | Archive Manager | A first page with the archives that were open before. The list of an archive has whole rows and no lines, and a card beside it shows the numbers of the archive or of what is chosen |
+| `ark/` | Archive Manager | A first page with the archives that were open before. The list of an archive has whole rows and no lines, and a card beside it shows the numbers of the archive or of what is chosen. Names from Windows computers in other languages, such as Russian or Arabic, are readable |
 | `gwenview/` | Image Viewer | A first page with ways to open pictures and the ones opened before, as cards. Previews, the tools at the side, messages and the bars over a picture are cards too, also on the full screen |
 | `kcalc/` | Calculator | The four ways to calculate and the menu lie in one row at the top. A lit display shows the calculation and its result. The keys are cards, with the operators in the accent color |
 | `kde-spectacle/` | Screenshot | A start window with the ways to take a picture or a film as cards. The finished picture stands in a card of its own, and so do the tools for marking it, also while choosing an area on the screen |
@@ -43,6 +43,7 @@ dependencies are installed:
 ```sh
 cmake -B build -G Ninja -DBUILD_TESTING=ON -DQT_MAJOR_VERSION=6 && ninja -C build
 QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 dbus-run-session build/bin/ark_window_test    # or gwenview_window_test
+build/bin/ark_zipnames_test
 ```
 
 The shapes come from `apps/native/shared/look.h` and `desktops/kde/frame/shape.h`, which all of

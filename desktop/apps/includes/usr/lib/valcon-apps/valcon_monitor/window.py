@@ -33,6 +33,11 @@ SOON = 15                # seconds that a program may take to show its first win
 INSPECTOR = "/usr/bin/valcon-inspector"
 
 
+def now():
+    """Seconds that also pass while the computer sleeps, unlike those of time.monotonic()."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
 def percent(n):
     return f"{n:.0f} %" if n >= 9.95 or n < .05 else f"{n:.1f} %"
 
@@ -46,7 +51,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.shown = None        # key of the program in the details
         self.rows, self.links = {}, {}
         self.groups, self.alone = {}, {}     # programs in the list, and the memory of those without a window
-        self.beat, self.at = 0, time.monotonic()
+        self.beat, self.at = 0, now()
         self.busy = False        # whether the processor has little time to spare
         self.tray = None
         self.told = []           # when the user was told about something while the window was closed
@@ -160,7 +165,7 @@ class Window(ui.ThemeWatch, QMainWindow):
     def tick(self):
         if not self.windowHandle().isExposed():
             return   # minimized
-        before, self.at = self.at, time.monotonic()
+        before, self.at = self.at, now()
         if self.at - before > 3:   # it was hidden or asleep, and the charts have no gaps to show that
             for chart in self.charts:
                 chart.values.clear()
@@ -242,18 +247,18 @@ class Window(ui.ThemeWatch, QMainWindow):
             for w, n in zip(self.values[name], amounts):
                 w.setText(size(n, "/s"))
         if self.beat % 5 == 1:
-            heat = model.temperature()
-            self.values["Processor"][1].setText(f"{model.CORES} core{'s' * (model.CORES > 1)}" + (f"  ·  {heat:.0f} °C" if heat else ""))
+            heat, cores = model.temperature(), len(self.processor.processor.cores)
+            self.values["Processor"][1].setText(f"{cores} core{'s' * (cores > 1)}" + (f"  ·  {heat:.0f} °C" if heat else ""))
         if self.beat % 10 == 1:
             self.fill_disks()
 
     def fill_disks(self):
         ui.clear(self.disks)
-        for place, used, total in model.storage()[:4]:
+        for place, free, total in model.storage()[:4]:
             meter = Meter()
-            meter.set(used / total)
+            meter.set(1 - free / total)
             name = {"/": "System", str(Path.home()): "Home"}.get(place, os.path.basename(place) or place)
-            self.disks.addLayout(box(box(label(plain(name, 40), wrap=False), 1, label(f"{size(total - used)} free of {size(total)}", muted=True, wrap=False),
+            self.disks.addLayout(box(box(label(plain(name, 40), wrap=False), 1, label(f"{size(free)} free of {size(total)}", muted=True, wrap=False),
                                          across=True), meter, gap=4))
 
     def fill_overview(self):
@@ -464,6 +469,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         if not found:
             return
         title, main, all_ = found
+        if not any(p.mine for p in all_):   # the key works on every row
+            ui.tell(self, f"{plain(title, 60)} cannot be ended here", "It belongs to the system or to another user.")
+            return
         needed = [p for p in all_ if p.session]
         text = ("It is a part of your desktop. Ending it can close your session and everything in it." if any(p.exe for p in needed) else
                 "It calls itself a part of your desktop. If that is true, ending it can close your session and everything in it." if needed else
@@ -567,10 +575,10 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.open("programs")
         self.programs.look()
         self.fill_programs()
-        key = (p.uid, p.unit) if p.unit else (p.uid, p.pid)
-        if key not in self.rows:
+        if not p.mine:
             self.everything.setChecked(True)
-        if key in self.rows:
+        key = next((k for k, (_, _, all_) in self.groups.items() if any(q.pid == p.pid for q in all_)), None)   # a game has a row of its own
+        if key:
             self.tree.setCurrentItem(self.rows[key])
             self.tree.scrollToItem(self.rows[key])
 

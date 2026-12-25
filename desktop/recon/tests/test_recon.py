@@ -5,6 +5,7 @@ The CAZO EASM check runs only where the valcon command is installed, against a f
 """
 import ipaddress
 import json
+import locale
 import os
 import pathlib
 import re
@@ -26,7 +27,7 @@ for part in ("ai", "recon", "apps"):
 sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # what all of Valcon's windows are made of
 sys.path.insert(0, str(DESKTOP.parent / "cli/tests"))
 
-from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QImage, QTextDocument  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.engagement import Engagement  # noqa: E402
@@ -34,6 +35,7 @@ from valcon_ai.scope import ScopeError  # noqa: E402
 from valcon_recon import drafts, explain, findings, recon as core, report, settings, space as spaces, window  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
+locale.setlocale(locale.LC_TIME, "C")      # as the window does it
 NAMES, DNS = core.FIRST
 PORTS, WEB, SERVICES, CHECKS = core.SECOND
 
@@ -285,6 +287,22 @@ class Results(Base):
         self.assertEqual(path.stat().st_mode & 0o077, 0)
         self.assertNotEqual(report.make(self.space, r, "", settings.DEFAULTS), path)
 
+    def test_arabic_and_hindi_are_shaped_and_the_rest_is_not(self):
+        def drawn(value, *steps):
+            doc = QTextDocument(value)
+            doc.setDefaultFont(report.plain_shapes(QFont("Inter")) if steps else QFont("Inter"))
+            for step in steps:
+                step(doc)
+            doc.size()      # lays it out
+            layout = doc.begin().layout()
+            return sorted(i for n in range(layout.lineCount()) for g in layout.lineAt(n).glyphRuns() for i in g.glyphIndexes())
+        for value in ("ملف (سر) مكشوف", "हिन्दी", "\U0001f600 (می\u200cشود)"):
+            self.assertEqual(drawn(value, report.shape), drawn(value), value)
+        self.assertNotEqual(drawn("ملف"), drawn("ملف", lambda doc: None))       # it does need shaping
+        self.assertEqual(drawn("(a) -> //", report.shape), drawn("(a) -> //", lambda doc: None))
+
+    def test_each_paragraph_finds_its_own_direction(self):
+        self.assertEqual(report.block("ملف <b>\nثان\n\nEnglish"), "<p>ملف &lt;b&gt;<br>ثان</p><p>English</p>")
 
     @unittest.skipUnless(shutil.which("pdftotext"), "needs poppler-utils")
     def test_every_section_and_finding_is_whole_wherever_the_pages_end(self):
@@ -506,6 +524,47 @@ class Findings(Base):
             drafts.mask(part * (48000 // len(part)))
             drafts.mask_body(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
+
+    def test_every_form_of_a_secret_is_shown_to_a_person(self):
+        for text in ("<wsse:Password Type='http://a#PasswordText'>Hu</wsse:Password>", "&quot;password&quot;:&quot;Hu&quot;", "&#112;assword is Hu", "password:\n  Hu", "jdbc:sqlserver://db;user=sa;password=a#Hu", "jdbc:oracle:thin:sa/Hu@db",
+                     "curl -u admin:Hu https://a.test", "sshpass -p Hu ssh a", "psk=Hu", 'wpa_passphrase="Hu"', "curl -H 'Cookie: sid=Hu'", "mysql -uroot -pHu", "ftp://a:Hu@b", "p%61ssword=Hu", "ｐａｓｓｗｏｒｄ=Hu", "requirepass Hu",
+                     "Passwort: Hu", "contraseña: Hu", "Mot de passe : Hu", "كلمة المرور: Hu", "密码：Hu", "passcode Hu", "PIN 4711Hu", "X-Auth-Token Hu", "X-Api-Key Hu", "SetEnv AWS_SECRET_ACCESS_KEY Hu", "_authToken=Hu", "PHPSESSID=Hu",
+                     "machine a login b password Hu", "snmp-server community Hu RO", "root:$6$salt$Hu:19000", "net use x: /user:a Hu password", "Proxy-Authorization: Negotiate Hu", "AccountKey=Hu;", "string(8) password => Hu", "encryption key: Hu",
+                     "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nHu", "https://hooks.test/?sig=Hu", "client.credentials(Hu)", "eyJhbGciOiJIUzI1NiJ9.Hu"):
+            with self.subTest(text):
+                self.assertIn("Hu", "\n".join(drafts.to_look_at(text)))
+        for text in ("The server shows its version, Apache 2.4.49.", "Anyone who passes by can bypass the check.", "GET /passage HTTP/1.1", "nmap -p 443 a.test", "Update to version 2. Then test again.", "https://a.test:8443/x?id=1", "PWN"):
+            self.assertEqual(drafts.to_look_at(text), [], text)
+        self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b"])
+        began = time.monotonic()
+        for part in ("a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
+            drafts.to_look_at(part * (8000 // len(part)))
+        self.assertLess(time.monotonic() - began, 5)
+
+    def test_all_that_the_report_prints_is_covered_and_looked_at(self):
+        r = self.with_issue()
+        self.assertEqual(findings.is_checked(self.space, []), True)
+        r.add_issue({**r.issues[0], "at": "https://www.example.com/x?password=Hunter25"})
+        r.to_report(r.issues[0], "Files are public", "high", "", "", also=[r.issues[1]])
+        found = self.space.findings()
+        self.space.write_findings([found[0] | {"evidence": '{"password":"Hunter25"}', "run": 1}])
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertNotIn("Hunter25", text)
+        self.assertIn("password=********", text)
+        looked = findings.to_look_at(self.space, r, "The admin password was Hu.")
+        self.assertEqual([(n, [name for name, _ in rows]) for n, _, rows in looked], [(1, ["Where", "What the scan recorded"]), (0, ["Summary"])])
+        self.assertNotIn("Cover it", " ".join(findings.doubts(findings.every(self.space)[0], r)))
+        self.assertFalse(findings.is_checked(self.space, looked))
+        findings.set_checked(self.space, looked)
+        self.assertTrue(findings.is_checked(self.space, looked))
+        self.assertFalse(findings.is_checked(self.space, findings.to_look_at(self.space, r, "The admin password was He.")))
+
+    def test_a_command_keeps_its_line_breaks(self):
+        r = self.with_issue()
+        r.feed(CHECKS, json.dumps({"template-id": "u", "host": "www.example.com", "matched-at": "https://www.example.com/u", "info": {"name": "U"},
+                                   "curl-command": "curl -X 'POST' -d '--x\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nHunter25\r\n--x--' 'https://www.example.com/u'"}))
+        self.assertEqual(findings.first_step(r.issues[1]),
+                         "1. Run: curl -X 'POST' -d '--x\nContent-Disposition: form-data; name=\"password\"\n\n********\n--x--' 'https://www.example.com/u'")
 
     def test_one_finding_can_be_in_several_places(self):
         r = self.with_issue()
@@ -803,7 +862,10 @@ class Window(Base):
         self.button(w, "Add it").click()
         self.assertEqual(len(w.space.findings()), 1)
         with mock.patch.object(w, "open_file") as opened:
-            w.report_button.click()         # one click, with nothing typed
+            w.report_button.click()         # the check's text says "secrets", so someone has to look
+            app.processEvents()
+            next(b for b in w.side.findChildren(QCheckBox) if b.isVisible() and b.text() == "I checked this").setChecked(True)
+            self.button(w, "Create PDF").click()
             opened.assert_called_once_with(w.space.folder / "report-1.pdf")
             self.assertTrue((w.space.folder / "report-1.pdf").read_bytes().startswith(b"%PDF"))
             self.assertIn("report-1.pdf is ready", self.texts(w))
@@ -813,6 +875,31 @@ class Window(Base):
             self.button(w, "Create it again").click()
         self.assertEqual(w.summary(), "My own words.")
         self.assertTrue((w.space.folder / "report-3.pdf").exists())
+
+    def test_the_report_waits_until_someone_looked(self):
+        self.with_issue()
+        w = self.open(None)
+        w.confirm(w.recon.issues[0])
+        self.texts_of(w)["Proof"].setPlainText("sshpass -p Hunter25 ssh a")
+        self.button(w, "Add it").click()
+        tick = lambda: [b for b in w.side.findChildren(QCheckBox) if b.isVisible() and b.text() == "I checked this"]
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()
+            app.processEvents()
+            self.assertIn("sshpass -p Hunter25 ssh a", [c.toPlainText() for c in w.side.findChildren(QPlainTextEdit)])
+            self.assertFalse(self.button(w, "Create PDF").isEnabled())
+            opened.assert_not_called()
+            self.assertEqual(list(w.space.folder.glob("*.pdf")), [])
+            tick()[0].setChecked(True)
+            self.button(w, "Create PDF").click()
+            opened.assert_called_once()
+            self.assertEqual(tick(), [])
+            w.report_button.click()         # nothing changed, so it doesn't ask again
+            self.assertEqual(opened.call_count, 2)
+            findings.put(w.space, 1, findings.every(w.space)[0] | {"proof": "sshpass -p ******** ssh a"})
+            w.report_button.click()
+            app.processEvents()
+            self.assertEqual((opened.call_count, len(tick())), (2, 1))
 
     def texts_of(self, w):
         return {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}
@@ -927,6 +1014,36 @@ class Window(Base):
         self.assertEqual([i["reported"] for i in w.recon.issues], [False])
         w.recon.add_issue(first)
         self.assertEqual([i["reported"] for i in w.recon.issues], [False, True])
+
+    def test_a_damaged_list_of_findings_is_reported_and_kept(self):
+        self.with_issue()
+        w = self.open(None)
+        path = w.space.folder / "findings.json"
+        first = {k: v for k, v in w.recon.issues[0].items() if k not in ("id", "reported")}
+        for n, text in enumerate(("", '[{"title": "x"', "{}", '["x"]', '[{"title": "x"}]', "\0" * 40)):
+            with self.subTest(text):
+                path.write_text(text)
+                w.report_button.click()
+                self.assertIn(str(path), self.texts(w))
+                w.pick_issue(1)
+                w.recon.add_issue(first | {"shown": [f"another {n}"]})      # a scan goes on
+                self.assertEqual(len(w.recon.issues), n + 2)
+                w.confirm(w.recon.issues[0])
+                with mock.patch.object(w, "tell") as told:
+                    self.button(w, "Add it").click()
+                self.assertIn("damaged", told.call_args[0][1])
+                self.assertEqual(path.read_text(), text)
+        w.unsaved, w.typing = {}, None
+
+    def test_a_finding_from_a_large_scan_is_added_at_once(self):
+        r = self.with_issue()
+        path = next(self.space.runs_dir.glob("*.txt"))
+        found = path.read_text()
+        path.write_text("".join(json.dumps({"host": "www.example.com", "matched-at": f"https://www.example.com:443/{n}", "response": 'a "b" ' * 90}) + "\n" for n in range(8000)) + found)
+        began = time.monotonic()
+        r.to_report(r.issues[0], "Secrets", "high", "", "")
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(self.space.findings()[0]["evidence"], "https://www.example.com:443/.env")
 
     def test_a_finding_that_is_too_long_stays_in_the_form(self):
         w = self.open(None)

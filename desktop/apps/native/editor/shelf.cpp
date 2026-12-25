@@ -100,15 +100,31 @@ Shelf::~Shelf()
 
 void Shelf::changed()
 {
-	if (!m_document->url().isEmpty() || m_document->isEmpty() || !m_document->isModified())
+	if (m_document->isEmpty() || !m_document->isModified() || !isNeeded())
 		forget();
 	else if (!m_soon.isActive())
 		m_soon.start(2s + 1s * (m_document->totalCharacters() / 5'000'000));	// a very long text takes a while to write
 }
 
+/** KTextEditor keeps the changes of a file, but only if the file was there when it was opened, is on this computer, and
+ * has no very long name. */
+bool Shelf::isNeeded() const
+{
+	const QUrl url = m_document->url();
+	if (url.isEmpty())
+		return true;
+	static const QString mode = QStringLiteral("Swap File Mode");
+	return KConfigGroup(KSharedConfig::openConfig(), QStringLiteral("KTextEditor Document")).readEntry(mode, 1)	// someone can turn it off
+		&& !(url.isLocalFile() && hasChanges(url.toLocalFile()));
+}
+
 bool Shelf::keep()
 {
 	m_soon.stop();
+	if (!isNeeded()) {	// KTextEditor began after the first change
+		forget();
+		return true;
+	}
 	QSaveFile file(m_path);
 	if (!file.open(QIODevice::WriteOnly))
 		return false;

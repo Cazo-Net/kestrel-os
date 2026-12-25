@@ -80,12 +80,13 @@ def diverted(active):
                                                 capture_output=True, text=True).stdout or "[]")
         except ValueError:
             continue
+        routers = {route.get("gateway") for route in routes}
         for route in routes:
             destination = route.get("dst", "default")
             if route.get("dev") == TUNNEL or destination == "default":
                 continue   # a plain default route is judged by ways(); the tunnel's own routes are fine
-            if not route.get("gateway"):
-                continue   # an on-link route is this computer's own network segment, not a redirect of internet traffic
+            if not route.get("gateway") and (route.get("protocol", "kernel") == "kernel" or destination in routers):
+                continue   # this computer's own network segment, or the way to its router. Others can come from a hostile network
             try:
                 network = ipaddress.ip_network(destination, strict=False)
             except ValueError:
@@ -94,6 +95,8 @@ def diverted(active):
             # and a host route to one of the VPN's own servers is expected.
             if is_local(network):
                 continue
+            if not route.get("gateway") and route.get("protocol") == "ra" and network.prefixlen >= 64:
+                continue   # the network's own IPv6 segment, which NetworkManager adds itself. Every home with IPv6 has it
             if network.prefixlen == network.max_prefixlen and str(network.network_address) in endpoints:
                 continue
             leaking.add(family)

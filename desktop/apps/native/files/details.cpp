@@ -17,11 +17,19 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QtConcurrentRun>
+#include <cerrno>
+#include <unistd.h>
 
 using namespace std::chrono_literals;
 
 static const int ICON = 96;
 static const QString INSPECTOR = QStringLiteral("/usr/bin/valcon-inspector");
+
+/** Whether the disk takes no changes, such as a card with its lock on. KDE only looks at who the file belongs to. */
+static bool isLocked(const KFileItem &item)
+{
+	return item.isLocalFile() && ::access(QFile::encodeName(item.localPath()).constData(), W_OK) != 0 && errno == EROFS;
+}
 
 /** The picture of what is in the file, or its icon. */
 class Details::Preview : public QWidget
@@ -200,7 +208,7 @@ void Details::build()
 		if (!item.user().isEmpty())
 			add(QStringLiteral("Owner"), item.user(), m_facts);
 		if (item.permissions() != KFileItem::Unknown)
-			add(QStringLiteral("You can"), !item.isReadable() ? QStringLiteral("not read it") : item.isWritable() ? QStringLiteral("read and change it") : QStringLiteral("only read it"), m_facts);
+			add(QStringLiteral("You can"), !item.isReadable() ? QStringLiteral("not read it") : isLocked(item) ? QStringLiteral("only read it, because the disk is write-protected") : item.isWritable() ? QStringLiteral("read and change it") : QStringLiteral("only read it"), m_facts);
 
 		bool local = false;
 		const QString path = item.mostLocalUrl(&local).toLocalFile();

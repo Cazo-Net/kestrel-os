@@ -3,6 +3,7 @@
 
     valcon-windows open [--with-folder] FILE    run a program or an installer
     valcon-windows open --update APP FILE       run an installer that updates an app
+    valcon-windows open --key KEY ...           the same two, but only if it is still the file that the store showed
     valcon-windows start APP NUMBER             run a program that an installer has added
     valcon-windows list                         what is here
     valcon-windows add                          get Windows support
@@ -38,6 +39,9 @@ def work(job):
 
 
 def main(words):
+    shown = ""
+    if words[:2] == ["open", "--key"] and len(words) > 3:
+        words, shown = ["open", *words[3:]], words[2]
     match words:
         case ["add"]:
             return work(support.add)
@@ -50,9 +54,9 @@ def main(words):
                 print(app.key, app.name, app.known.get("way", ""), sep="\t")
             return 0
         case ["open", *how, path] if how in ([], ["--with-folder"]):
-            job = lambda: apps.open_file(path, bool(how))
+            job = lambda: apps.open_file(path, bool(how), key=shown)
         case ["open", "--update", key, path]:
-            job = lambda: apps.open_file(path, into=key)
+            job = lambda: apps.open_file(path, into=key, key=shown)
         case ["start", key, number] if number.isdigit():
             job = lambda: apps.start(key, int(number))
         case _:

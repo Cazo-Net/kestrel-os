@@ -659,7 +659,8 @@ class TestWindow(unittest.TestCase):
                     self.w.come("open=/nowhere/part.stl")
                     self.assertIn(says, page().words)
             self.w.come("open=mailto:<b>me</b>@example.org")
-            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again.")
+            self.assertEqual(page().words, "Links like this need this app. Install it, then open the link again."
+                                           " Do you read your mail on a website? Choose Gmail or Outlook in Settings, under Apps.")
             self.assertFalse([b for b in page().findChildren(look.Pill) if "Inspect" in b.text()])
             self.w.come("open=/nowhere/letter.exe")
             self.assertIn("for Windows", page().words)
@@ -699,6 +700,17 @@ class TestWindow(unittest.TestCase):
             self.w.come(page)
             self.assertEqual(self.w.stack.currentWidget().installer, "")
 
+    def test_start_an_app_for_windows(self):
+        for known, words in (({"programs": [{"name": "A"}]}, ["start", "a" * 24, "0"]), ({"alone": True, "file": "/x/a.exe"}, ["start", "a" * 24, "0"]),
+                             ({"file": "/x/a.exe"}, ["open", "/x/a.exe"])):
+            app = mock.Mock(key="a" * 24, known=known, first=0)
+            with mock.patch.object(window.for_windows, "App", return_value=app), mock.patch.object(window.QProcess, "startDetached") as start, \
+                    mock.patch.dict(os.environ):
+                os.environ.pop("VALCON_CLIENT", None)
+                LAUNCH(self.w, mock.Mock(**{"name": "A"}), {"source": "windows", "ref": "a" * 24})
+            command, arguments = start.call_args[0]
+            self.assertEqual((command, arguments[-len(words) - 1:]), ("/usr/bin/systemd-run", ["/usr/bin/valcon-windows", *words]))
+
     def test_run_a_program_for_windows(self):
         """Opening a program itself: what the store says and offers, and that it gets Windows support first."""
         place = pathlib.Path(home.name) / "Games/One/Thing.exe"
@@ -715,7 +727,7 @@ class TestWindow(unittest.TestCase):
             self.pill("Run it").click()
             self.until(lambda: started)
             self.assertEqual(self.log(), ["windows add"])
-            self.assertEqual(started[0][1][-2:], ["open", str(place)])
+            self.assertEqual(started[0][1][-4:], ["open", "--key", window.windows_file.key(place), str(place)])
             (place.parent / "Thing_Data").mkdir()
             self.w.come(f"open={place}")
             self.assertIn("“Thing_Data” beside it", said())
@@ -723,7 +735,7 @@ class TestWindow(unittest.TestCase):
             with mock.patch.object(window.support, "ready", lambda: pathlib.Path("/x")):
                 started.clear()
                 self.pill("Run it").click()
-                self.assertEqual(started[0][1][-3:], ["open", "--with-folder", str(place)])
+                self.assertEqual(started[0][1][-5:], ["open", "--key", window.windows_file.key(place), "--with-folder", str(place)])
                 app = window.for_windows.App(window.windows_file.key(place))
                 app.place.mkdir(parents=True)
                 app.save(worked=True, name="thing", programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}])

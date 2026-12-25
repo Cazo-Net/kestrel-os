@@ -2,10 +2,16 @@
 # The last two are only the first suggestion. A language is left out when no font can show it.
 en_US	English (United States)	us	America/New_York
 en_GB	English (United Kingdom)	gb	Europe/London
-ar_EG	العربية	ara	Africa/Cairo
+ar_EG	العربية (مصر)	ara	Africa/Cairo
+ar_AE	العربية (الإمارات)	ara	Asia/Dubai
+ar_MA	العربية (المغرب)	ara	Africa/Casablanca
+ar_SA	العربية (السعودية)	ara	Asia/Riyadh
 de_DE	Deutsch	de	Europe/Berlin
+el_GR	Ελληνικά	gr	Europe/Athens
 es_ES	Español	es	Europe/Madrid
+fa_IR	فارسی	ir	Asia/Tehran
 fr_FR	Français	fr	Europe/Paris
+he_IL	עברית	il	Asia/Jerusalem
 hi_IN	हिन्दी	in	Asia/Kolkata
 id_ID	Bahasa Indonesia	us	Asia/Jakarta
 it_IT	Italiano	it	Europe/Rome
@@ -16,6 +22,8 @@ nl_NL	Nederlands	us	Europe/Amsterdam
 pl_PL	Polski	pl	Europe/Warsaw
 pt_BR	Português (Brasil)	br	America/Sao_Paulo
 ru_RU	Русский	ru	Europe/Moscow
+th_TH	ไทย	th	Asia/Bangkok
 tr_TR	Türkçe	tr	Europe/Istanbul
 uk_UA	Українська	ua	Europe/Kyiv
+vi_VN	Tiếng Việt	us	Asia/Ho_Chi_Minh
 zh_CN	简体中文	us	Asia/Shanghai
