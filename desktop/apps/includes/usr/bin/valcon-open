@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -I
+"""Open a file or a program the right way: Windows, Linux, a game, or a usual file.
+
+    valcon-open FILE              open it
+    valcon-open --explain FILE    only say what it is and what would open it
+    valcon-open --json FILE       the same for other programs: side, what, runs, how
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/valcon-apps")
+
+from valcon_apps import way
+
+
+def main(words):
+    if not words or len(words) > 2 or len(words) == 2 and words[0] not in ("--explain", "--json") or words[-1].startswith("--"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    path = os.path.abspath(words[-1])
+    if not os.path.exists(path):
+        print(f"There is no file {words[-1]}", file=sys.stderr)
+        return 1
+    answer = way.decide(path)
+    if words[0] == "--json":
+        print(json.dumps(answer))
+    elif words[0] == "--explain":
+        print(f"{answer['what']}. {answer['how']}" if answer["what"] else answer["how"])
+    elif answer["side"]:
+        os.execv("/usr/bin/valcon-store", ["valcon-store", path])
+    else:
+        os.execv("/usr/bin/xdg-open", ["xdg-open", path])
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

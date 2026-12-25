@@ -64,6 +64,13 @@ class Describe(unittest.TestCase):
         self.assertEqual((found.name, found.way, found.battery, found.swapped, found.letters),
                          ("DualSense Wireless Controller", "Bluetooth", "75 %", False, "○✕□△"))
 
+    def test_steam_may_only_after_the_switch(self):
+        rule = self.root / "steam.rules"
+        with mock.patch.object(controllers, "RULE", rule):
+            self.assertFalse(controllers.steam_may())
+            rule.write_text("")
+            self.assertTrue(controllers.steam_may())
+
     def test_not_a_controller(self):
         self.plug()
         for keys, axes in (([e.BTN_LEFT], {e.ABS_X: axis()}), ([e.KEY_A], {}), (FACES, {})):

@@ -61,6 +61,7 @@ class Space(Engagement):
 
     def __init__(self, folder):
         super().__init__(folder)
+        self.pins = {}      # name -> the addresses that a scan may find it at
         self.tool_home = self.folder / "tool-home"
         self.tool_home.mkdir(mode=0o700, exist_ok=True)
         self.lock = hold(self.folder / ".lock", f"{self.scope.client} is already open in another window")
@@ -79,6 +80,8 @@ class Space(Engagement):
             args += ["--symlink", f"usr/{link}", f"/{link}"]
         for name in ("resolv.conf", "hosts", "nsswitch.conf", "ssl", "services", "protocols", "alternatives"):
             args += ["--ro-bind-try", os.path.realpath(f"/etc/{name}"), f"/etc/{name}"]
+        if self.pins:
+            args += ["--ro-bind", str(self.hosts_file(number, self.pins)), "/etc/hosts"]
         key = {"subfinder": KEYS, "valcon": API_KEY}.get(argv[0])
         # A command that gets a key starts with an empty home, so nothing that an earlier tool left there can reach the key.
         args += ["--tmpfs", HOME] if key else ["--bind", str(self.tool_home), HOME]

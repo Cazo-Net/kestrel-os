@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetrics, QIcon, QPainter
@@ -14,7 +15,7 @@ from valcon_ai.cli import HOME, create
 from valcon_ai.scope import Scope, ScopeError
 from valcon_ai.text import clean, line
 
-from . import bounty_page, drafts, explain, report, settings
+from . import bounty_page, drafts, explain, findings, report, settings
 from .hunt_look import ReportRow
 from .look import SEVERITY, Code, Step, button, card, glow, label, mark, surface, ui
 from .map import STATES, Map
@@ -83,6 +84,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.resize(1320, 820)
         self.space = self.recon = self.runner = self.source = None
         self.queue, self.stage, self.stopped, self.picked, self.words = [], None, False, ("", None), {}
+        self.typing, self.unsaved, self.restored = None, {}, set()      # the open form of a finding, and the texts that wait for their form
         self.explainer = explainer or explain.Explainer()
         self.explainer.more.connect(self.on_words)
         self.explainer.ended.connect(self.on_words_end)
@@ -196,6 +198,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         if self.space:
             self.space.close()
             self.space = None
+            self.typing, self.unsaved, self.restored = None, {}, set()
 
     # Main page
 
@@ -266,6 +269,8 @@ class Window(ui.ThemeWatch, QMainWindow):
     def go_back(self):
         if self.runner:
             self.tell("A scan is running", "Stop the scan before you leave this client.")
+            return
+        if not self.may_leave():
             return
         hunting = self.recon is not None and self.recon.program is not None
         self.leave()
@@ -516,8 +521,10 @@ class Window(ui.ThemeWatch, QMainWindow):
     def show_report(self, path=None):
         self.clear_panel()
         self.picked = ("report", None)
-        brand, found = settings.load(), self.space.findings()
+        brand, found = settings.load(), findings.ranked(self.space)
         self.add(label("Report", "heading"))
+        doubts = {f["id"]: findings.doubts(f, self.recon) for f in found}
+        open_points = sum(map(bool, doubts.values()))
         if path:
             self.add(card(label(f"{path.name} is ready", "strong"),
                                       label(f"It is in {path.parent}. Read it before you send it.", "small")))
@@ -527,6 +534,16 @@ class Window(ui.ThemeWatch, QMainWindow):
                                        "Open an issue, check it, and add it to the report.", "muted"))
             self.add(button("Show the issues", lambda: self.pick("")))
         self.add(label(f"{len(found)} confirmed finding{'' if len(found) == 1 else 's'}. Only issues that you confirmed are included.", "muted"))
+        if open_points:
+            self.add(label(f"{open_points} {'needs' if open_points == 1 else 'need'} another look before the report goes out.", "strong"))
+        self.add(*(ReportRow(f["title"], " ".join(doubts[f["id"]]) or f["target"], f["severity"], "Fixed" if f.get("fixed") else "",
+                             action=lambda f=f: self.edit(f)) for f in found))
+        for key, f in self.unsaved.items():
+            again = next((i for i in self.recon.issues if tuple(findings.origin(i)) == key), None)
+            if again or isinstance(key, int):
+                self.add(ReportRow(f["title"] or "Without a title", "You haven't saved this text yet", f["severity"], "Not saved", "warm",
+                                   action=lambda f=f, i=again, n=key: self.write_finding(f, i, None if i else n)))
+        self.add(button("Add a finding of your own", self.edit))
         self.add(label("Summary for the client", "small"))
         summary = QPlainTextEdit()
         summary.setPlaceholderText("What you tested, what matters most, and what the client should do first.")
@@ -564,40 +581,170 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
+        shown = drafts.mask("\n".join(i["shown"]))
+        refs = "\n".join([*i.get("numbers", []), *i["links"]])
+        self.write_finding({"title": i["title"], "severity": i["severity"], "about": i["about"], "fix": i["fix"], "steps": findings.first_step(i), "proof": shown, "refs": refs}, issue=i)
+
+    def edit(self, finding=None):
+        """Change a finding, or write one that no scan reported."""
+        self.write_finding(finding or {"severity": "medium"}, number=finding["id"] if finding else 0)
+
+    def write_finding(self, f, issue=None, number=None):
+        """The form for one finding: of an issue that was just confirmed, of the finding with this number, or of a new one (0)."""
         self.clear_panel()
-        self.picked = ("confirm", i["id"])
-        self.add(label("Add to the report", "heading"))
-        self.add(label("The client reads this. The text comes from the check's author, so put it in your own words.", "muted"))
-        title, severity = QLineEdit(i["title"]), QComboBox()
+        key = tuple(findings.origin(issue)) if issue else number
+        self.picked = ("finding", key)
+        f = self.unsaved.pop(key, f)
+        self.add(label("Add to the report" if not number else f"Finding F{number}", "heading"))
+        self.add(label("The client reads this. " + ("The text comes from the check's author, so put it in your own words." if issue else
+                                                    "Write it so that someone who has never seen this system can follow it."), "muted"))
+        if number:
+            self.add(*(label(x, "strong") for x in findings.doubts(f, self.recon)))
+        title, severity, target = QLineEdit(f.get("title", "")), QComboBox(), QLineEdit(f.get("target", ""))
+        title.setPlaceholderText("Anyone can read the shop's passwords")
+        target.setPlaceholderText("https://...")
         severity.addItems([s.capitalize() for s in SEVERITY])
-        severity.setCurrentText(i["severity"].capitalize())
+        severity.setCurrentText(f["severity"].capitalize())
         form = QFormLayout(fieldGrowthPolicy=QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.addRow("Title", title)
         form.addRow("Severity", severity)
+        own = not issue and not f.get("run")     # only the tester knows where it is
+        if own:
+            form.addRow("Where", target)
         self.add(form)
-        texts = []
-        for name, value in (("Why it matters", i["about"]), ("How to fix it", i["fix"])):
-            self.add(label(name, "small"))
-            t = QPlainTextEdit(value)
-            t.setFixedHeight(130)
+        if not own:
+            self.add(Code(issue["at"] if issue else f["target"]))
+        texts = {}
+        for name, words, hint, high in findings.TEXTS:
+            self.add(label(words, "small"))
+            t = texts[name] = QPlainTextEdit(f.get(name, ""))
+            t.setPlaceholderText(hint)
+            t.setAccessibleName(words)
+            t.setFixedHeight(high)
             t.setTabChangesFocus(True)
-            texts.append(t)
             self.add(t)
+        also = {}
+        if issue and (same := self.recon.same(issue)):
+            self.add(label("These may be the same weakness. Tick those that you checked, and they become part of this finding.", "small"))
+            for i in same[:50]:
+                also[i["id"]] = w = QCheckBox(line(i["at"] if i["title"] == issue["title"] else f"{i['title']}: {i['at']}", 80).replace("&", "&&"))
+                w.setToolTip(f"{i['title']}\n{i['at']}".replace("<", "‹"))
+                w.setChecked(i["id"] in f.get("ticked", []))
+                self.add(w)
+        shots = {}
+        there = findings.pictures(self.space.folder)
+        chosen = [n for n in f.get("pictures", []) if n in there]
+        if there:
+            self.add(label("Pictures for the report", "small"))
+        for n in chosen + [n for n in there if n not in chosen][:8]:
+            shots[n] = w = QCheckBox(line(n, 80).replace("&", "&&"))
+            w.setChecked(n in chosen)
+            self.add(w)
+        fixed = QCheckBox("Fixed. I tested it again")
+        fixed.setChecked(bool(f.get("fixed")))
+
+        def values():
+            return {"title": title.text(), "severity": severity.currentText().lower(), "target": target.text(), **{k: t.toPlainText() for k, t in texts.items()},
+                    "pictures": [n for n, w in shots.items() if w.isChecked()], "ticked": [n for n, w in also.items() if w.isChecked()],
+                    "fixed": (f.get("fixed") or findings.now()) if fixed.isChecked() else ""}
+        before = values()
+
+        def changed():
+            now = values()
+            return None if now == before and key not in self.restored else f | now
+        self.typing = key, changed
+
+        def bring():
+            path, _ = QFileDialog.getOpenFileName(self, "Choose a picture", "", "Pictures (" + " ".join(f"*{k}" for k in findings.KINDS) + ")")
+            if not path:
+                return
+            try:
+                name = findings.bring(self.space, Path(path))
+            except (OSError, ValueError) as e:
+                self.tell("The picture was not added", clean(str(e)))
+                return
+            now = f | values()
+            self.done_typing()
+            self.write_finding(now | {"pictures": [*now["pictures"], name]}, issue, number)
+            self.restored.add(key)
+        self.add(button("Add a picture...", bring))
+        if number:
+            self.add(fixed)
 
         def add():
+            v = values()
             try:
-                self.recon.to_report(i, title.text(), severity.currentText().lower(), *(t.toPlainText() for t in texts))
+                if issue:
+                    self.recon.to_report(issue, v["title"], v["severity"], also=[i for i in self.recon.issues if i["id"] in v["ticked"]],
+                                         **{k: v[k] for k in (*texts, "pictures")})
+                elif own:
+                    kept = {k: f[k] for k in ("also", "from") if k in f}
+                    new = kept | findings.by_hand(self.space, v) | {"pictures": v["pictures"], "fixed": v["fixed"]}
+                    if number:
+                        findings.put(self.space, number, new)
+                    else:
+                        self.space.add_finding(new)
+                        self.space.log("finding added", finding=new)
+                else:
+                    if not v["title"].strip():
+                        raise ValueError("Give it a title.")
+                    kept = {k: x for k, x in f.items() if k != "ticked"}
+                    findings.put(self.space, number, kept | findings.words(v) | {"title": line(v["title"], 250)} | {k: v[k] for k in ("severity", "pictures", "fixed")})
             except (ScopeError, ValueError, KeyError, OSError) as e:
-                self.tell("It was not added", clean(str(e)))
+                self.tell("It was not saved" if number else "It was not added", clean(str(e)))
                 return
-            self.pick_issue(i["id"])
+            self.done_typing()
+            self.pick_issue(issue["id"]) if issue else self.show_report()
             self.refresh()
-        self.add(button("Add it", add, main=True))
-        self.add(button("Cancel", lambda: self.pick_issue(i["id"])))
+
+        def leave():
+            self.done_typing()
+            self.pick_issue(issue["id"]) if issue else self.show_report()
+
+        def remove():
+            if not ui.ask(self, "Take this finding out of the report?", "Its text is deleted. An issue that a scan reported stays in the list, and you can add it again.", "Take it out", danger=True):
+                return
+            try:
+                findings.put(self.space, number, None)
+                self.recon.out_of_report(f)
+            except (ValueError, OSError) as e:
+                self.tell("It was not taken out", clean(str(e)))
+                return
+            leave()
+            self.refresh()
+        self.add(button("Save it" if number else "Add it", add, main=True))
+        self.add(button("Cancel", leave))
+        if number:
+            self.add(button("Take it out of the report", remove))
+
+    def done_typing(self):
+        """The text in the form is saved, or isn't wanted."""
+        if self.typing:
+            self.unsaved.pop(self.typing[0], None)
+            self.restored.discard(self.typing[0])
+        self.typing = None
+
+    def put_aside(self):
+        """Keep the text of a form that another panel replaces. It is there again when the form is opened again."""
+        if self.typing:
+            key, changed = self.typing
+            self.typing = None
+            if now := changed():
+                self.unsaved[key] = now
+                self.restored.add(key)
+
+    def may_leave(self):
+        """Ask before unsaved text about a finding is lost."""
+        self.put_aside()
+        if not self.unsaved:
+            return True
+        names = ", ".join(line(f.get("title", "") or "without a title", 60) for f in self.unsaved.values())
+        return ui.ask(self, "Leave without saving?", f"The text that you wrote about a finding is not saved: {names}.", "Leave", danger=True)
 
     # Panels
 
     def clear_panel(self):
+        self.put_aside()
         ui.clear(self.panel)
         self.explained = None
         self.side.verticalScrollBar().setValue(0)
@@ -819,6 +966,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             self.add(button("Write a report", lambda: self.write_about(i), main=True))
         elif i["reported"]:
             self.add(label("You confirmed this, and it is in the findings for the report.", "muted"))
+            if f := next((f for f in findings.every(self.space) if findings.origin(i) in f.get("from", [])), None):
+                self.add(button("Change what the report says", lambda: self.edit(f), main=True))
         else:
             self.add(button("I checked this. Add it to the report", lambda: self.confirm(i), main=True))
         for url in i["links"][:3]:
@@ -914,6 +1063,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         table.blockSignals(False)
 
     def closeEvent(self, event):
+        if not self.may_leave():
+            event.ignore()
+            return
         if self.runner:
             if QMessageBox.question(self, "Stop the scan?", "Closing the window stops the scan. What it has found so far is kept.") \
                     != QMessageBox.StandardButton.Yes:
@@ -932,7 +1084,6 @@ class Window(ui.ThemeWatch, QMainWindow):
 
 
 def main(argv=None):
-    from pathlib import Path
     argv = sys.argv if argv is None else argv
     app = QApplication(argv[:1])
     app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)      # its text is English, whatever the language of the desktop

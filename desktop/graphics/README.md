@@ -40,15 +40,17 @@ the next Debian. `../common/archives/valcon-linux.pref` limits apt to them:
 | --- | --- | --- |
 | Kernel | 6.12 | 7.3 |
 | Firmware for graphics, Wi-Fi, sound | April 2025 | October 2026 |
+| Firmware for Intel's sound chips, from Debian's next version (`valcon-firmware.pref`) | January 2025 | September 2026 |
+| thermald, which keeps Intel laptops from getting hot | 2.5.9 | 2.5.13 |
 | Mesa: the free graphics drivers for the desktop and games | 25.0 | 26.1 |
 
 - **Updates.** New versions come from the same place. They install by themselves together with the security
   updates, because fixes for these parts arrive only there. Debian's security team doesn't look after
   backports, so a fix can take days or weeks longer than for Debian 13's own kernel. A new version can also be a
   larger step, such as from 7.3 to 7.4.
-- **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, as it was when the
-  image was made. It gets no updates, so use it only to get back, or when the newest one doesn't work on a
-  computer. The live image has it too, as **Older Linux**. Undo for updates brings back the kernel from before an
+- **Two ways back.** The start menu (F4) has **Valcon OS with the older Linux**. That is Debian 13's 6.12, for a
+  computer where the newest one doesn't work. After the automatic updates, and after **Install updates** in Valcon Settings,
+  `/usr/lib/valcon/older-linux` puts Debian's newest 6.12 in the place of the one before it. If you remove it, it stays away. The live image has it too, as **Older Linux**. Undo for updates brings back the kernel from before an
   update.
 - NVIDIA's drivers are built for the newest kernel only. With the older one, an NVIDIA card shows a basic picture.
 

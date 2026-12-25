@@ -31,7 +31,7 @@ sys.path.append(str(DESKTOP / "desktops/kde/includes/usr/lib/valcon"))      # wh
 
 import fake_company  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QPalette  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QPlainTextEdit, QPushButton  # noqa: E402
 
 from valcon_ai.cli import create  # noqa: E402
 from valcon_recon import bounty, settings, window  # noqa: E402
@@ -131,6 +131,8 @@ def main():
         w.allowed.setChecked(True)
     w.rate.setValue(a.rate)
     w.approve()
+    spin(lambda: w.runner is None or w.stage.key == "ports", 60)
+    fake_company.answer(fake_company.NAMES | dict.fromkeys(["shop.northwind.test", "mail.northwind.test"], "10.77.0.66"))   # to an excluded one
     spin(lambda: w.runner is None or w.stage.key == "checks", 180)
     shot("3-scanning")
     started = time.time()
@@ -150,14 +152,13 @@ def main():
     check("Both planted flaws are reported", ("shop", ".env") in found and ("dev", ".git/config") in found,
           "; ".join(f"{i['severity']}: {i['title']} at {i['at']}" for i in r.issues))
     seen = contacted()
-    check("Excluded and private addresses are never contacted", "10.77.0.66" not in seen and "192.168.50.9" not in seen, json.dumps(seen))
+    check("Excluded and private addresses are never contacted, also when names move there during the scan", "10.77.0.66" not in seen and "192.168.50.9" not in seen, json.dumps(seen))
     if a.bounty:
         check("The host with an excluded page is never contacted", "10.77.0.15" not in seen and "status.northwind.test" not in r.hosts, json.dumps(seen))
         asked = [line.split(" ", 1) for line in pathlib.Path("/tmp/requests.txt").read_text().splitlines()]
         with_header = [path for header, path in asked if header == HEADER.split(": ")[1]]
         without = [path for header, path in asked if header == "-"]
-        # fingerprintx, which names the services, can't send a header. It asks each open port for the front page once at most.
-        check("The web tools send the program's header", "/.env" in with_header and "/" in with_header and set(without) <= {"/"} and len(without) <= sum(map(len, ports.values())),
+        check("Every web request has the program's header", "/.env" in with_header and "/" in with_header and not without,
               f"{len(with_header)} requests with it, {len(without)} without, for {sorted(set(without))}")
     w.pick("")
     shot("4-map")
@@ -184,18 +185,27 @@ def main():
             w.pick_issue(issue["id"])
         w.confirm(issue)
         app.processEvents()
+        shot("7-finding")
+        form = {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}
+        check("The form says how to repeat it", issue["at"] in form["How to repeat it"].toPlainText(), form["How to repeat it"].toPlainText())
+        form["Why it matters"].setPlainText("Someone who gets into the network could read all orders.\nOthers may have read the file already.")
+        form["How to fix it"].setPlainText("1. Remove the file from the web folder.\n2. Change every password in it.")
+        for box in w.side.findChildren(QCheckBox):      # the same file, as other checks saw it
+            box.setChecked(box.isVisible() and "/.env" in box.toolTip())
         press("Add it")
+        check("One file is one finding", not [i for i in r.issues if i["at"].endswith("/.env") and not i["reported"]])
         settings.save(settings.DEFAULTS | {"company": "Falcon Testing", "tester": "A. Tester", "contact": "tester@falcon.test"})
         opened = []
         w.open_file = opened.append
         w.report_button.click()
         if a.bounty:
             press("Make a PDF instead")
-        shot("7-report")
+        shot("8-report")
         check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
         pdf = folder / "report-1.pdf"
         text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
         check("The report holds the confirmed finding", issue["title"] in " ".join(text.split()) and "Falcon Testing" in text)
+        check("The report hides the password that the server gave away", "lab-only-not-real" not in text and ("DB_PASSWORD=****" in text or "DB_PASSWORD" not in text))
         (a.results / "report.pdf").write_bytes(pdf.read_bytes())
     for name in ("scope.toml", "recon.json"):       # for ../../tests/recon_test.py
         (a.results / name).write_bytes((folder / name).read_bytes())

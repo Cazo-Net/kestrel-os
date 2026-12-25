@@ -148,6 +148,18 @@ class HardwareCheck(unittest.TestCase):
         self.put("proc/asound/pcm", "00-03: HDMI 0 : HDMI 0 : playback 1\n")
         self.assertEqual(self.look()["Sound"][0], h.PARTLY)
 
+    def test_camera_behind_intels_image_processor(self):
+        self.put("sys/class/video4linux/video0/name", "Intel IPU6 ISYS Capture 0\n")
+        self.put("sys/class/video4linux/v4l-subdev0/name", "Intel IPU6 CSI2 0\n")
+        self.assertEqual(self.look()["Camera"][0], h.FAILS)
+        self.put("sys/class/video4linux/v4l-subdev1/name", "ov2740 10-0036\n")
+        self.assertEqual(self.look()["Camera"][0], h.UNSURE)
+        self.assertIn("Firefox", self.look()["Camera"][1])
+        self.put("sys/class/video4linux/video0/name", "Intel IPU7 ISYS Capture 0\n")
+        self.assertEqual(self.look()["Camera"][0], h.FAILS)
+        self.put("sys/class/video4linux/video1/name", "USB Camera\n")
+        self.assertIn("The driver works", self.look()["Camera"][1])
+
     def test_secure_boot(self):
         self.put("sys/firmware/efi/efivars/SecureBoot-8be4", "\x06\0\0\0\x01")
         self.assertIn("Secure Boot on", self.look()["Starting up"][1])

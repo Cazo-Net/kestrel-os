@@ -24,7 +24,7 @@ off, leaving a part out or allowing a device always asks for one.
 | `usb` | USB devices that are plugged in later stay off until they are allowed | USB sticks, phones and adapters, until each is allowed |
 | `lock` | The screen locks after 2 minutes and after sleep, whatever a user's own settings say | Watching a scan without touching the computer |
 | `services` | Bluetooth, printing, discovery, SSH and file sharing are stopped and masked | Bluetooth devices, network printers, remote login |
-| `kernel` | Only root may debug programs; io_uring, kernel addresses and old terminal drivers are closed | `gdb` and `strace` without `sudo`, performance tools |
+| `kernel` | Only root may debug programs; io_uring, kernel addresses and old terminal drivers are closed; programs that slow down the whole computer with split locks are held back | `gdb` and `strace` without `sudo`, performance tools. A few games crawl |
 | `browser` | Firefox runs in bubblewrap with only its settings and Downloads, and a filtered message bus | Opening or uploading files from other folders in Firefox |
 
 Scans that the tester starts keep working, because outgoing traffic is not limited.
@@ -74,6 +74,16 @@ A settings application can show the page with `SecurityPage` from
 - Connections that were open when the mode is turned on stay open.
 - Tested in QEMU only. Not tested: real Bluetooth, docking stations, sleep, cameras and
   security keys.
+
+## Kernel modules with a known hole
+
+This works all the time, with the mode on or off. Debian's newest Linux can lack a fix for some days or weeks.
+`/usr/lib/modprobe.d/valcon-*.conf` then sends a module with a published hole through `/usr/lib/valcon/module-guard`, which
+loads it only if the running Linux has the fix. So it opens by itself after the kernel's update.
+
+| Module | Hole | Loads from Linux | Doesn't work until then |
+| --- | --- | --- | --- |
+| `tls` | CVE-2026-145930 | 6.12.122, 7.3.9 | Bonding of network cards, and cards by Chelsio and Netronome for data centers |
 
 ## Test
 

@@ -38,6 +38,7 @@ GUARDS = [(name, re.compile(rf"(?:{names})\Z", re.I)) for name, names in (
 )]
 # With these two, a game's maker allows Linux by putting this file beside the one for Windows.
 FOR_LINUX = re.compile(r"(easyanticheat|beclient)(_x64)?\.so\Z", re.I)
+NOT_FROM_EPIC = re.compile(r"epic games store is broken", re.I)  # in a player's note
 # These install only the anti-cheat. Games bring them along.
 INSTALLER = re.compile(r"(easyanticheat|faceit|ace-).*(setup|installer)(32|_?64)?(\.exe)?\Z", re.I)
 PROGRAM = re.compile(r"\.(exe|msi)\Z", re.I)
@@ -60,6 +61,7 @@ class Game:
     guards: list
     steam: str = ""
     epic: str = ""
+    notes: list = field(default_factory=list)  # what players have written about it, in their words
 
 
 @dataclass
@@ -132,9 +134,16 @@ def search(text, limit=8):
     return [game for _at, _length, game in sorted(hits, key=lambda hit: (hit[0] > 0, hit[1], hit[2].name))[:limit]]
 
 
+def by_name(name):
+    return index()[0].get(plain(name))
+
+
 def in_a_word(number):
     """What the list says about a game in Steam, for a line beside its name. It is "" for a game that has no trouble."""
-    game = by_steam(number)
+    return short(by_steam(number))
+
+
+def short(game):
     return {"refuses": "Its maker doesn't allow Linux online", "fails": "Its anti-cheat stops it online", "locked": "Needs a special start",
             "planned": "Linux is planned"}.get(game.status, "") if game else ""
 
@@ -320,7 +329,8 @@ def stores(game, owned=""):
     ways = []
     if game and game.steam and owned != "epic":
         ways.append(["steam", "Steam"])
-    if game and game.epic:
+    # Some games run only in the copy from Steam.
+    if game and game.epic and not (ways and any(NOT_FROM_EPIC.search(note) for note in game.notes)):
         ways.append(["heroic", "Heroic, for Epic's games"])
     return ways or [["proton", "The gaming mode"]]
 
