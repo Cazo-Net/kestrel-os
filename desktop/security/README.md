@@ -84,6 +84,8 @@ loads it only if the running Linux has the fix. So it opens by itself after the 
 | Module | Hole | Loads from Linux | Doesn't work until then |
 | --- | --- | --- | --- |
 | `tls` | CVE-2026-145930 | 6.12.122, 7.3.9 | Bonding of network cards, and cards by Chelsio and Netronome for data centers |
+| `af_key` | CVE-2026-146209 | 6.12.122, 7.3.9 | Old IPsec tools such as `setkey` and `racoon` |
+| `rxrpc` | CVE-2026-146217 | 7.3.9 (6.12 never had the hole) | Network drives of the kind AFS, with the kernel's own `kafs` |
 
 ## Test
 
