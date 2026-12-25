@@ -18,6 +18,15 @@ git -C "$top" cat-file -e "$base^{commit}" 2>/dev/null ||
 kde=desktop/desktops/kde
 stop() { echo "update-files.sh: $1: $2" >&2; exit 1; }
 
+# Is a file, which no update can carry, again as it was in the image, or gone again? Then nothing is missing.
+taken_back() {
+	if [ -e "$top/$1" ]; then
+		git -C "$top" show "$base:$1" 2>/dev/null | cmp -s - "$top/$1"
+	else
+		! git -C "$top" cat-file -e "$base:$1" 2>/dev/null
+	fi
+}
+
 # KDE's programs with Valcon's look are packages of their own, and only a higher number brings a new one to a computer.
 kde_programs() {
 	number=$(git -C "$top" show "$base:$kde/apps/build.sh" | grep '^version=')
@@ -30,6 +39,7 @@ list() {
 	printf '%s\n' "$changed" | LC_ALL=C sort -u |
 	while read -r file; do
 		case $file in
+			desktop/*/includes/*.md) path=${file#desktop/*/includes} ;;    # the knowledge of Valcon AI
 			# Not in an image, in a package of its own, or in ready-made disks alone.
 			*/tests/* | *.md | desktop/tools/* | desktop/vm/* | desktop/build.sh | desktop/gaming/make-anticheat-list | */build-packages.list) continue ;;
 			*/packages.list) continue ;;    # see --needs
@@ -62,7 +72,8 @@ list() {
 			$kde/apps/*) kde_programs "$file"; continue ;;
 			desktop/desktops/kde/includes/*) path=${file#desktop/desktops/kde/includes} ;;
 			desktop/*/includes/*) path=${file#desktop/*/includes} ;;
-			*) stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
+			*) taken_back "$file" && continue
+				stop "$file" "an update can't carry this yet, see packaging/README.md" ;;
 		esac
 		# A file that came and went between two images was never in one.
 		if [ ! -e "$top/$file" ]; then
@@ -72,7 +83,8 @@ list() {
 		# Debian's packages own the others, or the build changes them. An update could break those.
 		case $path in
 			/usr/*valcon*) printf '%s\t%s\n' "$path" "$file" ;;
-			*) stop "$file" "an update can only replace files of Valcon in /usr" ;;
+			*) taken_back "$file" && continue
+				stop "$file" "an update can only replace files of Valcon in /usr" ;;
 		esac
 	done
 }
