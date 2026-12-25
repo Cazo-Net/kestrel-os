@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 
 PRIVACY = "/usr/bin/valcon-privacy"
 
@@ -22,11 +23,22 @@ def run(*command):
     return done.stdout
 
 
+ID = r"[0-9a-f-]{36}"
+
+
+def shown(name):
+    """A name without the characters that draw nothing or turn the line around."""
+    return "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp")) or "(no name)"
+
+
 def tunnels():
     """[(name, id, is it on)] of the VPNs that NetworkManager knows."""
     found = []
     for line in run("nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,NAME", "connection", "show").splitlines():
-        uuid, kind, active, name = line.split(":", 3)
+        # A name with a line break gives lines that are no entry: leave those out.
+        if len(parts := line.split(":", 3)) < 4 or not re.fullmatch(ID, parts[0]):
+            continue
+        uuid, kind, active, name = parts
         if kind in ("vpn", "wireguard"):
             found.append((name.replace("\\:", ":").replace("\\\\", "\\"), uuid, active == "yes"))
     return found
@@ -42,27 +54,34 @@ def vpn_state():
             return {"there": True, "on": bool(state["vpn"]) or state["state"] == "unknown", "title": state["title"],
                     "warn": state["state"] not in ("on", "off"),
                     # For the panel's own page. What goes where: "vpn", "outside", "none", or "blocked".
-                    "state": state["state"], "detail": state["detail"], "name": state["vpn"], "block": state["block"],
+                    "state": state["state"], "detail": state["detail"], "name": state["vpn"] and shown(state["vpn"]), "block": state["block"],
                     "routes": {kind: "blocked" if way == "outside" and state["block"] == "on" else way for kind, way in state["routes"].items()},
-                    "known": [{"name": each["name"], "id": each["uuid"], "on": each["active"]} for each in known]}
+                    "known": [{"name": shown(each["name"]), "id": each["uuid"], "on": each["active"]} for each in known]}
         except (ValueError, KeyError, TypeError):
             return {"there": True, "on": False, "title": "Can't be read", "warn": True, "known": []}
     known = tunnels()
     used = [name for name, _uuid, on in known if on]
     return {"there": bool(known), "on": bool(used), "title": ", ".join(used) or ("Off" if known else "Set up"),
             "state": "on" if used else "off", "name": ", ".join(used) or None,
-            "known": [{"name": name, "id": uuid, "on": on} for name, uuid, on in known]}
+            "known": [{"name": shown(name), "id": uuid, "on": on} for name, uuid, on in known]}
 
 
 def vpn(state, which=None):
     """Turn the VPN on or off. which: the id of the one to turn on; without it, the one used last."""
-    known = tunnels()
     if shutil.which(PRIVACY):
-        names = [name for name, uuid, _on in known if uuid == which]
-        if which and not names:
-            sys.exit("This VPN is not there any more.")
-        run(PRIVACY, state, *names)
+        if state == "on" and which:
+            try:
+                ids = [each["uuid"] for each in json.loads(run(PRIVACY, "list", "--json"))]
+            except (ValueError, KeyError, TypeError):
+                ids = []
+            if which not in ids:
+                sys.exit("This VPN is not there any more.")
+            # By its id: two VPNs may have the same name.
+            run(PRIVACY, "on", which)
+        else:
+            run(PRIVACY, state)
         return
+    known = tunnels()
     if state == "off":
         for _name, uuid, on in known:
             if on:
@@ -81,7 +100,7 @@ def night(state):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if len(args) == 3 and args[:2] == ["vpn", "on"] and re.fullmatch(r"[0-9a-f-]{36}", args[2]):
+    if len(args) == 3 and args[:2] == ["vpn", "on"] and re.fullmatch(ID, args[2]):
         vpn("on", args[2])
     elif len(args) == 2 and args[0] in ("vpn", "night") and args[1] in ("on", "off"):
         {"vpn": vpn, "night": night}[args[0]](args[1])

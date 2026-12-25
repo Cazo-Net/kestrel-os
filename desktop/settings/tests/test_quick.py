@@ -69,8 +69,15 @@ class Quick(unittest.TestCase):
     def test_one_vpn_is_turned_on_by_its_id(self):
         self.privacy(True)
         quick.vpn("on", HOME)
-        self.assertEqual(self.asked()[-1], "on Home")
+        self.assertEqual(self.asked()[-1], f"on {HOME}")   # by its id: two VPNs may have one name
         self.privacy(False)
+        quick.vpn("on", HOME)
+        self.assertEqual(self.asked()[-1], f"--wait 45 connection up {HOME}")
+
+    def test_a_name_with_a_line_break_or_hidden_characters(self):
+        (self.folder / "nmcli").write_text(NMCLI.replace("'aaaa:802-3-ethernet:yes:Cable'", "'aaaa:802-11-wireless:no:Two' 'lines' 'x:vpn:yes:not an entry'").replace(":Home'", ":Ho\u202eme\u200b'"))
+        self.privacy(False)
+        self.assertEqual([each["name"] for each in quick.vpn_state()["known"]], ["Home", "Client: lab"])
         quick.vpn("on", HOME)
         self.assertEqual(self.asked()[-1], f"--wait 45 connection up {HOME}")
 
