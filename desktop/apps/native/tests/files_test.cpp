@@ -1858,6 +1858,18 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QCOMPARE(known(folder), 1);
 	}
 
+	void aDiskWithALinuxSystemKeepsItsOwner()
+	{
+		QTemporaryDir disk;
+		const QDir top(disk.path());
+		QVERIFY(top.mkpath(u"Films/etc"_s));
+		QVERIFY(!PlacesModel::hasSystem(disk.path()));
+		QVERIFY(top.mkpath(u"@/etc"_s));	// as on a disk with Btrfs
+		QVERIFY(QFile::link(u"../usr/lib/os-release"_s, top.filePath(u"@/etc/os-release"_s)));	// leads nowhere here
+		QVERIFY(PlacesModel::hasSystem(disk.path()));
+		QVERIFY(PlacesModel::hasSystem(top.filePath(u"@"_s)));
+	}
+
 	void disksInPlainWords()
 	{
 		const QString broken = PlacesModel::plain(u"An error occurred while accessing 'STICK', the system responded: The requested operation has failed: Error mounting /dev/sdb1 at /media/ada/STICK: wrong fs type, bad option, bad superblock on /dev/sdb1, missing codepage or helper program, or other error"_s);

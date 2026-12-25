@@ -1,6 +1,7 @@
 #include "places.h"
 
 #include <QDBusObjectPath>
+#include <QDir>
 #include <QEvent>
 #include <Solid/Device>
 #include <Solid/GenericInterface>
@@ -53,6 +54,21 @@ QString PlacesModel::removable(const QUrl &folder) const
 			return files.isValid() ? files.udi() : device.udi();
 	}
 	return {};
+}
+
+bool PlacesModel::hasSystem(const QString &disk)
+{
+	const QDir top(disk);
+	QStringList folders = top.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);	// with Btrfs it is one folder further down
+	folders.prepend(QStringLiteral("."));
+	for (const QString &folder : folders) {
+		for (const char *file : {"etc/os-release", "usr/lib/os-release", "etc/fstab"}) {
+			const QFileInfo info(top.filePath(folder + QLatin1Char('/') + QLatin1String(file)));
+			if (info.isSymLink() || info.exists())	// the link would lead to this computer, or nowhere
+				return true;
+		}
+	}
+	return false;
 }
 
 void PlacesModel::keep(const QString &name, const QUrl &folder)

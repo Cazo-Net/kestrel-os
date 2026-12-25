@@ -1020,7 +1020,7 @@ void Window::offerChanges(QPointer<Pane> pane)
 	if (!folder.isLocalFile() || stat(path.constData(), &s) || s.st_uid != 0 || access(path.constData(), W_OK) == 0 || errno != EACCES)
 		return;
 	const QString disk = m_model->removable(folder);
-	if (disk.isEmpty())
+	if (disk.isEmpty() || PlacesModel::hasSystem(folder.toLocalFile()))
 		return;
 	pane->notice()->offer(QStringLiteral("You can only read what is on this disk, because it was set up on another computer."), QStringLiteral("Allow changes"), [this, pane, folder, disk] {
 		QDBusMessage ask = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.UDisks2"), disk, QStringLiteral("org.freedesktop.UDisks2.Filesystem"), QStringLiteral("TakeOwnership"));
