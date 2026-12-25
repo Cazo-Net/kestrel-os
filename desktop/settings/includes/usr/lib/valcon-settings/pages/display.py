@@ -1,10 +1,11 @@
 """Screens, brightness and night light. KWin and Plasma's power service do the work."""
 import json
+import pathlib
 
 from PySide6.QtCore import QTime, QTimer
 from PySide6.QtWidgets import QMessageBox, QTimeEdit
 
-from system import Failed, NoAnswer, call, get, get_all, has, open_app, read, read_bool, read_int, run, write
+from system import Failed, NoAnswer, as_root, call, get, get_all, has, open_app, read, read_bool, read_int, run, write
 from widgets import Choice, Page, Row, Slider, Switch, button, in_background
 
 BRIGHT = "org.kde.ScreenBrightness"
@@ -18,6 +19,20 @@ MODES = (("off", "Off"), ("Times", "At set times"), ("Constant", "Always on"), (
 GRAPHICS = "/usr/bin/valcon-graphics"
 VARY = (("never", "Off"), ("automatic", "Full-screen programs"), ("always", "Always"))
 VARY_NAMES = {0: "never", 1: "always", 2: "automatic"}
+
+REST_TOOL = "/usr/lib/valcon-settings/screen-rest"
+REST_OFF = pathlib.Path("/etc/default/grub.d/valcon-screen-rest.cfg")
+DRM = pathlib.Path("/sys/class/drm")
+CMDLINE = pathlib.Path("/proc/cmdline")
+GRUB = pathlib.Path("/boot/grub/grub.cfg")
+
+
+def resting():
+    """(may rest from the next start on, may rest now), or None without a built-in screen whose driver knows it, and on the live system."""
+    drivers = {(screen / "device/device/driver").resolve().name for screen in DRM.glob("card*-eDP-*")}
+    if not drivers & {"amdgpu", "i915", "xe"} or not GRUB.exists():
+        return None
+    return not REST_OFF.exists(), "amdgpu.dcdebugmask=0x410" not in CMDLINE.read_text().split()
 
 
 def doctor(*changes):
@@ -104,12 +119,15 @@ class Display(Page):
         self.graphics = self.card("").row("Graphics and 3D", "Graphics cards, their drivers and programs for 3D work.",
                                           button("Open", lambda: self.do(lambda: open_app(GRAPHICS, "window"))), words="gpu nvidia amd intel driver video card blender")
         self.graphics.set_available(has(GRAPHICS))
+        self.rest = self.graphics.card.row("Let the screen rest while nothing moves", "", Switch(),
+                                           words="freeze frozen flicker psr panel self refresh replay battery laptop hang")
+        self.rest.control.chosen.connect(lambda on: self.do(lambda: as_root(REST_TOOL, "on" if on else "off")))
         self.screens = []
         self.end_preview = QTimer(self, singleShot=True, interval=2500)
         self.end_preview.timeout.connect(lambda: self.do(lambda: call("org.kde.KWin", "/org/kde/KWin/NightLight", "org.kde.KWin.NightLight", "stopPreview")))
 
     def load(self):
-        return {"lights": lights(), "night": night()}
+        return {"lights": lights(), "night": night(), "rest": resting()}
 
     def show_state(self, state):
         look = [light[:2] for light in state["lights"]]
@@ -126,6 +144,12 @@ class Display(Page):
             row.set_available(now["mode"] == "Times")
             if not row.control.hasFocus():
                 row.control.setTime(QTime.fromString(now[key], "HHmm"))
+        self.rest.set_available(state["rest"])
+        if state["rest"]:
+            chosen, now = state["rest"]
+            self.rest.control.show_value(chosen)
+            self.rest.set_note("Saves battery. Turn it off if the picture freezes or flickers."
+                               + ("" if chosen == now else " The change works after a restart."))
         self.ask_screens()
 
     def ask_screens(self):
