@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QImageIOHandler, QImageReader, QLinearGradient
 
 from surface import faint, line_icon
 
-BAR, DOCK, TITLE = 34, 72, 42     # as on a real screen: the bar at the top, the dock, a window's title
+BAR, GAP, TITLE = 60, 12, 42     # as on a real screen: the bar, the space around it, a window's title
 SEVERITY = ("#DC3C3D", 300), ("#F18A59", 240), ("#FBB315", 330), ("#4C8FD6", 200), ("#8E9BAD", 270)
 
 
@@ -19,12 +19,14 @@ class Colors:
     muted: QColor
     accent: QColor
     ink: QColor     # on the accent color
+    mark: QColor    # the falcon
+    sheet: QColor   # behind the text of a terminal
 
     @classmethod
     def now(cls, palette):
         """The colors that the desktop has now."""
         role = QPalette.ColorRole
-        return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText)))
+        return cls(*(palette.color(QPalette.ColorGroup.Active, r) for r in (role.Window, role.WindowText, role.PlaceholderText, role.Highlight, role.HighlightedText, role.Highlight, role.Base)))
 
     @classmethod
     @functools.cache
@@ -35,22 +37,20 @@ class Colors:
         file.read(f"/usr/share/color-schemes/{scheme}.colors")
         return cls(*(QColor(*map(int, file[f"Colors:{group}"][key].split(",")[:3])) for group, key in (
             ("Window", "BackgroundNormal"), ("Window", "ForegroundNormal"), ("Window", "ForegroundInactive"),
-            ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"))))
-
+            ("Selection", "BackgroundNormal"), ("Selection", "ForegroundNormal"), ("Window", "ForegroundActive"), ("View", "BackgroundNormal"))))
 
 
 @dataclasses.dataclass(frozen=True)
 class Desk:
     """What the drawing shows."""
     colors: Colors
-    dock: str = "bottom"    # its edge: bottom, left or right
+    dock: str = "bottom"    # the edge of the bar: bottom, left or right
     dock_hides: bool = False
-    bar_hides: bool = False
     snapped: bool = True
     gap: int = 12
     workspaces: int = 4
     windows: int = 3
-    pointer: str = ""       # at the edge of the "dock" or the "bar", where a hidden one comes out
+    pointer: bool = False   # at the edge, where a hidden bar comes out
     wide: int = 1920        # how many pixels the screen has across; with fewer, everything is larger
 
 
@@ -108,14 +108,12 @@ class _Drawing:
     def draw(self, wallpaper):
         desk, screen = self.desk, self.screen
         self.wallpaper(wallpaper)
-        room = screen.adjusted(0, 0 if desk.bar_hides else BAR, 0, 0)
+        room = QRectF(screen)
         if desk.windows < 2 or not desk.dock_hides:     # only what stays takes room from the windows
-            room.adjust(*{"bottom": (0, 0, 0, -DOCK - 14), "left": (DOCK + 14, 0, 0, 0), "right": (0, 0, -DOCK - 14, 0)}[desk.dock])
+            room.adjust(*{"bottom": (0, 0, 0, -BAR - GAP), "left": (BAR + GAP, 0, 0, 0), "right": (0, 0, -BAR - GAP, 0)}[desk.dock])
         self.arrange(room)
-        if not desk.bar_hides or desk.pointer == "bar":
+        if not desk.dock_hides or desk.pointer:
             self.bar()
-        if not desk.dock_hides or desk.pointer == "dock":
-            self.apps()
         if desk.pointer:
             self.pointer()
 
@@ -137,29 +135,36 @@ class _Drawing:
             self.paint.fillRect(QRectF(x, y, wide, high), faint(color, strength))
             x += wide + 12
 
-    # The bars
+    # The bar
+
+    def piece(self, long, at):
+        """One of the three pieces of the bar: at its beginning (0), middle (.5) or end (1)."""
+        wide, high, edge = self.screen.width(), self.screen.height(), self.desk.dock
+        if edge == "bottom":
+            box = QRectF(GAP + (wide - long - 2 * GAP) * at, high - BAR - GAP, long, BAR)
+        else:
+            box = QRectF(GAP if edge == "left" else wide - BAR - GAP, GAP + (high - long - 2 * GAP) * at, BAR, long)
+        self.round(box, 16, self.colors.window, faint(self.colors.text, .2))
+        return box
 
     def bar(self):
-        """The one at the top: the falcon, the clock, status and power."""
-        colors, wide = self.colors, self.screen.width()
-        self.paint.fillRect(QRectF(0, 0, wide, BAR), colors.window)
-        self.paint.fillRect(QRectF(0, BAR - 1.5, wide, 1.5), faint(colors.text, .16))
-        self.icon("falcon", 14, 3, 28, colors.accent)
-        self.lines(wide / 2 - 62, BAR / 2 - 4, (64, colors.text, .85), (48, colors.text, .85))
-        for i, name in enumerate(("power", "volume", "wifi", "bell")):
-            self.icon(name, wide - 38 - i * 36, 7, 20, faint(colors.text, .9))
+        """The falcon and the applications, the clock, and the status icons."""
+        upright, colors, apps = self.desk.dock != "bottom", self.colors, (self.globe, self.prompt, self.folder, self.radar, self.sliders)
 
-    def apps(self):
-        """The one that floats, with the applications."""
-        cell, count, screen = 60, 6, self.screen
-        long, upright = cell * count + 12, self.desk.dock != "bottom"
-        x = {"bottom": (screen.width() - long) / 2, "left": 12, "right": screen.width() - DOCK - 12}[self.desk.dock]
-        y = (screen.height() - long) / 2 if upright else screen.height() - DOCK - 12
-        box = QRectF(x, y, DOCK if upright else long, long if upright else DOCK)
-        self.round(box, 18, self.colors.window, faint(self.colors.text, .2))
-        for i, draw in enumerate((self.globe, self.prompt, self.folder, self.gear, self.falcon, self.wheel)):
-            along = 6 + cell * (i + .5)
-            draw(QPointF(box.center().x(), box.y() + along) if upright else QPointF(box.x() + along, box.center().y()))
+        def places(box, cell, count):
+            for i in range(count):
+                along = 6 + cell * (i + .5)
+                yield QPointF(box.center().x(), box.y() + along) if upright else QPointF(box.x() + along, box.center().y())
+
+        at, *others = places(self.piece(60 * (len(apps) + 1) + 12, 0), 60, len(apps) + 1)
+        self.icon("falcon", at.x() - 18, at.y() - 18, 36, colors.mark)
+        for draw, at in zip(apps, others):
+            draw(at)
+        middle = self.piece(90 if upright else 180, .5).center()
+        self.lines(middle.x() - 22, middle.y() - 13, (44, colors.text, .9), high=9)
+        self.lines(middle.x() - (20 if upright else 50), middle.y() + 5, (40 if upright else 100, colors.muted, .9), high=6)
+        for name, at in zip(("shield-check", "bell", "wifi", "volume", "power"), places(self.piece(5 * 40 + 12, 1), 40, 5)):
+            self.icon(name, at.x() - 11, at.y() - 11, 22, faint(colors.text, .9))
 
     def round(self, box, radius, color, line=None):
         shape = QPainterPath()
@@ -168,37 +173,34 @@ class _Drawing:
         if line:
             self.paint.strokePath(shape, QPen(line, 1.5))
 
-    def tile(self, at, radius=9):
-        self.round(QRectF(at.x() - 20, at.y() - 20, 40, 40), radius, QColor("#30353F"), QColor(255, 255, 255, 36))
+    def tile(self, at, *drawings):
+        """An application's icon, as in icons/apps.py: drawings in two colors on a dark tile."""
+        self.round(QRectF(at.x() - 20, at.y() - 20, 40, 40), 9, QColor("#36312C"), QColor(255, 255, 255, 36))
+        for name, color in drawings:
+            self.icon(name, at.x() - 14, at.y() - 14, 28, QColor(color))
 
     def globe(self, at):
-        self.round(QRectF(at.x() - 20, at.y() - 20, 40, 40), 20, QColor("#FF6A2B"))
-        self.round(QRectF(at.x() - 11, at.y() - 9, 22, 22), 11, QColor("#7542E5"))
+        self.tile(at, ("world", "#EFE8DE"))
 
     def prompt(self, at):
-        self.tile(at)
-        self.icon("terminal-2", at.x() - 14, at.y() - 14, 28, QColor("white"))
+        self.tile(at, ("terminal-2", "#EFE8DE"))
 
     def folder(self, at):
-        self.round(QRectF(at.x() - 21, at.y() - 17, 20, 12), 4, QColor("#E27A1C"))
-        self.round(QRectF(at.x() - 21, at.y() - 11, 42, 28), 5, QColor("#F6B062"))
+        self.tile(at)
+        self.round(QRectF(at.x() - 13, at.y() - 11, 13, 9), 3, QColor("#D6A56A"))
+        self.round(QRectF(at.x() - 13, at.y() - 6, 26, 17), 3, QColor("#EFE8DE"))
 
-    def gear(self, at):
-        self.icon("settings", at.x() - 22, at.y() - 22, 44, QColor("#3389E3"))
-        self.round(QRectF(at.x() - 8, at.y() - 8, 16, 16), 8, QColor("#3389E3"))
+    def radar(self, at):
+        self.tile(at, ("affiliate", "#D6A56A"))
 
-    def falcon(self, at):
-        self.tile(at, 20)
-        self.icon("falcon", at.x() - 14, at.y() - 14, 28, QColor("#F7931E"))
-
-    def wheel(self, at):
-        self.icon("settings", at.x() - 22, at.y() - 22, 44, QColor("#F7931E"))
+    def sliders(self, at):
+        self.tile(at, ("settings", "#EFE8DE"))
 
     def pointer(self):
         screen, size = self.screen, self.desk.wide / 18
-        x, y = (screen.width() * .55, 6) if self.desk.pointer == "bar" else {
-            "left": (8, screen.height() * .55), "right": (screen.width() - size * .75, screen.height() * .55),
-            "bottom": (screen.width() * .55, screen.height() - size * 1.1)}[self.desk.dock]
+        x, y = {
+            "left": (8, screen.height() * .3), "right": (screen.width() - size * .75, screen.height() * .3),
+            "bottom": (screen.width() * .22, screen.height() - size * 1.1)}[self.desk.dock]
         shape = QPainterPath(QPointF(x, y))
         for across, down in ((0, 1), (.24, .77), (.41, 1.12), (.56, 1.05), (.39, .71), (.7, .71)):
             shape.lineTo(x + across * size, y + down * size)
@@ -234,48 +236,48 @@ class _Drawing:
                 self.findings(part(.40, .44, .42, .46))
             self.terminal(part(.09, .22, .46, .56))
 
-    def window(self, box, icon, front=False):
-        """An empty window. Returns the place for what is in it."""
+    def window(self, box, icon, sheet=None):
+        """An empty window. Returns the place for what is in it. The one in front, a terminal, is a single sheet of this color."""
         colors, paint = self.colors, self.paint
-        self.round(box, 14, colors.window)
+        self.round(box, 14, sheet or colors.window)
         head = QPainterPath()
         head.addRoundedRect(box, 14, 14)
-        paint.save()
-        paint.setClipPath(head, Qt.ClipOperation.IntersectClip)
-        paint.fillRect(QRectF(box.x(), box.y(), box.width(), TITLE), faint(colors.text, .06))
-        if front:       # the light that marks the active window
-            wide = box.width() * .5
-            light = QLinearGradient(box.center().x() - wide / 2, 0, box.center().x() + wide / 2, 0)
-            for place, strength in ((0, 0), (.5, 1), (1, 0)):
-                light.setColorAt(place, faint(colors.accent, strength))
-            paint.fillRect(QRectF(box.center().x() - wide / 2, box.y(), wide, 5), light)
-        paint.restore()
-        self.icon(icon, box.x() + 16, box.y() + 11, 20, colors.accent if front else colors.text)
-        self.lines(box.center().x() - 55, box.y() + 18, (110, colors.text, .8 if front else .5), high=7)
+        if not sheet:
+            paint.save()
+            paint.setClipPath(head, Qt.ClipOperation.IntersectClip)
+            paint.fillRect(QRectF(box.x(), box.y(), box.width(), TITLE), faint(colors.text, .06))
+            paint.restore()
+            self.icon(icon, box.x() + 16, box.y() + 11, 20, colors.text)
+        self.lines(box.center().x() - 55, box.y() + 18, (110, colors.text, .8 if sheet else .5), high=7)
         for i in range(3):
             self.round(QRectF(box.right() - 30 - i * 32, box.y() + 16, 10, 10), 5, faint(colors.text, .5))
-        paint.strokePath(head, QPen(faint(colors.text, .32 if front else .2), max(1.5, 1 / paint.transform().m11())))
-        inside = box.adjusted(22, TITLE + 22, -22, -22)
+        paint.strokePath(head, QPen(faint(colors.text, .32 if sheet else .2), max(1.5, 1 / paint.transform().m11())))
+        inside = box.adjusted(22, TITLE + (10 if sheet else 22), -22, -22)
         paint.save()
         paint.setClipRect(inside)
         return inside
 
     def terminal(self, box):
-        colors, inside = self.colors, self.window(box, "terminal-2", front=True)
+        colors, inside = self.colors, self.window(box, "", self.colors.sheet)
         x, y = inside.x(), inside.y()
-        self.icon("valcon", x, y - 4, 96, colors.accent)
-        self.paint.fillRect(QRectF(x + 116, y + 2, 2.5, 84), colors.accent)
+        self.icon("valcon", x, y - 4, 96, colors.mark)
         for i, (wide, strength) in enumerate(((190, .95), (150, .6), (170, .6))):
             self.lines(x + 138, y + 10 + i * 28, (wide, colors.text, strength))
-        for i, said in enumerate(((90, 70, 130), (), (260,), (180, 60), (220, 90), ())):
+        for i, said in enumerate(((90, 70, 130), (260,), (180, 60), (220, 90), ())):
             y = inside.y() + 120 + i * 34
             if y > inside.bottom() - 20:
                 break
             if len(said) in (1, 2):         # what a command wrote
                 self.lines(x, y, *((wide, colors.muted if k else colors.text, .55) for k, wide in enumerate(said)))
             else:                           # a prompt, and the command after it
-                self.paint.fillRect(QRectF(x, y - 8, 84, 24), colors.accent)
-                self.lines(x + 100, y, *((wide, colors.text, .9) for wide in said or (12,)), high=8 if said else 10)
+                self.lines(x, y, (74, colors.text, .95))
+                arrow = QPainterPath(QPointF(x + 85, y - 3))
+                arrow.lineTo(x + 92, y + 4)
+                arrow.lineTo(x + 85, y + 11)
+                self.paint.strokePath(arrow, QPen(colors.mark, 3.5))
+                self.lines(x + 104, y, *((wide, colors.text, .7) for wide in said))
+                if not said:
+                    self.paint.fillRect(QRectF(x + 104, y - 8, 12, 24), colors.mark)
         self.paint.restore()
 
     def findings(self, box):

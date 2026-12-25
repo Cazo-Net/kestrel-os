@@ -22,7 +22,10 @@ PlasmaExtras.Representation {
     readonly property int before: (first.getDay() - Qt.locale().firstDayOfWeek + 7) % 7
     readonly property int weeks: Plasmoid.configuration.showWeekNumbers ? 34 : 0     // the width of the numbers of the weeks
     readonly property bool now: year === today.getFullYear() && month === today.getMonth()
-    readonly property color soft: Qt.alpha(Kirigami.Theme.textColor, 0.62)
+    readonly property color soft: Qt.alpha(Kirigami.Theme.textColor, 0.75)
+
+    // The days of other months. Fainter than this they could hardly be read, so they are smaller too.
+    readonly property color faint: Qt.alpha(Kirigami.Theme.textColor, 0.66)
 
     function go(months) {
         const to = new Date(year, month + months, 1);
@@ -204,9 +207,9 @@ PlasmaExtras.Representation {
                         anchors.centerIn: parent
                         text: day.when.getDate().toLocaleString(Qt.locale(), "f", 0)
                         color: day.current ? Kirigami.Theme.highlightedTextColor
-                             : !day.inside ? Qt.alpha(Kirigami.Theme.textColor, 0.3)
+                             : !day.inside ? calendar.faint
                              : Qt.locale().weekDays.includes(day.when.getDay()) ? Kirigami.Theme.textColor : calendar.soft
-                        font.weight: day.current ? Font.Bold : Font.Normal
+                        font { pointSize: Kirigami.Theme.defaultFont.pointSize * (day.inside ? 1 : 0.85); weight: day.current ? Font.Bold : Font.Normal }
                     }
                 }
             }

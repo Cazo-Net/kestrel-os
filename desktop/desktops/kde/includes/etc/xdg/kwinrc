@@ -37,7 +37,7 @@ LayoutName=com.cazonet.valcon.windows
 [TabBoxAlternative]
 LayoutName=com.cazonet.valcon.windows
 
-# The top left corner is where the falcon button appears, so it opens nothing else.
+# No corner of the screen opens anything. Meta+W opens the overview.
 [Effect-overview]
 BorderActivate=9
 

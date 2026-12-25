@@ -153,9 +153,9 @@ class Steps(unittest.TestCase):
         self.tool(fail=True)
         seen = []
         self.replace(QMessageBox, "exec", lambda box: seen.append(box.informativeText()))
-        (self.downloads / "a.conf").write_text(CONF)
 
         def person(steps):
+            (self.downloads / "a.conf").write_text(CONF)
             self.until(steps.add.isEnabled)
             steps.add.click()
         self.go(person)

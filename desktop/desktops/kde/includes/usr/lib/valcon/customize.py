@@ -7,7 +7,7 @@ import sys
 import threading
 
 from PySide6.QtCore import QEvent, QProcess, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -49,6 +49,7 @@ class Window(QWidget):
         self.menu.setItemDelegate(Entry(self.menu))
         self.menu.setMouseTracking(True)
         self.menu.viewport().setAutoFillBackground(False)
+        self.menu.viewport().setBackgroundRole(QPalette.ColorRole.Window)     # for the strip behind the scroll bar
         self.menu.setFrameShape(QFrame.Shape.NoFrame)
         self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.menu.setAccessibleName("Pages")
@@ -213,15 +214,17 @@ class Window(QWidget):
     def desk(self, **other):
         """The desktop as it is set now. other says what is different in the drawing."""
         now = self.state
-        return miniature.Desk(**{"colors": self.colors(), "dock": now["dock"] or "bottom", "dock_hides": now["dock-hiding"] == "autohide", "bar_hides": now["bar-hiding"] == "autohide",
+        return miniature.Desk(**{"colors": self.colors(), "dock": now["dock"] or "bottom", "dock_hides": now["dock-hiding"] == "autohide",
                                  "snapped": now["tiling"] == "on", "gap": now["gaps"] or 0, "workspaces": now["workspaces"] or 4} | other)
 
     def colors(self):
         """The colors now or, while a new theme or color is on its way, the new ones."""
         theme = self.desktop.themes().get(self.state["theme"])
-        if not self.recolors or not theme:
+        if not theme:
             return miniature.Colors.now(self.palette())
         colors, accent = miniature.Colors.of_scheme(theme["scheme"]), self.state["accent"]
+        if not self.recolors:
+            return dataclasses.replace(miniature.Colors.now(self.palette()), mark=colors.mark)
         return colors if accent in (None, "theme") else dataclasses.replace(colors, accent=QColor(accent))
 
     def wallpaper(self, value=None):
@@ -229,7 +232,7 @@ class Window(QWidget):
         value = value or self.state["wallpaper"] or "theme"
         if value == "theme":
             themes = self.desktop.themes()
-            value = str(self.desktop.WALLPAPERS / themes.get(self.state["theme"], themes["dark"])["wallpaper"])
+            value = str(self.desktop.WALLPAPERS / themes.get(self.state["theme"], themes[self.desktop.DEFAULT])["wallpaper"])
         return self.desktop.small_picture(value)
 
     def picture(self):

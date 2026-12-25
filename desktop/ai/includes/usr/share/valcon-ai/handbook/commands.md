@@ -26,7 +26,7 @@ Most words start one of the programs below: `valcon undo` starts `valcon-undo`.
 - `valcon-settings`: Open Valcon Settings. `valcon-settings wifi` opens one page. All page names.
 - `valcon-monitor`: See what is running. `--traffic` opens the live traffic, `--memory` the programs that use the most memory.
 - `valcon-welcome`: See the tour of the first login again.
-- `valcon-rescue desktop`: Restart the bar and the dock. Your apps stay open.
+- `valcon-rescue desktop`: Restart the bar. Your apps stay open.
 - `valcon-rescue close PID`: End a program with everything it started. The number is in Valcon Monitor.
 - `valcon-quiet COMMAND`: Run something heavy, and let backups and indexing wait until it ends.
 - `install-valcon`: Install Valcon on a disk. Only when it runs from a stick or the image.
@@ -92,15 +92,14 @@ In a chat, these words begin with a slash
 - /clear: Forget this conversation
 - /help, /quit: Help, and leave
 ### The look
-- `valcon-desktop theme forest`: Change the theme: `dark`, `light`, `arctic`, `forest`, `violet`, `crimson`, or `next`.
-- `valcon-desktop wallpaper radar`: Change the picture. Without a name, it lists them. A file of your own works too.
+- `valcon-desktop theme forest`: Change the theme: `plume`, `dark`, `light`, `arctic`, `forest`, `violet`, `crimson`, or `next`.
+- `valcon-desktop wallpaper feathers`: Change the picture. Without a name, it lists them. A file of your own works too.
 - `valcon-desktop accent '#22CC88'`: The color of buttons and selections. `theme` follows the theme again.
 - `valcon-desktop tiling off`: Stop putting windows side by side. `on` starts it again.
 - `valcon-desktop gaps 12`: The space between those windows, in pixels.
 - `valcon-desktop workspaces 6`: How many workspaces there are.
-- `valcon-desktop dock left`: Where the dock is: `bottom`, `left` or `right`.
-- `valcon-desktop dock-hiding autohide`: When the dock hides: `none`, `autohide`, or `dodgewindows` when a window needs the place.
-- `valcon-desktop bar-hiding autohide`: Show the bar at the top only at the edge. `none` keeps it.
+- `valcon-desktop dock left`: Where the bar is: `bottom`, `left` or `right`.
+- `valcon-desktop dock-hiding autohide`: When the bar hides: `none`, `autohide`, or `dodgewindows` when a window needs the place.
 - `valcon-desktop sound off`: No sound when the desktop opens.
 - `valcon-desktop splash off`: No falcon while the desktop opens.
 - `valcon-desktop performance on`: Fewer effects, for an older computer.

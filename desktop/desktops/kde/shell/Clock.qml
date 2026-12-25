@@ -1,4 +1,4 @@
-// The clock of the bar: the date and the time in one line, or below each other on a bar at a side.
+// The clock of the bar: the time with the date below it, in one line on a thin bar, or upright on a bar at a side.
 // It takes the place of DigitalClock.qml in a copy of Plasma's clock, which brings the calendar and the time zones.
 import QtQuick
 import QtQuick.Layouts
@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.digitalclock
+import com.cazonet.valcon.system as System
 
 MouseArea {
     id: main
@@ -26,12 +27,18 @@ MouseArea {
     // Most of the world puts the day before the month.
     readonly property string dayFormat: /^[^d]*M/.test(Qt.locale().dateFormat(Locale.ShortFormat)) ? "ddd, MMM d" : "ddd d MMM"
 
+    // Large letters only as far as the bar has room for them.
+    readonly property real size: Math.min(Kirigami.Theme.defaultFont.pointSize, vertical ? width / 4 : height / (height < 40 ? 2 : 4.2))
+
     property bool wasExpanded
 
     Layout.minimumHeight: vertical ? content.implicitHeight + 32 : -1
     Layout.maximumHeight: vertical ? Layout.minimumHeight : Infinity
-    Layout.minimumWidth: vertical ? -1 : content.implicitWidth + 24
+    Layout.minimumWidth: vertical ? -1 : content.implicitWidth + (height < 40 ? 24 : 56)
     Layout.maximumWidth: vertical ? Infinity : Layout.minimumWidth
+    // Or else Plasma puts an empty place after it, and it doesn't stand in the middle of its piece.
+    Layout.fillWidth: !vertical
+    Layout.fillHeight: vertical
 
     Accessible.role: Accessible.Button
     Accessible.onPressAction: root.expanded = !root.expanded
@@ -47,6 +54,13 @@ MouseArea {
         }
     }
 
+    System.Room { id: piece }
+    Binding {
+        target: Plasmoid
+        property: "status"
+        value: piece.called ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
+    }
+
     component Line: Text {
         Layout.alignment: Qt.AlignHCenter
         color: Kirigami.Theme.textColor
@@ -55,13 +69,14 @@ MouseArea {
     }
 
     Rectangle {
-        anchors.fill: parent
-        color: Qt.alpha(Kirigami.Theme.textColor, main.containsMouse || main.activeFocus || root.expanded ? 0.07 : 0)
+        anchors { fill: parent; margins: main.vertical || main.height < 40 ? 0 : 5 }
+        radius: 10
+        color: Qt.alpha(Kirigami.Theme.textColor, root.expanded ? 0.12 : main.containsMouse || main.activeFocus ? 0.07 : 0)
     }
     Loader {
         id: content
         anchors.centerIn: parent
-        sourceComponent: main.vertical ? tall : wide
+        sourceComponent: main.vertical ? tall : main.height < 40 ? wide : two
     }
     Component {
         id: wide
@@ -70,8 +85,23 @@ MouseArea {
                 + main.now.toLocaleTimeString(Qt.locale(), main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
             font {
                 family: Kirigami.Theme.defaultFont.family
-                pointSize: Kirigami.Theme.defaultFont.pointSize
+                pointSize: main.size
                 weight: Font.Medium
+            }
+        }
+    }
+    Component {
+        id: two
+        ColumnLayout {
+            spacing: 1
+            Line {
+                text: Qt.formatTime(main.now, main.seconds ? main.timeFormatWithSeconds : main.timeFormat).toUpperCase()
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 1.18; weight: Font.DemiBold }
+            }
+            Line {
+                text: Qt.formatDate(main.now, "dddd d MMMM")
+                color: Kirigami.Theme.disabledTextColor
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 0.88 }
             }
         }
     }
@@ -84,14 +114,14 @@ MouseArea {
                 Line {
                     required property string modelData
                     text: Qt.formatTime(main.now, modelData).replace(/\s*[^\d:]+$/, "")
-                    font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 1.4; weight: Font.Medium }
+                    font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 1.4; weight: Font.Medium }
                 }
             }
             Line {
                 text: (main.twelve ? main.now.toLocaleTimeString(Qt.locale(), "AP") + "\n" : "") + main.now.toLocaleDateString(Qt.locale(), "d MMM")
                 horizontalAlignment: Text.AlignHCenter
                 color: Kirigami.Theme.disabledTextColor
-                font { family: Kirigami.Theme.defaultFont.family; pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85 }
+                font { family: Kirigami.Theme.defaultFont.family; pointSize: main.size * 0.85 }
             }
         }
     }

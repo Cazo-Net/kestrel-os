@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A404B"/><stop offset="1" stop-color="#262B34"/></linearGradient></defs><rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>
-<path d="M32 16 V37 M23 28.5 L32 37.5 L41 28.5" fill="none" stroke="#F2F4F7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M17 41 V46 a2 2 0 0 0 2 2 H45 a2 2 0 0 0 2 -2 V41" fill="none" stroke="#F7931E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#403B36"/><stop offset="1" stop-color="#292522"/></linearGradient></defs><rect x="6.75" y="6.75" width="50.5" height="50.5" rx="10.25" fill="url(#t)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>
+<path d="M32 16 V37 M23 28.5 L32 37.5 L41 28.5" fill="none" stroke="#EFE8DE" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17 41 V46 a2 2 0 0 0 2 2 H45 a2 2 0 0 0 2 -2 V41" fill="none" stroke="#D6A56A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

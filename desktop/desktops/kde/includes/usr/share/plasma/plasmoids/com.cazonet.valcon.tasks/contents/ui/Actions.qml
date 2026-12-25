@@ -5,7 +5,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.private.taskmanager as TaskManagerApplet
 import org.kde.taskmanager as TaskManager
 
-// The menus of an entry in the dock: its windows, and everything else one can do with it.
+// The menus of an entry of the bar: its windows, and everything else one can do with it.
 Item {
     id: actions
 
@@ -54,13 +54,13 @@ Item {
     }
 
     function windows(entry) {
-        const menu = menuComponent.createObject(actions, { visualParent: entry });
+        const menu = menuComponent.createObject(actions, { visualParent: entry.away });
         addWindows(menu, entry);
         menu.openRelative();
     }
 
     function all(entry) {
-        const menu = menuComponent.createObject(actions, { visualParent: entry });
+        const menu = menuComponent.createObject(actions, { visualParent: entry.away });
         const model = entry.model, place = entry.place, url = model.LauncherUrlWithoutIcon;
         const isWindow = !model.IsLauncher && !model.IsStartup;
 
@@ -91,9 +91,9 @@ Item {
         }
         if (url.toString() !== "") {
             if (tasks.launcherPosition(url) < 0) {
-                add(menu, i18n("Keep in the dock"), "window-pin", () => tasks.requestAddLauncher(model.LauncherUrl));
+                add(menu, i18n("Keep in the bar"), "window-pin", () => tasks.requestAddLauncher(model.LauncherUrl));
             } else {
-                add(menu, i18n("Remove from the dock"), "window-unpin", () => tasks.requestRemoveLauncher(url));
+                add(menu, i18n("Remove from the bar"), "window-unpin", () => tasks.requestRemoveLauncher(url));
             }
         }
         if (isWindow && model.IsClosable) {

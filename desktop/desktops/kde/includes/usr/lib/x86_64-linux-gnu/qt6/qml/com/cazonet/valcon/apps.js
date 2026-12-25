@@ -36,12 +36,12 @@ const lines = {
 };
 const names = {
     "org.kde.konsole": "Terminal",
-    "firefox-esr": "Web",
-    "firefox": "Web",
+    "firefox-esr": "Firefox",
+    "firefox": "Firefox",
     "org.kde.dolphin": "Files",
     "valcon-ai": "Valcon AI",
     "valcon-recon": "Recon",
-    "valcon-bounty": "Bounty",
+    "valcon-bounty": "Bug bounty",
     "valcon-inspector": "Inspector",
     "valcon-vault": "Notes",
     "valcon-settings": "Settings",
@@ -72,6 +72,24 @@ const names = {
     "org.kde.kinfocenter": "About",
 };
 
+// What the usual applications of the Start menu are for, in a few words. The others show what their .desktop file says.
+const purposes = {
+    "firefox-esr": "Browser",
+    "firefox": "Browser",
+    "org.kde.konsole": "Type commands",
+    "valcon-ai": "Ask, on this computer only",
+    "valcon-recon": "Find and check targets",
+    "valcon-bounty": "Start from a program",
+    "valcon-gaming": "Steam, Epic and game mode",
+    "valcon-files": "Folders, disks and servers",
+    "valcon-store": "Get and update apps",
+    "valcon-monitor": "What the computer does",
+    "valcon-editor": "Text and code",
+    "valcon-vault": "Notes, encrypted",
+    "valcon-inspector": "Is this file safe?",
+    "valcon-settings": "Everything about Valcon",
+};
+
 function id(app) {
     return String(app ?? "").replace(/^applications:/, "").replace(/\.desktop$/, "");
 }
@@ -80,6 +98,10 @@ function line(app) {
 }
 function name(app, full) {
     return names[id(app)] ?? full;
+}
+
+function purpose(app, full) {
+    return purposes[id(app)] ?? full;
 }
 
 // The line icon for a file, by the end of its name.

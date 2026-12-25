@@ -1,0 +1,35 @@
+#!/bin/sh
+# Valcon got new wallpapers after 24 December 2026. Who still has one of the old ones on the desktop, on the lock
+# screen or in a home folder from a USB stick or a backup sees a new one in its place, not a black screen:
+# every old name becomes a link to a new picture. Plasma lists a picture only once, however many links it has.
+#
+# usage: old-wallpapers [FOLDER]     run by the build, and by the update on systems from before it
+set -eu
+cd "${1:-/usr/share/wallpapers}"
+while read -r old new; do
+	[ -d "Valcon$new" ] || { echo "old-wallpapers: Valcon$new is missing, so Valcon$old stays" >&2; continue; }
+	[ -L "Valcon$old" ] || rm -rf "Valcon$old"
+	ln -sfn "Valcon$new" "Valcon$old"
+done <<END
+Dark Falcon
+Light Down
+Arctic Summit
+Crimson Velvet
+Forest Pine
+Violet Orbit
+Sunset Desert
+Daylight Down
+Frost Summit
+Ember Velvet
+Morning Pine
+Dusk Orbit
+Radar Blades
+Aurora Summit
+Dunes Desert
+Neon Orbit
+Trail Pine
+Eclipse Orbit
+Network Basalt
+Paper Snow
+Silk Velvet
+END

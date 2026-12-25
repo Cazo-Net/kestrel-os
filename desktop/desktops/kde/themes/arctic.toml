@@ -1,28 +1,24 @@
 name = "Arctic"
-description = "Ice blue on a deep sea"
+description = "Pale ice on a deep sea"
 dark = true
 
 [ui]
-window = "#13202B"
-view = "#0C161F"
-button = "#1D303F"
-text = "#E2F0F6"
-muted = "#87A2B2"
-accent = "#5CC8E6"
-on_accent = "#06161D"
+window = "#12191E"
+view = "#0E1418"
+button = "#232D34"
+text = "#E3EBEF"
+muted = "#93A3AD"
+accent = "#C0DAE4"
+on_accent = "#0F1A20"
+mark = "#5CC0DE"   # the falcon and the marks of open windows
 
 [ansi]
-red = "#F07A7A"
-green = "#7AD6A4"
-yellow = "#E8D07A"
-blue = "#74B8F4"
-magenta = "#B4A4F0"
-cyan = "#5CC8E6"
+red = "#EE8C86"
+green = "#93CBA6"
+yellow = "#DEC285"
+blue = "#86B8E4"
+magenta = "#B2AEE2"
+cyan = "#7FC6D8"
 
-[wallpaper]   # the picture that comes with the theme
-name = "Frost"
-sky = ["#0B2233", "#1F5870", "#86C9DC"]   # top, middle, horizon
-sun = ["#F4FDFF", "#A9E4F4"]   # top, bottom
-hills = ["#3E7F96", "#1C4A5E", "#11313F", "#0A1F2B"]   # far to near
-lines = "#7FD6EC"
-falcon = "#08202C"
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Summit"

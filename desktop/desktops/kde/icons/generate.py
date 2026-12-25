@@ -3,7 +3,7 @@
 
 usage: generate.py OUTPUT_DIR LOGO_SVG
 
-ValconDark and ValconLight hold the same drawings: line icons for toolbars, lists and the top
+ValconDark and ValconLight hold the same drawings: line icons for toolbars, lists and the
 bar, and icons for applications, folders, files, settings and messages where there is room.
 Line icons follow the text color and folders the accent color of the active theme. Whatever
 Valcon does not draw comes from Breeze. Programs by others keep their own icon: Valcon draws none

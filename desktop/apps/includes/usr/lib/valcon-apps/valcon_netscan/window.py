@@ -162,6 +162,9 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.progress.setTextVisible(False)
         self.progress.setMaximumHeight(4)
         self.progress.setMaximum(1000)
+        keep = self.progress.sizePolicy()       # nothing moves when it comes and goes with a scan
+        keep.setRetainSizeWhenHidden(True)
+        self.progress.setSizePolicy(keep)
         self.back = button("", self.show_start, "go-previous", tip="All networks")
         top = ui.page(self.back, box(self.title, self.approved, gap=2), 1, self.summary, self.depth, self.scan_button, across=True,
                       margins=(16, 12, 16, 12), gap=12)
@@ -213,6 +216,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.scan_button.setText("Stop" if self.engine else "Scan again" if net.scans else "Scan")
         self.depth.setEnabled(not self.engine)
         self.back.setEnabled(not self.engine)
+        self.progress.setVisible(bool(self.engine))
         if not self.engine:
             self.progress.setValue(0)
         self.show_device(self.shown)

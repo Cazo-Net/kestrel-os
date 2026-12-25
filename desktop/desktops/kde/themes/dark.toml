@@ -1,28 +1,24 @@
 name = "Dark"
-description = "Amber light on black"
+description = "Cool silver on plain black"
 dark = true
 
 [ui]
-window = "#0C0E11"
-view = "#0C0E11"
-button = "#1A1E23"
-text = "#DDE2E7"
-muted = "#8D969F"
-accent = "#FF9A1F"
-on_accent = "#0A0B0D"
+window = "#121315"
+view = "#0E0F11"
+button = "#242629"
+text = "#E6E8EB"
+muted = "#999EA5"
+accent = "#D3D8DE"
+on_accent = "#15171A"
+mark = "#FF9A1F"   # the falcon and the marks of open windows
 
 [ansi]
-red = "#FF7B7B"
-green = "#86D993"
-yellow = "#FF9A1F"
-blue = "#7AB0F0"
-magenta = "#C494EC"
-cyan = "#60C8D0"
+red = "#F08A84"
+green = "#9CC896"
+yellow = "#E8B05C"
+blue = "#8FB4E0"
+magenta = "#BFA6DC"
+cyan = "#86C2C8"
 
-[wallpaper]   # the picture that comes with the theme
-name = "Sunset"
-sky = ["#4E3734", "#B05D2D", "#F38E2C"]   # top, middle, horizon
-sun = ["#FFB52E", "#F4602A"]   # top, bottom
-hills = ["#5C3C30", "#25242F", "#111825", "#090F1A"]   # far to near
-lines = "#C2743A"
-falcon = "#0B101A"
+[wallpaper]   # the picture that comes with the theme, from wallpapers/generate.py
+name = "Desert"

@@ -73,7 +73,7 @@ BaseDelegate {
             maximumLineCount: 1
             font: Kirigami.Theme.smallFont
             color: delegateRoot.critical ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-            opacity: delegateRoot.critical ? 1 : 0.6
+            opacity: delegateRoot.critical ? 1 : 0.75
         }
         Components.HeadingButtons {
             modelInterface: delegateRoot.modelInterface
