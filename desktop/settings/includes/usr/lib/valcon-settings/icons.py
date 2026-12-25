@@ -42,7 +42,7 @@ _BY_ICON = {
     "heart": "Free software; Built from the work of others",
     "heartbeat": "Health",
     "id-badge-2": "Name",
-    "keyboard": "Add a layout; Num Lock at login; The Caps Lock key is; Press shortcut keys one after another; Move the pointer with the number pad; Valcon's shortcuts",
+    "keyboard": "Add a layout; Num Lock at login; The Caps Lock key is; Press shortcut keys one after another; Move the pointer with the number pad; Keyboard on the screen; Valcon's shortcuts",
     "key": "Ask for the password after sleep",
     "language": "Language; Firefox and spelling in your language; Recognize text in scans; Switch layouts with; Chinese, Japanese, Korean, Vietnamese",
     "layout-sidebar": "Hide the bar at the top; Place of the dock",

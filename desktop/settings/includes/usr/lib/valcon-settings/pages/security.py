@@ -84,7 +84,7 @@ class Security(Page):
         self.number.setAccessibleName("Port number")
         self.kind = Choice((("tcp", "TCP"), ("udp", "UDP")))
         self.kind.setMinimumWidth(80)
-        self.kind.setAccessibleName("TCP or UDP")
+        self.kind.setAccessibleDescription("TCP or UDP")
         for part in (self.number, self.kind, button("Allow", self.allow)):
             line.addWidget(part)
         card = self.card()

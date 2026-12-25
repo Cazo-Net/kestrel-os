@@ -115,7 +115,7 @@ class History(QWidget):
         self.day = None             # the file of a recorded day, or None for what is counted now
         self.entries, self.rows = [], {}
         self.days = QComboBox()
-        self.days.setAccessibleName("Time to look back at")
+        self.days.setAccessibleDescription("Time to look back at")
         self.days.activated.connect(self.turn)
         self.note = label("", muted=True, wrap=False)
         self.chart = Timeline()

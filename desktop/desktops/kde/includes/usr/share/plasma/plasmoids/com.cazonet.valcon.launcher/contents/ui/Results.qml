@@ -70,6 +70,14 @@ ListView {
     onCurrentIndexChanged: Qt.callLater(selectBest)
     onCountChanged: Qt.callLater(selectBest)
     onOfferedChanged: Qt.callLater(selectBest)
+    // A screen reader says which result Enter opens, once the typing pauses. The focus stays in the search.
+    property string named: currentItem?.Accessible.name ?? ""
+    onNamedChanged: named ? tell.restart() : tell.stop()
+    Timer {
+        id: tell
+        interval: 400
+        onTriggered: if (list.Window.window?.visible) search.Accessible.announce(list.named)     // not also the one of Meta+Space
+    }
     PC3.ScrollBar.vertical: PC3.ScrollBar { id: bar }
 
     header: Item {

@@ -201,6 +201,7 @@ class Editor(QWidget):
                 w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                 w.addItems(["", *q["items"]])
                 w.setCurrentText(given)
+                w.setAccessibleDescription(q["label"])      # its name on Linux is its value
                 w.currentIndexChanged.connect(self.changed)
             else:
                 w = QLineEdit(given)
