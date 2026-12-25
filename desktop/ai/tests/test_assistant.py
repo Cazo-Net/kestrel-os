@@ -43,7 +43,7 @@ class ScopeTest(unittest.TestCase):
     def test_refused(self):
         for t in ("example.org", "example.com.evil.net", "notexample.com", "evil.net/example.com", "203.0.114.1",
                   "203.0.112.0/23", "0.0.0.0/0", "2001:db9::1", "pay.example.com", "x.pay.example.com",
-                  "203.0.113.9", "203.0.113.0/24", "https://example.com@evil.net/", "https://evil.net/#example.com",
+                  "203.0.113.9", "203.0.113.0/24", "https://example.com@evil.net/", "[example.com]", "[203.0.113.1", "https://evil.net/#example.com",
                   "https://example.com\\@evil.net", "example.com,evil.net", "https://example.com/,https://evil.net",
                   "example.com evil.net", "example.com\nevil.net", "-example.com", "--help", "", "*.example.com",
                   "3405803777", "0xcb007101", "203.0.28929", "::ffff:203.0.113.1", "exаmple.com", "example.com:99999",
@@ -84,7 +84,47 @@ class ScopeTest(unittest.TestCase):
 
 class ToolsTest(unittest.TestCase):
     def build(self, name, targets, options=(), s=None):
-        return tools.build(name, targets, options, s or scope(), "/tmp/list", 50)
+        with mock.patch.object(tools, "nameservers", lambda: ["192.0.2.53", "fd00::53"]):
+            return tools.build(name, targets, options, s or scope(), "/tmp/list", 50)
+
+    def test_names_are_looked_up_with_the_systems_dns_servers(self):
+        for name in ("dnsx", "naabu", "httpx", "katana"):
+            argv = self.build(name, ["example.com"])[0]
+            self.assertEqual(argv[argv.index("-r") + 1], "192.0.2.53,fd00::53")
+            with mock.patch.object(tools, "nameservers", lambda: []):
+                argv = tools.build(name, ["example.com"], [], scope(), "/tmp/list", 50)[0]
+            self.assertFalse({"-r", "{dns}"} & set(argv))
+        with tempfile.NamedTemporaryFile("w") as f:
+            f.write("# x\nnameserver 192.0.2.1\nnameserver fe80::1%eth0\n nameserver 2001:db8::1\nnameserver bad\nsearch lan\n")
+            f.flush()
+            self.assertEqual(tools.nameservers(f.name), ["192.0.2.1", "2001:db8::1"])
+        self.assertEqual(tools.nameservers("/nowhere"), [])
+
+    def test_targets_are_given_as_the_tool_reads_them(self):
+        def of(name, *targets):
+            return self.build(name, targets)[1]
+        self.assertEqual(of("naabu", "https://example.com/a", "example.com:443", "[2001:db8::1]:80", "203.0.113.0/30"),
+                         ["example.com", "2001:db8::1", "203.0.113.0/30"])
+        self.assertEqual(of("katana", "example.com:80", "example.com:443", "2001:db8::1", "example.com"),
+                         ["http://example.com:80", "https://example.com:443", "https://[2001:db8::1]:443", "https://example.com"])
+        self.assertEqual(of("ffuf", "http://example.com/a/?x=1"), ["http://example.com/a/FUZZ"])
+        self.assertEqual(of("ffuf", "http://example.com/?x=FUZZ"), ["http://example.com/?x=FUZZ"])
+        self.assertEqual(of("httpx", "2001:db8::1", "[2001:db8::1]:80"), ["[2001:db8::1]", "[2001:db8::1]:80"])
+        self.assertEqual(Target("[2001:db8::1]").text, "2001:db8::1")
+        self.assertEqual(self.build("testssl", ["2001:db8::1"])[0][-2:], ["-6", "[2001:db8::1]:443"])
+        for name, target in (("katana", "203.0.113.0/30"), ("ffuf", "203.0.113.0/30"), ("testssl", "203.0.113.0/30"), ("httpx", "2001:db8::/126"),
+                             ("testssl", "http://example.com"), ("katana", "example.com:8080"), ("ffuf", "example.com:8443")):
+            with self.subTest([name, target]), self.assertRaises(tools.ToolError):
+                of(name, target)
+
+    def test_options_that_a_tool_needs_for_a_right_result(self):
+        self.assertEqual(self.build("naabu", ["example.com"])[0][-2:], ["-eh", "203.0.113.8/29"])
+        self.assertNotIn("-eh", self.build("naabu", ["example.com"], s=scope(exclude=["pay.example.com"]))[0])
+        self.assertNotIn("-json", self.build("naabu", ["203.0.113.1"])[0])
+        self.assertIn("-json", self.build("naabu", ["2001:db8::1"])[0])
+        self.assertIn("-nfs", self.build("httpx", ["http://example.com"])[0])
+        self.assertNotIn("-nfs", self.build("httpx", ["http://example.com"], ["ports=8080"])[0])
+        self.assertIn("-se", self.build("ffuf", ["example.com"])[0])
 
     def test_builds(self):
         argv, targets = self.build("nuclei", ["www.example.com"], ["severity=high,critical"])
@@ -106,7 +146,7 @@ class ToolsTest(unittest.TestCase):
                 ("nuclei", ["example.com"], ["severity=high\nx"]), ("nuclei", ["example.com"], ["id=../../x"]),
                 ("httpx", ["example.com"], ["-follow-redirects"]), ("httpx", ["example.com"], ["o=/etc/x"]),
                 ("ffuf", ["example.com"], ["wordlist=/etc/passwd"]), ("ffuf", ["example.com", "www.example.com"], []),
-                ("fingerprintx", ["example.com"], []), ("subfinder", ["203.0.113.1"], []),
+                ("fingerprintx", ["example.com"], []), ("fingerprintx", ["[2001:db8::1]:80"], []), ("subfinder", ["203.0.113.1"], []),
                 ("subfinder", ["https://example.com/"], [])):
             with self.subTest([name, targets, options]), self.assertRaises(tools.ToolError):
                 self.build(name, targets, options)
@@ -127,22 +167,30 @@ class ToolsTest(unittest.TestCase):
         for name, tool in tools.TOOLS.items():
             if name == "fingerprintx":
                 continue
+            target = "https://example.com" if name == "nuclei" else "example.com"
             with self.subTest(name):
-                argv = build(name, "example.com")
+                argv = build(name, target)
                 self.assertEqual("X-Bug-Bounty: me" in argv, bool(tool.web))
                 if tool.web:
                     self.assertEqual(argv[argv.index("X-Bug-Bounty: me") - 1], tool.web)
                 if name == "nuclei":
                     self.assertEqual(argv[argv.index("-rl"):][:4], ["-rl", "1", "-rld", "200ms"])
                 elif "{rate}" in tool.args:
-                    self.assertIn("5", argv)
+                    # httpx and katana can send twice their limit in a second, and ffuf two requests more
+                    slow, fast = {"httpx": ("2", "25"), "katana": ("2", "25"), "ffuf": ("3", "48")}.get(name, ("5", "50"))
+                    self.assertIn(slow, argv)
                     self.assertNotIn("50", argv)
-                    self.assertIn("50", build(name, "example.com", rate=900))  # the user's own limit is the lower one
-                self.assertNotIn(tool.web or "X-Bug-Bounty: me", build(name, "example.com", header="")[1:])
+                    self.assertIn(fast, build(name, target, rate=900))  # the user's own limit is the lower one
+                self.assertNotIn(tool.web or "X-Bug-Bounty: me", build(name, target, header="")[1:])
         with self.assertRaisesRegex(tools.ToolError, "can't send the header"):
             build("fingerprintx", "example.com:443")
         build("fingerprintx", "example.com:443", header="")
-        self.assertIn("left-out", build("nuclei", "example.com"))
+        self.assertIn("1", build("httpx", "example.com", rate=1))
+        self.assertNotIn("-ac", build("ffuf", "example.com"))
+        for target in ("example.com", "203.0.113.1:443"):  # it would first look for a web server there, without the header
+            with self.assertRaisesRegex(tools.ToolError, "needs web addresses"):
+                build("nuclei", target)
+        self.assertIn("left-out", build("nuclei", "https://example.com"))
         self.assertIn("default-login", " ".join(build("nuclei", "example.com", header="")))
         self.assertNotIn("default-login", " ".join(self.build("nuclei", ["example.com"])[0]))
         self.assertNotIn("left-out", build("nuclei", "example.com", header=""))
@@ -181,6 +229,17 @@ class ToolsTest(unittest.TestCase):
     def test_hosts_in(self):
         found = tools.hosts_in('a.example.com [A] [203.0.113.1]\nhttps://b.example.com:8443/x [200] [Title]\n{"host":"c.example.com:22"}')
         self.assertEqual(found, ["a.example.com", "203.0.113.1", "https://b.example.com:8443/x", "c.example.com:22"])
+        # Lines of httpx, fingerprintx, naabu and dnsx
+        for text, hosts in (("https://a.example.com/ [200] [Apache/2.4.49] [PHP:8.3.1] go1.17~1.26", ["https://a.example.com"]),
+                            ("http://a.example.com/b/", ["http://a.example.com/b/"]),
+                            ("https://[2001:db8::1]:8443/x [200]", ["https://[2001:db8::1]:8443/x"]),
+                            ("https://2001:db8::1 [200]", ["https://[2001:db8::1]"]),
+                            ("a.example.com [AAAA] [2001:db8::1] [12:30:45]", ["a.example.com", "2001:db8::1"]),
+                            ('{"host":"a.example.com","ip":"203.0.113.1","port":22,"protocol":"ssh","metadata":{"banner":"SSH-2.0-OpenSSH_10.0p2"}}',
+                             ["a.example.com:22", "203.0.113.1:22"]),
+                            ('{"ip":"2001:db8::1","timestamp":"2026-12-25T01:07:22Z","port":80}', ["[2001:db8::1]:80"])):
+            with self.subTest(text):
+                self.assertEqual(tools.hosts_in(text), hosts)
 
 
 class TextTest(unittest.TestCase):
@@ -318,6 +377,25 @@ class ChatTest(unittest.TestCase):
             self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
         self.assertEqual(self.e.output(1).splitlines()[2:], ["93.184.216.34 www.example.com", str(os.getuid()), "writes"])
         self.assertEqual(pathlib.Path(self.e.runs()[0]["command"][0]).name, "httpx")
+
+    def test_every_tool_keeps_to_the_checked_addresses(self):
+        self.tool("testssl", 'echo "$@"')
+        self.tool("httpx", "echo $HF_LOAD_ALL")
+        for number, (found, options) in enumerate(((["2001:db8::1", "203.0.113.1", "203.0.113.2"], "--ip 203.0.113.1"),
+                                                   (["2001:db8::1"], "-6 --ip 2001:db8::1")), 1):
+            self.e.run(number, [str(self.bin / "testssl"), "-p", "a.example.com"], ["a.example.com"], 9, {"a.example.com": found})
+            self.assertEqual(self.e.output(number), f"{options} -p a.example.com\n")
+            self.assertEqual(self.e.runs()[-1]["command"][1:], ["-p", "a.example.com"])
+        self.e.run(3, [str(self.bin / "httpx")], ["a.example.com"], 9, {"a.example.com": ["203.0.113.1"]})
+        self.assertEqual(self.e.output(3), "true\n")
+
+    def test_a_scan_without_a_result_is_not_called_clean(self):
+        self.tool("nuclei", "echo 'WARNING: sonic/ast only supports some computers' >&2")
+        self.answers = [True, True]
+        self.chat(("run_tool", {"tool": "nuclei", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertIn("could not reach the targets", self.model.seen[-1][-1]["content"])
+        self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "x"}))
+        self.assertNotIn("could not reach the targets", self.model.seen[-1][-1]["content"])
 
     def test_targets_from_an_earlier_run_are_filtered(self):
         self.tool("subfinder", "printf 'a.example.com\\nevil.net\\nb.example.com\\n'")

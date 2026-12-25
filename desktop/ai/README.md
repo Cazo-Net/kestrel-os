@@ -14,9 +14,12 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 - Text from files, logs and scanners is marked as untrusted before the model sees it.
 - A finding is saved only if a run's saved output shows it on a line about that target, and the user confirms it. The evidence kept is the output's own words, not the model's.
 - In the folder of a bug bounty program, every web request of a scan sends the program's header, and the scan stays under the
-  program's speed. Checks that can't send the header are left out, and fingerprintx is refused. testssl has no speed limit, and
-  the question before it runs says so.
+  program's speed. Checks that can't send the header are left out, fingerprintx is refused, and nuclei only takes web
+  addresses, because its own search for web servers can't send the header. testssl has no speed limit, and the question before
+  it runs says so.
 - Where the client has excluded addresses, names are looked up before a scan, and the scan only contacts what was found then.
+  testssl then checks one address of the name. naabu asks DNS again, and is told which addresses are excluded.
+- dnsx, naabu, httpx and katana ask the computer's own DNS servers, not public ones.
 - Suggestions, answers, runs and refusals are written to `log.jsonl` in the client's folder.
 - A client's folder that holds a link is not opened. In a folder from someone else, it could lead Valcon to other files.
 - The model does not run sqlmap, Metasploit, ZAP or BloodHound. It explains them, and the tester runs them.
@@ -79,9 +82,13 @@ The first build compiles the model server (about 8 minutes on 4 cores) and downl
     python3 tests/test_assistant.py     # the rules, with a scripted model
     python3 tests/test_window.py        # the window; needs PySide6
     python3 tests/model_test.py         # the real model, on a system with the assistant installed
+    python3 tests/tools_test.py         # every scan with the real tools; only in a container, see the file
     python3 ../tests/ai_test.py         # the assistant inside the image, in QEMU (--look-only skips the model)
 
 Results of the last real-model run are in `tests/results/`.
+
+`tools_test.py` needs an image with the scan tools, like Recon's `company_test.py`. It runs each tool with its options and
+every kind of target against small servers in a container without a network. Run it after a change to `tools.py` or an update of a tool.
 
 ## Contents
 
