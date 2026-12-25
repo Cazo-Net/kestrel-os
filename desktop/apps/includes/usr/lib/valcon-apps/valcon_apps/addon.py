@@ -4,7 +4,6 @@ An add-on writes down what it is about to change before it changes it. So removi
 after a finished install, and also after an install or a removal that was cut short.
 """
 import contextlib
-import hashlib
 import json
 import os
 import pathlib
@@ -12,6 +11,7 @@ import re
 import select
 import subprocess
 import threading
+import time
 
 RECORDS = pathlib.Path("/var/lib/valcon-gaming"), pathlib.Path("/var/lib/valcon-graphics"), pathlib.Path("/var/lib/valcon-engines")  # one file for each add-on
 
@@ -56,8 +56,8 @@ def say(text):
 
 
 # For a window, that shows how far the work is. A line "== title" starts a step, and with show_progress()
-# lines like "%% 0.42 Downloading" say how much of the step is done.
-_told, _range = None, (0, 1)
+# lines like "%% 0.42 Downloading" say how much of the step is done. A program that shows it in its own way hears it with telling().
+_told, _range, _heard = None, (0, 1), None
 
 
 def show_progress():
@@ -70,6 +70,8 @@ def tell(share, text):
     global _told
     start, end = _range
     now = round(start + (end - start) * share, 3), text
+    if _heard:
+        _heard(now[0])
     if _told is not None and now != _told:
         _told = now
         say(f"%% {now[0]} {text}")
@@ -85,6 +87,17 @@ def span(start, end):
         yield
     finally:
         _range = before
+
+
+@contextlib.contextmanager
+def telling(listener):
+    """While this runs, listener(share) is called with how much is done, each time tell() is."""
+    global _heard
+    before, _heard = _heard, listener
+    try:
+        yield
+    finally:
+        _heard = before
 
 
 def run(*command, **options):
@@ -118,25 +131,115 @@ def put(source, target):
     target.chmod(0o644)
 
 
+# A download that stops goes on from where it was. After a try that brought nothing new it waits so many seconds before the next one, and
+# when nothing new has come for PATIENCE seconds it gives up. So a connection that is back within a minute and a half is not noticed.
+PAUSES = (1, 2, 4, 8, 15, 30)
+PATIENCE = 90
+TRIES = 300   # of one download in all, however much each of them brings
+_waits = False
+
+
+def waiting():
+    """True while a download waits for the connection to come back. Who shows how far a download is can say so with this."""
+    return _waits
+
+
 def download(url, checksum, target):
-    """Get a file and make sure that it is the one with this SHA-256 checksum. That is None if its maker changes it at any time."""
-    import urllib.request   # here, because it takes 10 ms, and most programs that use this module never download
-    digest, done, told = hashlib.sha256(), 0, 0
+    """Get a file and make sure that it is the one with this SHA-256 checksum. That is None if its maker changes it at any time.
+
+    A connection that breaks is no reason to stop or to start again: the download goes on from where it was, as often as it has to.
+    Only when that doesn't help does the user read about it, in plain words. What the network said goes into the log.
+    """
+    import errno
+    import hashlib   # here with the next ones, because they take 4 and 10 ms, and most programs that use this module never download
+    import http.client
+    import socket
+    import ssl
+    import urllib.error
+    import urllib.request
+    global _waits
+    away = socket.EAI_NONAME, socket.EAI_AGAIN, errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH   # this computer is not connected at all
+    digest, done, most, size, same, whole, told, failed, since, tries = hashlib.sha256(), 0, 0, None, None, False, 0, 0, None, 0
+
+    @contextlib.contextmanager
+    def saving():   # what the disk refuses is no matter of the connection, and no later try would change it
+        try:
+            yield
+        except OSError as error:
+            say(f"The download could not be saved: {error!r}")
+            raise Problem("The download could not be saved. Is the disk full?") from None
+
+    def afresh():
+        nonlocal digest, done
+        digest, done = hashlib.sha256(), 0
+        with saving():
+            file.seek(0)
+            file.truncate()
+
+    with saving():
+        file = open(target, "wb")
     try:
-        with urllib.request.urlopen(url, timeout=60) as source, open(target, "wb") as file:
-            size = int(source.headers["Content-Length"])
-            while piece := source.read(1 << 20):
-                file.write(piece)
-                digest.update(piece)
-                done += len(piece)
-                tell(done / size, f"Downloading, {done // 10**6} of {size // 10**6} MB" if size > 10**8 else "Downloading")
-                if size > 10**8 and done * 10 // size > told:
-                    told = done * 10 // size
-                    say(f"{told * 10}% of {size // 10**6} MB")
-    except (OSError, ValueError, TypeError) as error:
-        raise Problem(f"The download was cut off: {error}") from None
-    if done != size:
-        raise Problem("The download was cut off. Check your connection and try again.")
+        while size is None or done < size:
+            tries += 1
+            try:
+                request = urllib.request.Request(url)
+                if done:   # only the rest
+                    request.add_header("Range", f"bytes={done}-")
+                    if same and not checksum:   # and only of the same file, where no checksum will show whether it was
+                        request.add_header("If-Range", same)
+                with urllib.request.urlopen(request, timeout=60) as source:
+                    if done and source.status != 206:   # the whole file once more: this server sends no parts, or the file has changed
+                        afresh()
+                    elif done and not re.fullmatch(rf"bytes {done}-\d+/{size}", source.headers["Content-Range"] or ""):
+                        whole = True
+                        raise OSError("the server sent another part than the one asked for")
+                    if not done:
+                        size = int(source.headers["Content-Length"])
+                        same = source.headers["ETag"] if (source.headers["ETag"] or "W/").startswith('"') else source.headers["Last-Modified"]
+                    while done < size and (piece := source.read(min(1 << 20, size - done))):
+                        with saving():
+                            file.write(piece)
+                        digest.update(piece)
+                        done += len(piece)
+                        _waits = False
+                        tell(done / size, f"Downloading, {done // 10**6} of {size // 10**6} MB" if size > 10**8 else "Downloading")
+                        if size > 10**8 and done * 10 // size > told:
+                            told = done * 10 // size
+                            say(f"{told * 10}% of {size // 10**6} MB")
+                if done < size:
+                    raise OSError("the connection was closed early")
+            except (OSError, ValueError, TypeError, http.client.HTTPException) as error:
+                refused = isinstance(error, (ValueError, TypeError))
+                if isinstance(error, urllib.error.HTTPError):
+                    refused = error.code < 500 and error.code not in (408, 425, 429)   # the others pass by themselves
+                    error.close()
+                if refused and done and not whole:   # it is the rest that the server does not hand out: then all of it once more, and no part again
+                    refused, whole = False, True
+                cause = getattr(error, "reason", error)
+                gone = isinstance(cause, OSError) and cause.errno in away
+                other = isinstance(cause, ssl.SSLCertVerificationError)   # somebody else answers in the server's place, as a network does that wants a sign-in first
+                now = time.monotonic()
+                failed, since, most = (0, None, done) if done > most else (failed + 1, now if since is None else since, most)
+                if refused or other or tries >= TRIES or gone and not most or since is not None and now - since >= PATIENCE:
+                    say(f"The download ended at {done // 10**6} of {(size or 0) // 10**6} MB: {error!r}")
+                    raise Problem("The download's server could not be recognized. Does this network want a sign-in first, or is the computer's clock wrong?" if other
+                                  else "This download is not available at the moment. Try again later." if refused
+                                  else "The download could not start. Is this computer connected to the internet?" if gone and not most
+                                  else "The download was cut off. Check your connection and try again.") from None
+                pause = PAUSES[min(failed, len(PAUSES)) - 1] if failed else 0   # a try that brought something is followed by the next one at once
+                say(f"The download stopped at {done // 10**6} of {(size or 0) // 10**6} MB: {error!r}. Trying again in {pause} seconds.")
+                if failed:
+                    _waits = True
+                    tell(done / size if size else 0, "Waiting for the connection")
+                    time.sleep(pause)
+                if whole or not (same or checksum):   # nothing would show that the file there is still the same one
+                    afresh()
+        with saving():
+            file.flush()
+    finally:
+        _waits = False
+        with contextlib.suppress(OSError):
+            file.close()
     if checksum and digest.hexdigest() != checksum:
         raise Problem(f"The download does not match its checksum: {url}")
 

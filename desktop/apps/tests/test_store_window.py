@@ -4,11 +4,15 @@
 Needs a display and python3-pyside6. It uses a made-up list, and stand-ins for the programs
 that install apps, so nothing on the system changes.
 """
+import contextlib
 import json
 import os
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -26,7 +30,8 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QImage, QKeyEvent, QPainter
 from PySide6.QtWidgets import QApplication, QLabel
 
-from valcon_store import catalog, look, pictures, window
+from valcon_apps import progress
+from valcon_store import catalog, hub, look, pictures, window
 
 app = QApplication([])
 FAKE = pathlib.Path(home.name) / "fake.py"
@@ -82,6 +87,10 @@ ENTRIES = [entry("chat", "Chat", shots=SHOTS_OF), entry("chat", "Chat", "flathub
 
 
 LAUNCH = window.Window.launch  # the tests put another one in its place
+# The least that counts as a program for Windows, and as an AppImage.
+PROGRAM = b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0" + bytes([0x4C, 1]) + bytes(16) + bytes([2, 1]) + bytes(68) + b"\2" + bytes(400)
+APPIMAGE = b"\x7fELF\2\1\1\0AI\2".ljust(18, b"\0") + b"\x3e\0" + bytes(100)
+READY = lambda proton=False: None if proton else pathlib.Path("/x")  # Windows support is here, and Proton is not
 
 
 class TestWindow(unittest.TestCase):
@@ -529,6 +538,24 @@ class TestWindow(unittest.TestCase):
         self.assertIn("This file is damaged", self.words())
         self.assertNotIn("Windows", self.words())
 
+    def test_a_download_that_is_no_program(self):
+        """A file that is called .exe and holds the words of a server that did not have it: nobody is told to look for an app, or offered to run it."""
+        for name, content in (("zzsetup.exe", b"Not Found"), ("zzsetup.msi", b""), ("zzsetup.EXE", b"<html>" + bytes(3000))):
+            with self.subTest(name):
+                path = pathlib.Path(home.name) / name
+                path.write_bytes(content)
+                self.w.come(f"open={path}")
+                self.assertIn("This file is damaged. Download it again.", self.words())
+                self.assertNotIn("knows no app", self.words())
+                self.assertEqual(self.pills(), ["Inspect this file"])
+        self.w.come(f"open={home.name}/zzgone.exe")   # of a file that is not there, nobody knows that much
+        self.assertNotIn("damaged", self.words())
+        path = pathlib.Path(home.name) / "zzsetup.exe"   # and a real program of that name is still one
+        path.write_bytes(PROGRAM)
+        self.w.come(f"open={path}")
+        self.assertNotIn("damaged", self.words())
+        self.assertIn("Run it", self.pills())
+
     def test_the_internet_goes_away(self):
         self.open("Frozen")
         go = self.page.go
@@ -853,6 +880,334 @@ class TestWindow(unittest.TestCase):
             item = self.cards()["OpenRGB"].item
             self.w.install(item, item.offers[0])
             self.until(lambda: "can't reach your devices yet" in self.w.notice.words)
+
+    # The hub: someone picks a program, and the store does the rest.
+
+    def program(self, name, data=PROGRAM):
+        """A program in the user's folder: the least that counts as one, and no two alike."""
+        place = pathlib.Path(home.name) / name
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(data + name.encode())
+        return str(place)
+
+    @contextlib.contextmanager
+    def hub(self, started, *slow):
+        """Stand-ins for what runs programs. What would start is written into the list. slow: getting Windows support takes three seconds."""
+        fake = [sys.executable, str(FAKE)]
+        with mock.patch.object(window, "WINDOWS", [*fake, "windows", *slow]), mock.patch.object(window, "LINUX", [*fake, "linux"]), \
+                mock.patch.object(window, "GAMING", ["/nowhere"]), mock.patch.object(window.QProcess, "startDetached", lambda *words: started.append(words)):
+            yield
+
+    def known(self, side, key, **known):
+        """An app that is here already, with what is known about it. It goes when the test is over."""
+        app = (window.for_windows if side == "windows" else window.for_linux).App(key)
+        app.place.mkdir(parents=True, exist_ok=True)
+        app.save(**known)
+        self.addCleanup(shutil.rmtree, app.place, True)
+        return app
+
+    def rows(self):
+        return self.page.findChildren(hub.Row)
+
+    def pick(self, path):
+        """Pick a file or a folder in the hub, and wait until the hub has read it."""
+        self.w.pick(path)
+        self.until(lambda: not self.w.looking, 30)
+
+    def test_hub_starts_what_is_picked(self):
+        """A program that is picked starts without a question, after Windows support if that is missing, and its line says what its start says."""
+        key, started = window.windows_file.key, []
+        with self.hub(started, "add", "slowshort"):
+            one, two = self.program("Hub/One/Thing.exe"), self.program("Hub/Two/Other.exe")
+            self.pick(one)
+            self.pick(two)
+            row = self.page.rows["windows", key(one)]
+            self.assertEqual((self.page.tab, row.name, row.words), ("Hub", "Thing", "Getting Windows support, 113 MB. This is needed only once."))
+            self.assertEqual(self.pills()[:4], ["Choose a file", "Choose a folder", "Stop", "Stop"])
+            self.until(lambda: self.page.rows["windows", key(two)].part == .1)   # as far as the store's download is
+            self.assertEqual((self.w.notice.words, started), ("", []))
+            row.pills[0].click()   # one that is stopped while it waits never starts
+            self.assertEqual(list(self.page.rows), [("windows", key(two))])
+            self.until(lambda: started)
+            pause(300)
+            self.assertEqual((self.log(), [words[1][-4:] for words in started]), (["windows add slowshort add"], [["open", "--key", key(two), two]]))
+            self.assertEqual(self.page.rows["windows", key(two)].words, "Getting ready.")
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            self.w.picked.clear()
+            started.clear()
+            three = self.program("Hub/Three/Third.exe")
+            (pathlib.Path(three).parent / "Third_Data").mkdir()   # what it needs beside it comes along
+            self.pick(three)
+            self.assertEqual((self.log()[1:], started[0][1][-5:]), ([], ["open", "--key", key(three), "--with-folder", three]))
+            row = self.page.rows["windows", key(three)]
+            self.assertEqual((row.name, row.words, row.part), ("Third", "Getting ready.", None))
+            note = progress.Progress("windows", key(three), "Third")
+            note.say("proton", part=.5)
+            self.w.hub_refresh()
+            self.assertEqual((row.words, row.part), ("Getting Proton, 599 MB. This is needed only once.", .5))
+            note.say("again", way="Proton")
+            self.w.hub_refresh()
+            self.assertEqual((row.words, row.part), ("It did not run in Wine. Trying it with Proton.", None))
+            self.assertIs(self.page.rows["windows", key(three)], row)   # the page stands still while only words change
+            note.end()
+            self.w.hub_refresh()
+            self.assertEqual((self.page.rows, self.w.picked, self.pills()), ({}, {}, ["Choose a file", "Choose a folder"]))
+            # What ran before opens as it did. What an installer has added opens itself, and not the installer once more.
+            app = self.known("windows", key(three), worked=True, name="Third", folder=str(pathlib.Path(three).parent))
+            started.clear()
+            self.pick(three)
+            self.assertEqual(started[0][1][-4:], ["open", "--key", key(three), three])
+            app.save(programs=[{"name": "Good <b>App</b>", "path": "x.lnk"}], product=window.windows_file.product(three))
+            started.clear()
+            self.pick(three)
+            self.assertEqual((started[0][1][-3:], self.page.rows["windows", app.key].name), (["start", app.key, "0"], "Good <b>App</b>"))
+            # A newer installer of it updates it, and keeps its settings.
+            newer = self.program("Hub/Three/Third-2.0.exe")
+            started.clear()
+            self.pick(newer)
+            self.assertEqual(started[0][1][-6:], ["open", "--key", key(newer), "--update", app.key, newer])
+            # A program for Linux in one file runs apart from the user's files, until the user said otherwise.
+            tool = self.program("Hub/Tool-x86_64.AppImage", APPIMAGE)
+            mine = window.for_linux.key_of(tool)
+            started.clear()
+            self.pick(tool)
+            self.assertEqual((started[0][1][-5:], self.page.rows["linux", mine].name), (["open", "--key", mine, "--apart", tool], "Tool"))
+            self.known("linux", mine, worked=True, name="Tool", everything=True)
+            started.clear()
+            self.pick(tool)
+            self.assertEqual(started[0][1][-5:], ["open", "--key", mine, "--with-my-files", tool])
+
+    def test_hub_asks_where_someone_has_to_decide(self):
+        """What the store has itself, what is protected against cheating, and what is no program: the hub starts none of it by itself."""
+        started = []
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            self.pick(self.program("Hub/ChatSetup-x64.exe"))   # the store has this app
+            self.assertEqual((self.page.tab, list(self.cards()), started), ("search", ["Chat"], []))
+            self.assertIn("Run the Windows version", self.pills())
+            self.pick(self.program("Hub/GIMP-3.0-x86_64.AppImage", APPIMAGE))
+            self.assertEqual((self.page.tab, list(self.cards()), started), ("search", ["GIMP"], []))
+            alone = self.program("Downloads/Thing.exe")   # it needs what lies beside it, among all kinds of files
+            (pathlib.Path(alone).parent / "Thing_Data").mkdir()
+            self.pick(alone)
+            self.assertIn("Move both into a folder of their own first", self.page.words)
+            self.pick(self.program("Hub/tool.deb", b"!<arch>\ndebian-binary   "))   # a package wants the password
+            self.assertEqual((self.page.tab, started), ("search", []))
+            gaming = pathlib.Path(home.name) / "gaming"
+            gaming.write_text("#!/bin/sh\necho '{\"answer\": \"no\", \"title\": \"This game\", \"text\": \"It needs Windows.\"}'\n")
+            gaming.chmod(0o755)
+            with mock.patch.object(window, "GAMING", [str(gaming), "can-run"]):
+                self.pick(self.program("Hub/Shooter/Shooter.exe"))
+                self.assertEqual((self.pills(), started), (["See how to play it", "Inspect this file"], []))
+            self.pick(self.program("Hub/zzbroken.exe", b"Not Found"))   # a download that came to nothing: named so, and nothing to run
+            self.assertEqual((self.page.tab, self.pills(), started), ("search", ["Inspect this file"], []))
+            self.assertIn("This file is damaged. Download it again.", self.words())
+            notes = self.program("Hub/notes.txt", b"words")
+            self.w.show_tab("Hub")
+            self.pick(notes)
+            self.assertEqual((self.page.tab, self.w.notice.words, self.w.notice.pill.text(), started), ("Hub", "This is not a program", "Open it", []))
+            self.w.notice.pill.click()
+            self.assertEqual(started, [("/usr/bin/valcon-open", [notes])])
+            # A client's program opens in that client's workspace, and nowhere else.
+            client = pathlib.Path(home.name) / "engagements/acme"
+            (client / "work").mkdir(parents=True)
+            (client / "scope.toml").write_text("")
+            started.clear()
+            self.pick(self.program("engagements/acme/work/Thing.exe"))
+            self.assertEqual((started, self.w.notice.words), ([("/usr/bin/valcon-client", [str(client)])], "It belongs to the client acme"))
+
+    def test_hub_shows_what_did_not_run(self):
+        """What a start said when it came to nothing stays until the program runs, or the user has it forgotten."""
+        key, started = window.windows_file.key, []
+        file = self.program("Hub/Bad/Faulty.exe")
+        bad = self.known("windows", key(file), name="Faulty <b>thing</b>", failed={
+            **progress.failed("Faulty <b>thing</b> did not start", "It needs msvcp140.dll, which is not here.", file), "time": 1000})
+        old = self.known("linux", "b" * 24, name="Tool", worked=True, failed={
+            **progress.failed(window.for_linux.CANT, "The file has changed.\x1b[31m Open it again.", "/nowhere/tool"), "time": 2000})
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            self.w.come("hub")
+            self.assertEqual([(row.name, row.words, [pill.text() for pill in row.pills]) for row in self.rows()], [
+                ("Tool", "This program can't run here. The file has changed. [31m Open it again.", ["Forget"]),   # the newest first
+                ("Faulty <b>thing</b> did not start", "It needs msvcp140.dll, which is not here.", ["Try again", "Forget"])])
+            self.rows()[1].pills[0].click()
+            self.until(lambda: started)
+            self.assertEqual(started[0][1][-4:], ["open", "--key", key(file), file])
+            # This time it runs: its start is seen, and what was said the last time goes when the program says that it is open.
+            note = progress.Progress("windows", bad.key, "Faulty thing")
+            self.addCleanup(note.end)
+            note.say("starting", way="Wine")
+            self.w.hub_refresh()
+            self.assertEqual([row.name for row in self.rows()], ["Faulty thing", "Tool", "Faulty <b>thing</b> did not start"])
+            kept = bad.known.pop("failed")
+            bad.save()
+            note.say("open", way="Wine")
+            self.w.hub_refresh()
+            self.assertEqual([(row.name, row.words) for row in self.rows()][:2], [("Faulty thing", "Open."), ("Tool", "This program can't run here. The file has changed. [31m Open it again.")])
+            note.end()
+            bad.save(failed=kept)
+        real = lambda name: [sys.executable, "-I", f"/usr/bin/{name}"]
+        with mock.patch.object(window, "WINDOWS", real("valcon-windows")), mock.patch.object(window, "LINUX", real("valcon-linux-app")):
+            self.w.picked.clear()
+            self.w.show_tab("Hub")
+            self.rows()[1].pills[1].click()   # what never ran goes with all that it left
+            self.until(lambda: len(self.rows()) == 1)
+            self.assertFalse(bad.place.exists())
+            self.rows()[0].pills[0].click()   # what ran before only loses the words
+            self.until(lambda: not self.rows())
+            self.assertEqual(window.for_linux.App(old.key).known, {"name": "Tool", "worked": True})
+
+    def test_hub_stops_a_start(self):
+        """Stop ends a start, whatever it is doing, and its line goes with it."""
+        code = ("import sys, time\nsys.path.insert(0, sys.argv[1])\nfrom valcon_apps import progress\nprogress.unwind_on_stop()\n"
+                "with progress.Progress('linux', 'c' * 24, 'Sleeper') as steps:\n    steps.say('unpacking')\n    time.sleep(60)\n")
+        sleeper = subprocess.Popen([sys.executable, "-c", code, sys.path[0]])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        with mock.patch.object(window, "LINUX", [sys.executable, "-I", "/usr/bin/valcon-linux-app"]):
+            self.w.show_tab("Hub")
+            self.assertTrue(self.w.hub_timer.isActive())
+            self.until(lambda: ("linux", "c" * 24) in self.page.rows)   # the hub sees it by itself
+            row = self.page.rows["linux", "c" * 24]
+            self.assertEqual((row.name, row.words), ("Sleeper", "Unpacking it. This is needed only once."))
+            row.pills[0].click()
+            self.assertEqual((row.pills[0].text(), row.pills[0].isEnabled()), ("Stopping", False))
+            self.until(lambda: sleeper.poll() is not None)
+            self.until(lambda: not self.page.rows)
+            self.assertEqual(self.w.notice.words, "")
+        self.w.show_tab("Discover")
+        self.assertFalse(self.w.hub_timer.isActive())   # it only looks while it is in front
+
+    def test_hub_takes_a_folder(self):
+        """The folder of a game: its one program starts, and the helpers beside it don't count. Of several programs the user says which."""
+        key, started = window.windows_file.key, []
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            game = self.program("Hub/Game/Thing.exe")
+            folder = pathlib.Path(game).parent
+            for helper in ("UnityCrashHandler64.exe", "unins000.exe", "redist/vc_redist.x64.exe", "readme.txt"):
+                self.program(f"Hub/Game/{helper}")
+            os.symlink(folder.parent, folder / "link")   # no link is followed
+            self.pick(str(folder))
+            self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(game), game]])
+            editor = self.program("Hub/Game/Editor.exe")
+            started.clear()
+            self.pick(str(folder))
+            self.assertEqual((self.page.tab, [(row.name, [pill.text() for pill in row.pills]) for row in self.rows()], started),
+                             ("choice", [("Editor.exe", ["Open"]), ("Thing.exe", ["Open"])], []))
+            self.rows()[0].pills[0].click()
+            self.until(lambda: started)
+            self.assertEqual((self.page.tab, [words[1][-4:] for words in started]), ("Hub", [["open", "--key", key(editor), editor]]))
+            deep = self.program("Hub/Deep/bin/x64/Thing.exe")   # as far as this, and no further
+            self.program("Hub/Deep/bin/x64/more/Other.exe")
+            started.clear()
+            self.pick(str(pathlib.Path(home.name) / "Hub/Deep"))
+            self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(deep), deep]])
+            self.program("Hub/Only/unins000.exe")   # a folder with nothing but a helper: then that is what was meant
+            self.program("Hub/Empty/readme.txt")
+            started.clear()
+            self.pick(str(pathlib.Path(home.name) / "Hub/Only"))
+            self.pick(str(pathlib.Path(home.name) / "Hub/Empty"))
+            self.assertEqual((len(started), self.w.notice.words), (1, "No program in this folder"))
+
+    def test_hub_reads_a_file_apart_from_the_window(self):
+        """All of a picked file is read before it starts. The window does not wait for that: it says that it is looking, and the user can drop it."""
+        import hashlib
+        key, started, go, read = window.windows_file.key, [], threading.Event(), []
+        digest, of_file = hashlib.file_digest, window.for_windows.of_file
+
+        def counted(file, *how):
+            read.append(threading.current_thread() is threading.main_thread())
+            return digest(file, *how)
+
+        def slow(path, *how, **more):
+            if threading.current_thread() is not threading.main_thread():
+                go.wait(30)
+            return of_file(path, *how, **more)
+        with self.hub(started), mock.patch.object(window.support, "ready", READY), mock.patch.object(hashlib, "file_digest", counted):
+            small = self.program("Hub/Read/Small.exe")
+            self.w.show_tab("Discover")
+            self.pick(small)
+            self.assertEqual((read, started[0][1][-4:], self.page.tab), ([False], ["open", "--key", key(small), small], "Hub"))   # read once, and not by the window
+            self.assertEqual([row.words for row in self.rows()], ["Getting ready."])   # a file that is read at once has no line about that
+            started.clear()
+            with mock.patch.object(window.for_windows, "of_file", slow):
+                large = self.program("Hub/Read/Large.exe")
+                self.w.show_tab("Discover")
+                before = threading.active_count()
+                self.w.pick(large)
+                self.w.pick(large)   # a second click while it is being read
+                self.assertEqual((list(self.w.looking), threading.active_count() - before, started), ([large], 1, []))
+                self.until(lambda: self.page.tab == "Hub" and ("file", large) in self.page.rows)   # after a moment the hub says so
+                row = self.page.rows["file", large]
+                self.assertEqual((row.name, row.words, [pill.text() for pill in row.pills]), ("Large.exe", "Looking at it.", ["Stop"]))
+                row.pills[0].click()
+                self.assertEqual((self.w.looking, ("file", large) in self.page.rows), ({}, False))
+                go.set()
+                pause(300)
+                self.assertEqual((started, self.page.tab), ([], "Hub"))   # what was dropped does not start when its reading ends
+                self.pick(large)
+                self.assertEqual([words[1][-4:] for words in started], [["open", "--key", key(large), large]])
+
+    def test_hub_takes_a_drop(self):
+        """A file that is dropped anywhere on the window is picked. Several at once are not."""
+        from PySide6.QtCore import QMimeData, QPoint, QPointF, QUrl
+        from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent
+        key, started, held = window.windows_file.key, [], []
+
+        def dragged(kind, *paths):
+            data = QMimeData()
+            data.setUrls([QUrl.fromLocalFile(path) for path in paths]) if paths else data.setText("words")
+            held.append(data)
+            at = QPoint(60, 300) if kind is QDragEnterEvent else QPointF(60, 300)
+            return kind(at, Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            one, two = self.program("Hub/One/Thing.exe"), self.program("Hub/Two/Other.exe")
+            self.w.show_tab("Hub")
+            enter = dragged(QDragEnterEvent, one)
+            self.w.dragEnterEvent(enter)
+            self.assertTrue(enter.isAccepted() and self.page.drop.over)
+            self.w.dragLeaveEvent(QDragLeaveEvent())
+            self.assertFalse(self.page.drop.over)
+            words = dragged(QDragEnterEvent)
+            self.w.dragEnterEvent(words)
+            self.assertFalse(words.isAccepted() or self.page.drop.over)
+            self.w.show_tab("Discover")   # from any page
+            self.w.dropEvent(dragged(QDropEvent, one))
+            self.until(lambda: started)
+            self.assertEqual((self.page.tab, started[0][1][-4:]), ("Hub", ["open", "--key", key(one), one]))
+            started.clear()
+            self.w.dropEvent(dragged(QDropEvent, one, two))
+            pause(100)
+            self.assertEqual((started, self.w.notice.words), ([], "One at a time"))
+
+    def test_hub_fits_and_rests(self):
+        """Its lines keep their buttons inside at every size, and nothing is painted while nothing changes."""
+        key, started = window.windows_file.key, []
+        file = self.program("Hub/Size/Faulty.exe")
+        self.known("windows", key(file), name="Faulty", failed=progress.failed("Faulty did not start", "It needs msvcp140.dll, which is not here. " * 3, file))
+        mine = self.known("windows", "d" * 24, name="Mine", worked=True, alone=True)
+        note = progress.Progress("windows", mine.key, "Mine \u202e\x1b[31m" + "long " * 40)
+        note.say("proton", part=.3)
+        self.addCleanup(note.end)
+        with self.hub(started), mock.patch.object(window.support, "ready", READY):
+            type(self.w).read_installed(self.w)
+            self.w.show_tab("Hub")
+            self.assertEqual(("Mine" in self.cards(), "Windows support" in self.cards(), len(self.rows())), (True, False, 2))   # what runs them is no program of the user's
+            self.assertFalse([c for row in self.rows() for c in row.name + row.words if not c.isprintable()])
+            for w, h in ((620, 480), (900, 700), (1920, 1080), (1130, 800)):
+                self.w.resize(look.px(w), look.px(h))
+                pause(60)
+                for row in self.rows():
+                    self.assertTrue(all(row.rect().contains(pill.geometry()) for pill in row.pills), (w, h, row.name))
+                    self.assertGreater(row.room, look.px(62 + 120), (w, h, row.name))   # and its words have room
+                for pill in (self.page.drop.file, self.page.drop.folder):
+                    self.assertTrue(self.page.drop.rect().contains(pill.geometry()), (w, h, pill.text()))
+            painted = []
+
+            def quiet():
+                painted.clear()
+                pause(1300)   # the hub looks once a second
+                return not painted
+            with mock.patch.object(look, "brush", lambda widget: painted.append(widget) or QPainter(widget)):
+                self.until(quiet, 15)
+            self.shot("hub")
 
 
 class TestPictures(unittest.TestCase):

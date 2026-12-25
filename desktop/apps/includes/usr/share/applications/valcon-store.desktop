@@ -10,4 +10,9 @@ MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;
 InitialPreference=0
 Icon=valcon-store
 Categories=Qt;System;PackageManager;
-Keywords=app;apps;store;shop;install;remove;uninstall;download;software;program;package;update;flathub;flatpak;debian;add or remove programs;chrome;browser;office;word;excel;powerpoint;outlook;calendar;alarm;clock;timer;notes;paint;photos;voice recorder;teams;zoom;whatsapp;app store;valcon store;
+Keywords=app;apps;store;shop;install;remove;uninstall;download;software;program;package;update;flathub;flatpak;debian;add or remove programs;chrome;browser;office;word;excel;powerpoint;outlook;calendar;alarm;clock;timer;notes;paint;photos;voice recorder;teams;zoom;whatsapp;app store;valcon store;hub;exe;msi;appimage;wine;proton;
+Actions=hub;
+
+[Desktop Action hub]
+Name=Hub
+Exec=/usr/bin/valcon-store --hub

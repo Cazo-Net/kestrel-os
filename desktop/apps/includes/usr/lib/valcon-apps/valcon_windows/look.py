@@ -1,6 +1,5 @@
 """What a file for Windows is, by its content and not by its name. The file is only read, and all of it is hostile."""
 import functools
-import hashlib
 import os
 import pathlib
 import re
@@ -24,12 +23,13 @@ def read(path, size):
 
 def key(path):
     """The same program is known again after it was moved or renamed. All of the file counts, or another one that begins like it would open in its place."""
-    about = os.stat(path)
-    return whole(os.path.abspath(path), about.st_dev, about.st_ino, about.st_size, about.st_mtime_ns, about.st_ctime_ns)
+    about = os.stat(path)   # a file that was read in this process and has not changed since is not read once more, by whichever path it is named
+    return whole(os.path.realpath(path), about.st_dev, about.st_ino, about.st_size, about.st_mtime_ns, about.st_ctime_ns)
 
 
 @functools.lru_cache(20)
 def whole(path, *_state):
+    import hashlib   # here and in old_key(), because it takes 4 ms, and to say what a file is takes no key
     with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
         if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
             raise OSError("not a file")
@@ -38,6 +38,7 @@ def whole(path, *_state):
 
 def old_key(path):
     """How Valcon knew a program before, so that what is installed is found once more."""
+    import hashlib
     start, size = read(path, 1 << 20)
     return hashlib.sha256(start + str(size).encode()).hexdigest()[:24]
 
@@ -68,6 +69,11 @@ def look(path):
         return {**facts, "stop": "It is a driver, and drivers for Windows work only in Windows."}
     facts["bits"], facts["console"] = 32 if machine == 0x14C else 64, subsystem == 3
     return facts
+
+
+def clean(text, limit=60):
+    """A name that a program gave itself, for people to read."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[:limit].strip()
 
 
 def same_name(title):

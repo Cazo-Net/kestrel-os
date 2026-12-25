@@ -6,6 +6,8 @@
     valcon-windows open --key KEY ...           the same two, but only if it is still the file that the store showed
     valcon-windows start APP NUMBER             run a program that an installer has added
     valcon-windows open|start --with WHAT ...   the same, from now on with "wine" or "proton", or "best": Valcon chooses
+    valcon-windows stop APP                     end an app, whatever its start is doing
+    valcon-windows forget APP                   forget that an app did not run; one that never ran is deleted
     valcon-windows list                         what is here
     valcon-windows add                          get Windows support
     valcon-windows remove APP | --all           delete an app, or Windows support with all apps
@@ -15,7 +17,7 @@ import sys
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
 
-from valcon_apps import addon
+from valcon_apps import addon, progress
 from valcon_windows import apps, support
 
 
@@ -39,6 +41,16 @@ def work(job):
     return 0
 
 
+def short(job, done):
+    """Do something small, and say in a sentence how it went."""
+    try:
+        print(done.format(job()))
+    except (addon.Problem, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(words):
     shown, choice = "", None
     if words[:1] in (["open"], ["start"]) and words[1:2] == ["--with"] and len(words) > 3 and words[2] in apps.CHOICES:
@@ -56,6 +68,10 @@ def main(words):
             for app in apps.apps():
                 print(app.key, app.name, app.known.get("way", ""), sep="\t")
             return 0
+        case ["stop", key]:
+            return short(lambda: apps.stop(key), "{} was stopped.")
+        case ["forget", key]:
+            return short(lambda: apps.forget(key), "{} is forgotten.")
         case ["open", *how, path] if how in ([], ["--with-folder"]):
             job = lambda: apps.open_file(path, bool(how), key=shown, choice=choice)
         case ["open", "--update", key, path]:
@@ -65,10 +81,13 @@ def main(words):
         case _:
             print(__doc__.strip(), file=sys.stderr)
             return 2
+    progress.unwind_on_stop()
     try:
         return job()
     except (addon.Problem, OSError) as error:
-        apps.tell("This program can't run here", str(error))
+        if progress.stopped():   # the user ended it, and that is no failure
+            return 0
+        apps.tell(apps.CANT, str(error))
         return 1
 
 

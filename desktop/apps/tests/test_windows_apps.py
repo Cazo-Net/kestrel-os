@@ -8,13 +8,16 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import zipfile
 import zlib
@@ -27,6 +30,7 @@ os.environ.pop("XDG_DATA_HOME", None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
+from valcon_apps import addon, progress
 from valcon_apps.addon import Problem
 from valcon_windows import apps, guard, inside, look, seal, support
 
@@ -73,7 +77,7 @@ if "saves" in name:
     for place in ("Desktop/picture.png", "Desktop/x.ini", "Desktop/Trip/day 1/photo.png", "Desktop/Tools/a.url"):
         (drive / "users/windows" / place).parent.mkdir(parents=True, exist_ok=True)
         (drive / "users/windows" / place).write_text("x")
-if "link" in name:
+if "link." in name:   # not "links.exe": its start has no stand-in for xdg-open, and a real browser would write into the home that the next test empties
     for asked in [subprocess.Popen(["xdg-open", "https://example.com/a?b=1"]) for n in range(20)]: asked.wait()
     print(sorted(os.listdir("/usr/share/fonts")), file=(home / "Files/fonts").open("w"))
 if "trap" in name:
@@ -92,6 +96,8 @@ if "links" in name:
     (home / "Files/good").symlink_to("hello")
 if "slow" in name:
     time.sleep(4)
+if "long" in name:
+    time.sleep(60)
 if "attack" in name:
     said = {}
     def attempt(what, job):
@@ -148,14 +154,15 @@ class Base(unittest.TestCase):
     def setUp(self):
         for entry in HOME.iterdir():
             subprocess.run(["rm", "-rf", "--", str(entry)], check=True)
+        shutil.rmtree(progress.place(), ignore_errors=True)   # the notes of the starts of the test before
         self.downloads = HOME / "Downloads"
         self.downloads.mkdir()
         self.told = []
         patch = mock.patch.object(apps, "tell", lambda title, text="", icon="": self.told.append((title, text)))
         patch.start()
         self.addCleanup(patch.stop)
-        ask = apps.with_proton   # the question whether to get it would wait for an answer
-        patch = mock.patch.object(apps, "with_proton", lambda app, title, text: ask(app, title, text) if support.ready(proton=True) else self.told.append((title, text)))
+        ask = self.with_proton = apps.with_proton   # without it, Proton would be fetched from the network, or a question would wait for an answer
+        patch = mock.patch.object(apps, "with_proton", lambda app, lock, title, text: ask(app, lock, title, text) if support.ready(proton=True) else self.told.append((title, text)))
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -495,6 +502,302 @@ class TestInside(unittest.TestCase):
         self.assertEqual(len(inside.FONT_LISTS), 2)
 
 
+class TestProgress(Base):
+    """What a start says about itself while it runs, and how little of it the one who reads it believes."""
+    KEY = "a" * 24
+
+    def setUp(self):
+        super().setUp()
+        self.place = pathlib.Path(progress.place())
+
+    def note(self, called=None, **changes):
+        """A note as a start in this very process writes it, with something changed."""
+        about = {"side": "windows", "key": self.KEY, "name": "7-Zip", "step": "starting", "part": None, "way": "Wine",
+                 "pid": os.getpid(), "born": progress.born(os.getpid()), "time": time.time(), **changes}
+        self.place.mkdir(mode=0o700, exist_ok=True)
+        path = self.place / (called or f"{about['side']}-{about['key']}-{about['pid']}.json")
+        path.write_text(json.dumps(about))
+        return path
+
+    def launcher(self, body, side="windows"):
+        """Another process that says a step, and then does what the body says."""
+        code = f"import os, signal, sys, time; sys.path.insert(0, {str(pathlib.Path(apps.__file__).parents[1])!r}); from valcon_apps import progress\n" \
+               f"steps = progress.Progress({side!r}, {self.KEY!r}, '7-Zip')\n{body}"
+        child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertEqual(child.stdout.readline(), "ready\n")
+        return child
+
+    def test_a_start_says_its_steps(self):
+        with progress.Progress("windows", self.KEY, "7-Zip") as steps:
+            self.assertEqual((progress.running(), self.place.exists()), ([], False))   # nothing is written before the first step
+            steps.say("starting", way="Wine")
+            (note,) = progress.running()
+            self.assertEqual(note, {"side": "windows", "key": self.KEY, "name": "7-Zip", "step": "starting", "part": None, "way": "Wine",
+                                    "pid": os.getpid(), "born": progress.born(os.getpid()), "time": note["time"]})
+            self.assertAlmostEqual(note["time"], time.time(), delta=60)
+            self.assertEqual((stat.S_IMODE(self.place.stat().st_mode), [(path.name, stat.S_IMODE(path.stat().st_mode)) for path in self.place.iterdir()]),
+                             (0o700, [(f"windows-{self.KEY}-{os.getpid()}.json", 0o600)]))
+            self.assertEqual(progress.words(note), ("7-Zip", "Starting it with Wine."))
+            steps.name = "7-Zip 24"   # the program has said its own name meanwhile
+            steps.say("open", way="Wine")
+            self.assertEqual(progress.words(progress.running()[0]), ("7-Zip 24", "Open."))
+        self.assertEqual((progress.running(), list(self.place.iterdir())), ([], []))
+        steps.say("starting")   # it has ended, and says nothing more
+        steps.end()
+        self.assertEqual(list(self.place.iterdir()), [])
+        for error in (ZeroDivisionError, SystemExit, KeyboardInterrupt):   # however it ends
+            with self.assertRaises(error), progress.Progress("linux", self.KEY, "x") as steps:
+                steps.say("unpacking")
+                self.assertEqual(len(progress.running()), 1)
+                raise error
+            self.assertEqual(list(self.place.iterdir()), [])
+
+    def test_a_download_does_not_write_all_the_time(self):
+        clock, written, put = [1000.0], [], progress.put
+        fake = types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: 5000 + clock[0])
+        with mock.patch.object(progress, "time", fake), mock.patch.object(progress, "put", lambda *about: (written.append(about[1]), put(*about))), \
+                progress.Progress("windows", self.KEY, "7-Zip") as steps:
+            steps.say("proton")
+            for piece in range(1, 641):   # 64 pieces in a second, for ten seconds
+                clock[0] += 1 / 64
+                steps.say("proton", piece / 640)
+            self.assertEqual(len(written), 41)   # four in a second
+            note = progress.running()[0]
+            self.assertEqual((note["part"], note["time"], progress.words(note)[1]), (1.0, 6000.0, f"Getting Proton, {support.PROTON_MB} MB. This is needed only once."))
+            for part, kept in ((.5, .5), (7, 1.0), (-1, 0.0), (1e400, 1.0), ("half", None), (.25, .25), (float("nan"), None), (.123456, .123), ([], None)):
+                clock[0] += 1
+                steps.say("proton", part)
+                self.assertEqual(progress.running()[0]["part"], kept)
+            clock[0] += 1
+            steps.say("proton", None)   # the same as before, so nothing is written
+            steps.say("starting", way="Proton")
+            self.assertEqual((len(written), progress.running()[0]["time"], progress.running()[0]["part"]), (51, 6020.0, None))
+
+    def test_a_download_is_heard(self):
+        heard = []
+        with addon.telling(heard.append):
+            addon.tell(.5, "Downloading")
+            with addon.span(.5, 1), addon.telling(lambda share: heard.append(-share)):
+                addon.tell(.5, "Unpacking")
+            addon.tell(1, "Unpacking")
+        addon.tell(.3, "Downloading")
+        self.assertEqual(heard, [.5, -.75, 1])
+
+    def test_nothing_it_is_told_stops_a_start(self):
+        for side, key in (("windows", "x"), ("mac", self.KEY), ("windows", None), (None, self.KEY), ("linux", "A" * 24), ("linux", "../" * 8), ("linux", self.KEY + "\n")):
+            with progress.Progress(side, key, "x") as steps:
+                steps.say("starting")
+        self.assertFalse(self.place.exists())
+        with progress.Progress("windows", self.KEY, "x") as steps:
+            for step in ("dancing", "", None, 7, ["starting"]):
+                steps.say(step)
+            self.assertFalse(self.place.exists())
+            steps.say("starting", way="Vodka")
+            self.assertEqual(progress.running()[0]["way"], "")
+            steps.name = None
+            steps.say("open", way=7)
+            self.assertEqual(progress.words(progress.running()[0]), ("None", "Open."))
+        progress.SILENT.say("starting")
+        progress.SILENT.end()
+        self.assertEqual(list(self.place.iterdir()), [])
+
+    def test_a_place_that_can_not_be_written(self):
+        """The start goes on without its notes."""
+        def start():
+            with progress.Progress("windows", self.KEY, "x") as steps:
+                steps.say("starting", way="Wine")
+                steps.say("open", way="Wine")
+                return progress.running()
+        for name in ("other", "linked", "taken", "shut", "closed/valcon-run"):
+            (HOME / name).mkdir(parents=True)
+        (HOME / "file").write_text("x")
+        (HOME / "linked/valcon-run").symlink_to(HOME / "other")
+        (HOME / "taken/valcon-run").write_text("x")
+        for name in ("shut", "closed/valcon-run"):
+            (HOME / name).chmod(0o500)
+            self.addCleanup((HOME / name).chmod, 0o700)
+        for place in ("missing", "file", "linked", "taken", "shut", "closed", "/dev/null", "/proc/1"):
+            with self.subTest(place=place), mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(HOME / place)):
+                self.assertEqual((start(), progress.stop("windows", self.KEY), progress.ended("windows", self.KEY, 0)), ([], None, True))
+        self.assertEqual((list((HOME / "other").iterdir()), (HOME / "taken/valcon-run").read_text()), ([], "x"))   # and no link is followed
+        with mock.patch.dict(os.environ):
+            del os.environ["XDG_RUNTIME_DIR"]   # then it is where the system has it for this user
+            self.assertEqual((len(start()), progress.place()), (1, f"/run/user/{os.getuid()}/valcon-run"))
+
+    def test_a_note_is_whole_or_the_one_before(self):
+        with progress.Progress("windows", self.KEY, "x") as steps:
+            steps.say("starting", way="Wine")
+            with mock.patch.object(os, "write", return_value=5):   # the disk is full
+                steps.say("net")
+            self.assertEqual([note["step"] for note in progress.running()], ["starting"])
+            with mock.patch.object(os, "write", side_effect=OSError(28, "No space left on device")):
+                steps.say("again", way="Proton")
+            self.assertEqual(([note["step"] for note in progress.running()], len(list(self.place.iterdir()))), (["starting"], 2))
+            steps.say("open", way="Proton")
+            self.assertEqual([note["step"] for note in progress.running()], ["open"])
+        self.assertEqual(list(self.place.iterdir()), [])   # and the half one is gone too
+
+    def test_a_reader_believes_nothing(self):
+        me, mine = os.getpid(), progress.born(os.getpid())
+        with subprocess.Popen(["true"]) as over:
+            pass
+        # No running start can be behind these, so they go.
+        for why, changes in (("its process has ended", {"pid": over.pid}), ("another process has its number now", {"born": mine + 1}), ("born", {"born": str(mine)}),
+                             ("born", {"born": mine + .5}), ("born", {"born": None}), ("born", {"born": -1}), ("born", {"born": True}), ("pid", {"pid": str(me)}),
+                             ("pid", {"pid": True}), ("pid", {"pid": 0}), ("pid", {"pid": -me}), ("pid", {"pid": 1 << 22}), ("pid", {"pid": float(me)}),
+                             ("the name says another side", {"side": "linux", "called": f"windows-{self.KEY}-{me}.json"}), ("no side", {"side": "mac"}),
+                             ("the name says another program", {"key": "b" * 24, "called": f"windows-{self.KEY}-{me}.json"}), ("no key", {"key": "B" * 24}),
+                             ("the name says another process", {"called": f"windows-{self.KEY}-{over.pid}.json"}), ("no name", {"called": "x.json"}),
+                             ("more in the name", {"called": f"windows-{self.KEY}-{me}-1.json"}), ("more in the name", {"called": f"windows-{self.KEY}-0{me}.json"})):
+            with self.subTest(why=why, changes=changes):
+                path = self.note(**changes)
+                self.assertEqual((progress.running(), path.exists()), ([], False))
+        for why, text in (("empty", b""), ("cut off", b'{"side": "windows", "key"'), ("a list", b"[]"), ("nothing", b"null"), ("text", b'"windows"'), ("no letters", b"\xff\xfe\x00"),
+                          ("very deep", b"[" * 4000), ("too large", self.note().read_bytes().ljust(progress.LARGEST + 1)), ("far too large", bytes(1 << 20))):
+            with self.subTest(why=why):
+                path = self.note()
+                path.write_bytes(text)
+                self.assertEqual((progress.running(), path.exists()), ([], False))
+        # A start may be behind these, perhaps one of a newer Valcon: they stay, and are not shown.
+        for changes in ({"step": "dancing"}, {"step": 7}, {"step": None}, {"step": ["starting"]}, {"way": "Vodka"}, {"way": None}, {"way": 1}, {"part": "half"}, {"part": 2}, {"part": -.1},
+                        {"part": True}, {"part": float("nan")}, {"part": [.5]}, {"name": 7}, {"name": None}, {"name": ["7-Zip"]}, {"time": "now"}, {"time": -1}, {"time": float("nan")},
+                        {"time": float("inf")}, {"time": 1e12}, {"time": True}, {"time": None}):
+            with self.subTest(changes=changes):
+                path = self.note(**changes)
+                self.assertEqual((progress.running(), path.exists()), ([], True))
+        # And these are right.
+        for changes in ({"part": 0}, {"part": 1}, {"part": .5}, {"way": ""}, {"way": "Proton"}, {"time": 0}, {"more": "of a newer Valcon"}, {"step": "open"}):
+            with self.subTest(changes=changes):
+                (note,) = (self.note(**changes), progress.running())[1]
+                self.assertEqual(note, {"side": "windows", "key": self.KEY, "name": "7-Zip", "step": "starting", "part": None, "way": "Wine", "pid": me, "born": mine,
+                                        "time": note["time"], **{word: value for word, value in changes.items() if word != "more"}})
+        path = self.note()
+        path.write_bytes(path.read_bytes().ljust(progress.LARGEST))
+        self.assertEqual(len(progress.running()), 1)
+
+    def test_a_reader_follows_no_link_and_waits_for_nothing(self):
+        real, elsewhere = self.note(), HOME / "note.json"
+        elsewhere.write_bytes(real.read_bytes())
+        real.unlink()
+        real.symlink_to(elsewhere)
+        self.assertEqual((progress.running(), real.is_symlink(), json.loads(elsewhere.read_text())["step"]), ([], False, "starting"))
+        os.mkfifo(real)
+        self.assertEqual((progress.running(), real.exists()), ([], False))
+        real.mkdir()
+        (real / "inside").touch()
+        self.assertEqual((progress.running(), (real / "inside").exists()), ([], True))
+        # What is no note is left alone, except half a note that nobody finishes any more.
+        (self.place / "words.txt").write_text("x")
+        fresh, old = self.place / f"linux-{self.KEY}-1.json.new", self.place / f"linux-{self.KEY}-2.json.new"
+        for path in (fresh, old):
+            path.write_text("{")
+        os.utime(old, (time.time() - 3600,) * 2)
+        self.assertEqual((progress.running(), sorted(path.name for path in self.place.iterdir())), ([], sorted([real.name, "words.txt", fresh.name])))
+        # A whole folder of them is not read to the end.
+        shutil.rmtree(self.place)
+        for number in range(progress.MOST + 5):
+            self.note(key=f"{number:024x}")
+        self.assertEqual(len(progress.running()), progress.MOST)
+
+    def test_a_name_from_outside_is_cleaned(self):
+        self.note(name="7-Zip\x1b[31m\u202e\u200f\nfor\tyou\x00\ud83d " + "x" * 100)
+        (note,) = progress.running()
+        self.assertEqual((note["name"], progress.words(note)[0]), (("7-Zip [31m for you " + "x" * 100)[:60],) * 2)
+        self.note(name=" \n\x00 ")
+        self.assertEqual(progress.words(progress.running()[0]), ("App", "Starting it with Wine."))
+        self.assertEqual(progress.words({"name": "a\x1b]0;b\x07\nc", "step": "open"}), ("a ]0;b c", "Open."))
+
+    def test_the_oldest_first_and_only_the_living(self):
+        with subprocess.Popen(["sleep", "60"]) as other:
+            self.note(key="b" * 24)
+            later = self.note(pid=other.pid, born=progress.born(other.pid))
+            self.assertEqual([(note["pid"], note["key"]) for note in progress.running()], [(os.getpid(), "b" * 24), (other.pid, self.KEY)])
+            other.kill()
+            os.waitid(os.P_PID, other.pid, os.WEXITED | os.WNOWAIT)   # it has ended, and nobody has asked yet how
+            self.assertEqual(([note["pid"] for note in progress.running()], later.exists(), progress.born(other.pid)), ([os.getpid()], False, None))
+
+    def test_words(self):
+        for step in progress.STEPS:
+            for way in progress.WAYS:
+                title, text = progress.words({"name": "7-Zip", "step": step, "way": way})
+                self.assertEqual((title, text[-1], "!" in text, "{" in text, "\n" in text, text[0].isupper()), ("7-Zip", ".", False, False, False, True), text)
+        said = {(step, way): progress.words({"name": "7-Zip", "step": step, "way": way})[1] for step, way in (("proton", ""), ("starting", "Wine"), ("starting", "Proton"),
+                                                                                                                   ("starting", ""), ("again", "Proton"), ("open", "Wine"), ("support", ""))}
+        self.assertEqual(said, {("proton", ""): f"Getting Proton, {support.PROTON_MB} MB. This is needed only once.", ("starting", "Wine"): "Starting it with Wine.",
+                                ("starting", "Proton"): "Starting it with Proton.", ("starting", ""): "Starting it.", ("again", "Proton"): "It did not run in Wine. Trying it with Proton.",
+                                ("open", "Wine"): "Open.", ("support", ""): f"Getting Windows support, {support.DOWNLOAD_MB} MB. This is needed only once."})
+        for odd in ({}, {"step": "dancing"}, {"step": None, "name": None}, {"step": ["open"], "way": ["Wine"]}):
+            self.assertEqual(progress.words(odd)[1], "")
+        self.assertEqual(progress.words({"step": "starting", "way": "Vodka"}), ("App", "Starting it."))
+
+    def test_one_form_of_key_on_both_sides(self):
+        from valcon_linux import apps as linux
+        for key in ("a" * 24, "0123456789abcdef01234567", "A" * 24, "a" * 23, "a" * 25, "g" * 24, "a" * 23 + "\n", "a" * 24 + "\n", "\uff10" * 24, "", " " * 24, "../" * 8):
+            good = []
+            for side in (apps, linux):
+                try:
+                    good.append(bool(side.App(key)))
+                except Problem:
+                    good.append(False)
+            self.assertEqual(good, [progress.is_key(key)] * 2, key)
+        self.assertEqual([progress.is_key(key) for key in (None, 7, b"a" * 24, ["a"] * 24)], [False] * 4)
+
+    def test_what_is_kept_of_a_failure(self):
+        kept = progress.failed("7-Zip\ndid not start\x1b[0m", "It needs help.dll,\twhich is not here. " + "x" * 500, pathlib.Path("/home/a/7z.exe"))
+        self.assertEqual((kept["title"], kept["text"], kept["file"], type(kept["time"])), ("7-Zip did not start [0m", ("It needs help.dll, which is not here. " + "x" * 500)[:400], "/home/a/7z.exe", int))
+        self.assertAlmostEqual(kept["time"], time.time(), delta=60)
+        self.assertEqual((progress.failure({"failed": kept}), progress.failed("a", "b")["file"]), (kept, ""))
+        self.assertEqual(json.loads(json.dumps(kept)), kept)
+        self.assertEqual(progress.failure({"failed": {**kept, "title": "a\u202eb\nc", "more": 1}}), {**kept, "title": "a b c"})
+        for odd in (None, [], {}, {"failed": None}, {"failed": "words"}, {"failed": {}}, {"failed": {**kept, "title": 7}}, {"failed": {**kept, "text": None}}, {"failed": {**kept, "time": "now"}},
+                    {"failed": {**kept, "time": -1}}, {"failed": {**kept, "time": True}}, {"failed": {**kept, "time": float("nan")}}, {"failed": {**kept, "file": 7}},
+                    {"failed": {**kept, "file": "x" * 5000}}, {"failed": [kept]}):
+            self.assertIsNone(progress.failure(odd), odd)
+
+    def test_stop_lets_a_start_tidy_up(self):
+        body = "progress.unwind_on_stop()\nwith steps:\n    steps.say('preparing')\n" \
+               "    try:\n        print('ready', flush=True)\n        time.sleep(60)\n    finally: print('tidied', progress.stopped(), flush=True)\n"
+        self.assertEqual((progress.stop("windows", self.KEY), progress.ended("windows", self.KEY, 0), progress.stopped()), (None, True, False))
+        one, two = self.launcher(body), self.launcher(body)   # the same program twice, as one for Linux may run
+        self.assertEqual(([note["step"] for note in progress.running()], progress.ended("windows", self.KEY, 0), progress.stop("linux", self.KEY)), (["preparing"] * 2, False, None))
+        self.assertIs(progress.stop("windows", self.KEY), True)
+        self.assertEqual(list(self.place.iterdir()), [])   # each took its own note away
+        self.assertEqual([(child.wait(), child.stdout.read()) for child in (one, two)], [(0, "tidied True\n")] * 2)
+        self.assertEqual((progress.stop("windows", self.KEY), progress.ended("windows", self.KEY, 0)), (None, True))
+
+    def test_stop_ends_one_that_does_not_listen(self):
+        child = self.launcher("signal.signal(signal.SIGTERM, signal.SIG_IGN); steps.say('starting'); print('ready', flush=True); time.sleep(60)")
+        self.assertIs(progress.stop("windows", self.KEY, patience=.2), True)
+        self.assertEqual((child.wait(), len(list(self.place.iterdir())), progress.running(), list(self.place.iterdir())), (-signal.SIGKILL, 1, [], []))
+
+    def test_the_second_order_to_end_does_not_cut_the_tidying_short(self):
+        flag = HOME / "flag"
+        child = self.launcher(f"progress.unwind_on_stop(); steps.say('starting'); print('ready', flush=True)\ntry: time.sleep(60)\nfinally:\n    print('tidying', flush=True)\n"
+                              f"    while not os.path.exists({str(flag)!r}): time.sleep(.01)\n    steps.end(); print('tidied', flush=True)")
+        child.send_signal(signal.SIGTERM)
+        self.assertEqual(child.stdout.readline(), "tidying\n")
+        child.send_signal(signal.SIGTERM)
+        flag.touch()
+        self.assertEqual((child.stdout.readline(), child.wait(), list(self.place.iterdir())), ("tidied\n", 0, []))
+
+    def test_stop_ends_nothing_that_is_not_surely_the_start(self):
+        with subprocess.Popen(["sleep", "60"]) as other:
+            real = progress.born(other.pid)
+            self.note(pid=other.pid, born=real + 1)   # another process has got the number of a start that is over
+            mine = self.note()   # and this one names the very process that asks
+            self.assertEqual((progress.stop("windows", self.KEY, patience=0), other.poll(), progress.ended("windows", self.KEY, 0)), (None, None, True))
+            mine.unlink()
+            self.note(pid=other.pid, born=real)
+            answers = iter((real, real + 1))   # and here it gets the number between the look at the note and the order to end
+            with mock.patch.object(progress, "born", lambda pid: next(answers)):
+                self.assertIsNone(progress.stop("windows", self.KEY, patience=0))
+            self.assertIsNone(other.poll())
+            other.kill()
+
+
 class TestDownloads(Base):
     def test_one_that_was_cut_off_goes_away(self):
         code = f"import sys, time; sys.path.insert(0, {str(pathlib.Path(apps.__file__).parents[1])!r}); from valcon_windows import support\n" \
@@ -587,6 +890,7 @@ class TestSeal(Base):
         self.told.clear()
         apps.open_file(self.file("quiet.exe"))
         self.assertEqual([title for title, *_ in self.told], ["Trying quiet with Proton", "quiet closed again"])
+        self.assertEqual((self.told[-1][1], progress.failure(apps.of_file(self.file("quiet.exe")).known)["text"]), (apps.BOTH, apps.BOTH))   # the words are about both
         apps.remove_all()
         self.assertFalse(support.PLACE.exists())
 
@@ -602,6 +906,7 @@ class TestSeal(Base):
         self.told.clear()
         apps.start(app.key, 0)
         self.assertEqual([title for title, *_ in self.told], ["Good Tool 1.0 did not start"])   # and it is not tried with Proton against the user's word
+        self.assertNotIn("Proton", self.told[0][1])   # nor do the words speak of what had no try
         apps.choose(app.key, "best")   # only the user had chosen Proton, so Valcon begins with Wine again, and finds out by itself
         app = apps.of_file(path)
         self.assertEqual((app.proton_next(), list(app.offers())), (False, ["proton"]))
@@ -949,6 +1254,188 @@ class TestSeal(Base):
         apps.App(apps.look.key(path)).remove()
         self.assertFalse(first.is_alive())
         self.assertFalse(apps.of_file(path).place.exists())
+
+    def steps(self):
+        """Every step that a start says from here on, each once, with what runs the program."""
+        said, put = [], progress.put
+
+        def heard(at, name, data):
+            now = json.loads(data)["step"], json.loads(data)["way"]
+            if said[-1:] != [now]:
+                said.append(now)
+            put(at, name, data)
+        patch = mock.patch.object(progress, "put", heard)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return said
+
+    def at_step(self, key, *steps):
+        """Wait until a start of this app says one of these steps. Returns its note."""
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            if found := [note for note in progress.running() if note["key"] == key and note["step"] in steps]:
+                return found[0]
+            time.sleep(.05)
+        self.fail(f"no start at {steps}: {progress.running()}")
+
+    def test_a_start_says_what_it_does(self):
+        said = self.steps()
+        apps.open_file(path := self.file("good setup.exe", product="Good Paint 1.0"))
+        self.assertEqual((said, progress.running()), ([("preparing", ""), ("starting", "Wine")], []))
+        said.clear()
+        apps.start(apps.of_file(path).key, 1)   # its own small Windows is there already
+        self.assertEqual((said, progress.running()), ([("starting", "Wine")], []))
+        self.add_proton()
+        said.clear()
+        apps.open_file(self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3))
+        self.assertEqual((said, progress.running()), ([("preparing", ""), ("starting", "Wine"), ("preparing", ""), ("again", "Proton"), ("open", "Proton")], []))
+
+    def test_proton_comes_by_itself(self):
+        """Nobody is asked: it is fetched and the program opens. What is said meanwhile is how far the download is."""
+        path, seen = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3), []
+
+        def fetch():
+            addon.tell(.5, "Downloading")
+            seen.extend(progress.running())
+            with mock.patch.object(addon, "_waits", True):   # the connection is gone for a while, and the download waits for it
+                addon.tell(.5, "Waiting for the connection")
+                seen.extend(progress.running())
+            addon.tell(.6, "Downloading")
+            self.add_proton()
+        said = self.steps()
+        with mock.patch.object(apps, "with_proton", self.with_proton), mock.patch.object(support, "metered", return_value=False), \
+                mock.patch.object(apps, "wanted") as asked, mock.patch.object(support, "add_proton", fetch), mock.patch.object(progress, "PAUSE", 0):
+            apps.open_file(path)
+        asked.assert_not_called()
+        self.assertEqual(said, [("preparing", ""), ("starting", "Wine"), ("proton", ""), ("waiting", ""), ("proton", ""), ("preparing", ""), ("again", "Proton"),
+                                ("open", "Proton")])
+        note, waits = seen
+        self.assertEqual((note["step"], note["part"], progress.words(note)), ("proton", .5, ("Good Tool 1.0", f"Getting Proton, {support.PROTON_MB} MB. This is needed only once.")))
+        self.assertEqual((waits["step"], waits["part"], progress.words(waits)[1]), ("waiting", .5, "Waiting for the connection to the internet. The download goes on by itself."))
+        app = apps.of_file(path)
+        self.assertEqual((app.known["way"], progress.failure(app.known), [title for title, *_ in self.told], progress.running(), [a.key for a in apps.apps(failed=True)]),
+                         ("Proton", None, ["Getting Proton for Good Tool 1.0"], [], [app.key]))
+
+    def test_proton_where_data_is_limited(self):
+        """There the user is asked first. Without a yes nothing is fetched, and Matjon keeps what was said."""
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        said = self.steps()
+        with mock.patch.object(apps, "with_proton", self.with_proton), mock.patch.object(support, "metered", return_value=True), \
+                mock.patch.object(apps, "wanted", return_value=False) as asked, mock.patch.object(support, "add_proton", side_effect=self.add_proton) as get:
+            apps.open_file(path)
+            asked.assert_called_once()
+            get.assert_not_called()
+            app = apps.of_file(path)
+            kept = progress.failure(app.known)
+            self.assertEqual(said, [("preparing", ""), ("starting", "Wine"), ("asking", "")])
+            self.assertEqual((kept["title"], kept["file"], app.known["proton"], app.home.exists(), self.told), ("Good Tool 1.0 did not start", str(path), True, False, []))
+            self.assertIn("Proton is another way to run it", kept["text"])
+            self.assertEqual((apps.apps(), [a.key for a in apps.apps(failed=True)], progress.running()), ([], [app.key], []))
+            asked.return_value = True
+            apps.open_file(path)
+            get.assert_called_once()
+        app = apps.of_file(path)   # it ran, so what went wrong before is over
+        self.assertEqual((app.known["way"], progress.failure(app.known), [a.key for a in apps.apps(failed=True)]), ("Proton", None, [app.key]))
+
+    def test_proton_that_can_not_be_fetched(self):
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        with mock.patch.object(apps, "with_proton", self.with_proton), mock.patch.object(support, "metered", return_value=False), \
+                mock.patch.object(support, "add_proton", side_effect=Problem("The download was cut off. Check your connection and try again.")):
+            apps.open_file(path)
+        app = apps.of_file(path)
+        kept = progress.failure(app.known)
+        self.assertEqual(([title for title, *_ in self.told], kept["title"], kept["file"], app.home.exists(), progress.running()),
+                         (["Getting Proton for Good Tool 1.0", "Proton could not be fetched"], "Proton could not be fetched", str(path), False, []))
+        self.assertIn("The download was cut off.", kept["text"])
+        self.add_proton()   # the next time it is there: nothing holds the app, and what was kept goes
+        apps.open_file(path)
+        self.assertEqual((apps.of_file(path).known["way"], progress.failure(apps.of_file(path).known)), ("Proton", None))
+        apps.of_file(path).remove()
+        self.assertEqual(apps.apps(failed=True), [])
+
+    def test_what_did_not_run_is_kept_for_the_store(self):
+        path = self.file("lonely.exe", product="Lonely 1.0")
+        apps.open_file(path)
+        app = apps.of_file(path)
+        kept = progress.failure(app.known)
+        self.assertEqual((kept["title"], kept["text"], kept["file"]), self.told[0] + (str(path),))
+        self.assertEqual((kept["title"], apps.apps(), [(a.key, a.name) for a in apps.apps(failed=True)]), ("Lonely 1.0 did not start", [], [(app.key, "Lonely 1.0")]))
+        self.assertLess(abs(kept["time"] - time.time()), 60)
+        with mock.patch.object(seal, "start", side_effect=subprocess.SubprocessError):   # what stops a start before the program is kept too
+            with self.assertRaisesRegex(Problem, "can't keep programs for Windows apart"):
+                apps.open_file(other := self.file("x.exe"))
+        self.assertEqual([progress.failure(a.known)["title"] for a in apps.apps(failed=True)], ["Lonely 1.0 did not start", apps.CANT])
+        self.assertEqual(apps.forget(apps.of_file(other).key), "x")   # "Forget" in Matjon: what never ran goes with all that it left
+        done = subprocess.run([sys.executable, "-I", "/usr/bin/valcon-windows", "forget", app.key], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout, apps.apps(failed=True), list(apps.APPS.iterdir())), (0, "Lonely 1.0 is forgotten.\n", [], []))
+        apps.open_file(good := self.file("portable.exe"))   # one that ran before stays, and only the words about its last start go
+        app = apps.of_file(good)
+        app.save(failed=progress.failed("portable did not start", "Nobody knows why."))
+        self.assertEqual([a.key for a in apps.apps(failed=True) if progress.failure(a.known)], [app.key])
+        self.assertEqual(apps.forget(app.key), app.name)
+        app = apps.App(app.key)
+        self.assertEqual((progress.failure(app.known), app.known["worked"], app.home.exists(), [a.key for a in apps.apps(failed=True)]), (None, True, True, [app.key]))
+
+    def test_stop_while_it_runs(self):
+        path = self.file("long.exe")
+        key = look.key(path)
+        first = threading.Thread(target=apps.open_file, args=(path,))
+        first.start()
+        end = time.monotonic() + 30
+        while not apps.door(apps.App(key)).exists() and time.monotonic() < end:
+            time.sleep(.05)
+        note = self.at_step(key, "starting")
+        self.assertEqual((note["side"], note["way"], progress.words(note)), ("windows", "Wine", ("long", "Starting it with Wine.")))
+        self.assertEqual(apps.stop(key), "long")
+        first.join(30)
+        self.assertFalse(first.is_alive())
+        app = apps.App(key)   # the user ended it: that is no failure, and nothing stays of a program that never ran
+        self.assertEqual((self.told, progress.failure(app.known), app.home.exists(), apps.apps(failed=True), progress.running()), ([], None, False, [], []))
+        with self.assertRaisesRegex(Problem, "long is not running"):
+            apps.stop(key)
+
+    def test_stop_from_another_process(self):
+        """The command itself in a process of its own, as the Start menu and the store start it."""
+        command = [sys.executable, "-I", "/usr/bin/valcon-windows"]
+        path = self.file("long.exe")
+        key = look.key(path)
+        start = subprocess.Popen([*command, "open", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(start.wait)
+        self.addCleanup(start.kill)
+        self.assertEqual(self.at_step(key, "starting")["pid"], start.pid)
+        stopped = subprocess.run([*command, "stop", key], capture_output=True, text=True)
+        self.assertEqual((stopped.returncode, stopped.stdout, start.wait(30)), (0, "long was stopped.\n", 0))
+        app = apps.App(key)
+        self.assertEqual((progress.failure(app.known), app.home.exists(), apps.apps(failed=True), progress.running()), (None, False, [], []))
+        again = subprocess.run([*command, "stop", key], capture_output=True, text=True)
+        self.assertEqual((again.returncode, again.stdout, again.stderr), (1, "", "long is not running.\n"))
+        for bad in ("../x", "", "A" * 24):
+            self.assertEqual(subprocess.run([*command, "stop", bad], capture_output=True, text=True).stderr, "There is no such app.\n")
+
+    def test_stop_while_proton_is_fetched(self):
+        """Nothing runs yet that could be closed, so the start itself is told to end. It tidies up and leaves nothing that holds the app."""
+        path = self.file("onlyproton.exe", product="Good Tool 1.0", subsystem=3)
+        key = look.key(path)
+        code = f"import sys, time; sys.path.insert(0, {str(LIB if LIB.is_dir() else '/usr/lib/valcon-apps')!r})\n" \
+               "from valcon_apps import addon, progress\nfrom valcon_windows import apps, support\n" \
+               "def fetch():\n    for part in range(1, 600):\n        addon.tell(part / 600, 'Downloading'); time.sleep(.1)\n" \
+               "support.add_proton, apps.tell = fetch, lambda *words, **more: None\nprogress.unwind_on_stop()\n" \
+               "try:\n    apps.open_file(sys.argv[1], choice='proton')\nexcept (addon.Problem, OSError) as error:\n    sys.exit(0 if progress.stopped() else str(error))\n"
+        start = subprocess.Popen([sys.executable, "-c", code, str(path)], stdin=subprocess.DEVNULL)
+        self.addCleanup(start.wait)
+        self.addCleanup(start.kill)
+        end = time.monotonic() + 30
+        while not (note := self.at_step(key, "proton"))["part"] and time.monotonic() < end:
+            time.sleep(.05)
+        self.assertEqual((note["pid"], 0 < note["part"] < 1, progress.words(note)[0]), (start.pid, True, "Good Tool 1.0"))
+        with self.assertRaisesRegex(Problem, "Proton is still being downloaded"):
+            apps.open_file(path)
+        self.assertEqual((apps.stop(key), start.wait(30)), ("Good Tool 1.0", 0))
+        app = apps.App(key)
+        self.assertEqual((progress.failure(app.known), app.known["choice"], app.home.exists(), apps.apps(failed=True), progress.running()), (None, "", False, [], []))
+        self.add_proton()
+        self.assertEqual(apps.open_file(path), 0)   # and nothing holds it
+        self.assertEqual(apps.of_file(path).known["way"], "Proton")
 
     def test_a_folder_that_no_program_may_see(self):
         with self.assertRaises(Problem):

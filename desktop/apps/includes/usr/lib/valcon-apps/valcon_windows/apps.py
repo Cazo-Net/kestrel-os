@@ -4,10 +4,8 @@ Each has a folder of its own in ~/.local/share/valcon-windows/apps: "home" belon
 opens a file in it. "app.json" beside it is what Valcon knows about the program.
 """
 import atexit
-import base64
 import contextlib
 import fcntl
-import html
 import json
 import os
 import pathlib
@@ -20,13 +18,14 @@ import sys
 import tempfile
 import threading
 import time
-import zlib
 
-from valcon_apps.addon import Problem
+from valcon_apps import progress
+from valcon_apps.addon import Problem, span, telling, waiting
 from valcon_store import windows
 
 from . import look, seal, support
 from .guard import Guard
+from .look import clean
 
 APPS = support.PLACE / "apps"
 HOME = pathlib.Path.home()
@@ -35,8 +34,10 @@ LEARNED = support.PLACE / "learned.json"
 MENU = support.PLACE.parent / "applications"
 MOST = 500
 NO_SCREEN = 3   # how inside.py ends then
+CANT = "This program can't run here"   # what is said above the reason
 WAYS = ("Windows 10", "Windows 7", "Windows XP", "Windows 10 without 3D", "Proton")   # the last one is another Wine, so it needs a start of its own
 CHOICES = {"wine": "Wine", "proton": "Proton", "best": ""}   # what the user can set for an app. With the last one Valcon chooses
+BOTH = "It did not run in Wine, and not with Proton either. Not every program for Windows runs here."
 # Folders where all kinds of files lie together, and those that hold a client's files or secrets.
 MIXED = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos", "Windows")
 CLOSED = ("engagements", "Vaults")
@@ -58,11 +59,6 @@ def learn(name, way):
         new.replace(LEARNED)
 
 
-def clean(text, limit=60):
-    """A name that a program gave itself, for people to read."""
-    return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[:limit].strip()
-
-
 class App:
     def __init__(self, key):
         if not re.fullmatch(r"[0-9a-f]{24}", key):
@@ -71,6 +67,8 @@ class App:
         self.home, self.note = self.place / "home", self.place / "app.json"
         self.known = {}
         self.proton, self.orders, self.trouble = False, 0, None   # about this run: if Proton runs it, how much was started, and what to say if that failed
+        self.both = False   # and if Wine had its try in this run before Proton got one
+        self.steps, self.stopped, self.opened = progress.SILENT, False, None   # and for Matjon: where it says its steps, if the user ended it, and its file
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads(self.note.read_text())
 
@@ -127,6 +125,7 @@ class App:
         """Its own small Windows. On Valcon's disk (Btrfs) a copy takes no room until something in it changes."""
         if self.home.exists():
             return
+        self.steps.say("preparing")
         with tempfile.TemporaryDirectory(dir=self.place, prefix="new-") as new:
             if subprocess.run(["cp", "--archive", "--reflink=auto", "--", base / "home", f"{new}/home"]).returncode:
                 raise Problem("There is not enough room on the disk for this app.")
@@ -134,6 +133,7 @@ class App:
 
     def got_programs(self, programs):
         """An installer has added programs. Their names and pictures come from it, so they are cut down to what is harmless."""
+        import base64   # here, as html and zlib below: a program that only starts needs none of them
         kept = []
         for program in programs[:40] if isinstance(programs, list) else []:
             name, path = clean(program["name"]), str(program["path"])
@@ -190,15 +190,18 @@ class App:
 
 def png(pixels, width):
     """Write plain RGBA pixels as a PNG picture."""
+    import zlib
+
     def part(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     rows = b"".join(b"\0" + pixels[at:at + width * 4] for at in range(0, len(pixels), width * 4))
     return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">2I5B", width, len(pixels) // width // 4, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
 
 
-def apps():
+def apps(failed=False):
+    """The apps that ran here. failed: and those whose last start came to nothing, which Matjon shows with what was said about it."""
     found = [App(place.name) for place in APPS.glob("*") if re.fullmatch(r"[0-9a-f]{24}", place.name)]
-    return sorted((app for app in found if app.known.get("worked")), key=lambda app: app.name.lower())
+    return sorted((app for app in found if app.known.get("worked") or failed and progress.failure(app.known)), key=lambda app: app.name.lower())
 
 
 def of_file(path, old=True):
@@ -310,6 +313,7 @@ told = []
 
 def tell(title, text="", icon="valcon-store"):
     """Say something on the desktop. Its text is HTML, so names in it are made harmless."""
+    import html
     print(title, text, sep="\n", file=sys.stderr)
     told.append(subprocess.Popen(["notify-send", "--app-name=Windows apps", f"--icon={icon}", "--", title, html.escape(text)],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
@@ -398,20 +402,45 @@ def layer(app, order, lock):
     if order["way"] != "Proton":
         return support.ready()
     if not support.ready(proton=True):
-        tell(f"Getting Proton for {app.name}", f"{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here.")
-        lock.write("proton")   # for held()
-        lock.flush()
-        support.add_proton()
-        lock.truncate(0)
+        get_proton(app, lock, f"{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here.")
     return support.ready(proton=True)
 
 
-def with_proton(app, title, text):
-    """It did not run in Wine. True if it is to be tried with Proton: at once if that is here, or else if the user wants to get it."""
+def get_proton(app, lock, text):
+    tell(f"Getting Proton for {app.name}", text)
+    app.steps.say("proton")
+    lock.write("proton")   # for held()
+    lock.flush()
+    try:
+        with telling(lambda share: app.steps.say("waiting" if waiting() else "proton", share)):
+            support.add_proton()
+    finally:
+        lock.truncate(0)
+
+
+def with_proton(app, lock, title, text):
+    """It did not run in Wine. True if it is to be tried with Proton, which is fetched if it is not here. Where data is limited, the user is asked first."""
     if support.ready(proton=True):
         tell(f"Trying {app.name} with Proton", "It did not run in Wine.")
         return True
-    words = f"{text} Proton is another way to run it, and may help."
+    words, asked = f"{text} Proton is another way to run it, and may help.", support.metered()
+    if asked:
+        app.steps.say("asking")
+        if not wanted(title, words):
+            write_down(app, title, words)
+            return False
+    try:
+        get_proton(app, lock, f"{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here." if asked else
+                   f"It did not run in Wine. Proton is another way to run it: {support.PROTON_MB} MB, needed only once. {app.name} opens when it is here.")
+    except (Problem, OSError) as error:
+        gave_up(app, "Proton could not be fetched", f"{app.name} did not run in Wine, and Proton is another way to run it. {error}")
+        return False
+    return True
+
+
+def wanted(title, words):
+    """Ask if Proton is to be fetched, with a message that has a button for it. True if the user pressed that."""
+    import html
     print(title, words, sep="\n", file=sys.stderr)
     try:
         return subprocess.run(["notify-send", "--app-name=Windows apps", "--icon=valcon-store", "--expire-time=60000",
@@ -422,19 +451,20 @@ def with_proton(app, title, text):
 
 
 def run(app, order, facts=None, file=None, folder=None):
-    with held(app, order) as lock:
+    with held(app, order) as lock, contextlib.ExitStack() as stack:
         if not lock:
             return 0
         if facts:
             app.save(**facts)
+        stack.enter_context(followed(app, file))
         FILES.mkdir(exist_ok=True)
         while order:
             base, this = layer(app, order, lock), order
             app.make(base)
             order = look_after(app, order, base, file, folder)
-            if app.trouble and not order:
-                if with_proton(app, *app.trouble):
-                    order = this | {"way": "Proton"}
+            if app.trouble and not order and not stopped(app):
+                if with_proton(app, lock, *app.trouble):
+                    order, app.both = this | {"way": "Proton"}, True
                 elif file:   # the store offers it when the file is opened again
                     app.save(proton=True)
                 if not app.known.get("worked"):   # what is left of an installer that failed
@@ -444,14 +474,56 @@ def run(app, order, facts=None, file=None, folder=None):
             shutil.rmtree(app.home, ignore_errors=True)
             app.save(choice="")
         elif file and not app.known.get("programs"):
-            if not app.known.get("alone"):
+            if not app.known.get("alone") and not stopped(app):
                 tell(f"{app.name} has added no program", "Its installer ended before that. Open the file again to repeat it.")
         return 0
+    return 0   # the user ended it, and followed() kept back what went wrong after that
+
+
+@contextlib.contextmanager
+def followed(app, file):
+    """While a start of this app goes on, it says its steps for Matjon, and what stops it is kept for the store too.
+    A start that the user ended is no failure: nothing is said or kept, and nothing of a program stays that never ran."""
+    app.opened, over = file, False
+    with progress.Progress("windows", app.key, app.name) as app.steps:
+        try:
+            yield
+            over = True
+        except (Problem, OSError) as error:
+            if not stopped(app):
+                write_down(app, CANT, str(error))
+                raise
+        finally:
+            if stopped(app) and not over:   # what run() does at its end
+                with contextlib.suppress(Exception):
+                    app.show()
+                    if not app.known.get("worked"):
+                        shutil.rmtree(app.home, ignore_errors=True)
+                        app.save(choice="")
+
+
+def stopped(app):
+    """True if the user ended this start: by the order at its door, or by the one to end that this whole process got."""
+    return app.stopped or progress.stopped()
+
+
+def stop(key):
+    """End this app, whatever its start is doing at the moment: its programs run, or something is fetched or prepared for them. Returns its name."""
+    app = App(key)
+    heard = ask(app, "stop")   # the one that looks after its programs closes them
+    if not (heard and progress.ended("windows", key, 3)):   # or it is not that far yet, or busy with more: then the start itself is told to end
+        gone = progress.stop("windows", key)
+        if gone is None and not heard:
+            raise Problem(f"{app.name} is not running.")
+        if gone is False:
+            raise Problem(f"{app.name} does not end. Try again in a moment.")
+    return app.name
 
 
 def look_after(app, order, base, file, folder):
     """Keep the seal open while the app runs, and write down what comes out of it. Returns an order that came when it was closing."""
     waiting = []
+    app.steps.say("again" if app.trouble else "starting", way="Proton" if order["way"] == "Proton" else "Wine")
     app.proton, app.orders, app.trouble = order["way"] == "Proton", 0, None
     changes = app.place / "changes" if folder and not on_overlay(app.place) else None
     from valcon_linux.apps import Door   # it needs this module itself
@@ -488,6 +560,7 @@ def look_after(app, order, base, file, folder):
                         line.settimeout(5)
                         order = json.loads(line.makefile().readline(1 << 16))
                         if order == "stop":
+                            app.stopped = True
                             sealed.kill()
                         elif order == "here":   # only asks if it runs
                             pass
@@ -539,12 +612,18 @@ def get_net(app, kind, wanted, late):
     if not (versions := support.net_missing(kind, wanted)):
         return False
     tell(f"Getting .NET for {app.name}", f"Microsoft's own, {support.NET_MB * len(versions)} MB. This is needed only once.")
+    step, way = app.steps.step, app.steps.way
+    app.steps.say("net")
     try:
-        for version in versions:
-            support.add_net(kind, version)
+        with telling(lambda share: app.steps.say("waiting" if waiting() else "net", share)):
+            for number, version in enumerate(versions):
+                with span(number / len(versions), (number + 1) / len(versions)):
+                    support.add_net(kind, version)
     except (Problem, OSError) as error:
         tell(".NET could not be fetched", f"{app.name} needs it. {error}")
         return False
+    finally:
+        app.steps.say(step, way=way)   # the program goes on from where it was
     if late:
         tell(".NET is here", "Open the program again.")
     return True
@@ -556,6 +635,9 @@ def heard(app, word, file, folder):
     if "way" in word:
         word["way"] = "Proton" if app.proton else word["way"] if word["way"] != "Proton" else ""   # which of the two it is, is not for the program to say
     if word["event"] == "worked" and word["way"] in WAYS:
+        app.steps.say("open", way="Proton" if app.proton else "Wine")
+        if app.known.pop("failed", None):   # what went wrong the last time is over
+            app.save()
         if mine:
             name = look.same_name(programs[number]["name"])
             if app.counts(name, programs[number].get("way")):
@@ -566,6 +648,7 @@ def heard(app, word, file, folder):
             if app.counts(app.known.get("product"), app.known.get("way")):
                 learn(app.known.get("product"), word["way"])
             keep(app, word, file, folder)
+            import base64
             pixels = base64.b64decode(word.get("icon") or "")
             if app.known.get("alone") and len(pixels) == 128 * 128 * 4:
                 app.icon(0).write_bytes(png(pixels, 128))
@@ -586,7 +669,7 @@ def heard(app, word, file, folder):
         if not mine:
             app.save(missing=missing)
         if missing:
-            tell(f"{name} did not start", f"It needs {missing}, which is not here.{'' if mine else ' Open the file again to see what helps.'}")
+            gave_up(app, f"{name} did not start", f"It needs {missing}, which is not here.{'' if mine else ' Open the file again to see what helps.'}")
         else:
             failed(app, f"{name} did not start", "It also did not run the way older versions of Windows do it. Not every program for Windows runs here.")
 
@@ -594,14 +677,45 @@ def heard(app, word, file, folder):
 def failed(app, title, text):
     """Say it now, or let run() try Proton first. That takes a new seal, so not while something else of this app is open."""
     if app.proton or app.known.get("choice") or app.orders > 1:
-        tell(title, text)
+        # After both had their try, the words are about both: what was true of Wine alone would leave the user wondering about Proton.
+        gave_up(app, title, BOTH if app.proton and app.both else text)
     else:
         app.trouble = title, text
 
 
+def gave_up(app, title, text):
+    """Say that a start came to nothing, and keep the words for Matjon. Not if the user ended it."""
+    if not stopped(app):
+        tell(title, text)
+        write_down(app, title, text)
+
+
+def write_down(app, title, text):
+    with contextlib.suppress(OSError):   # a full disk is no reason to stop here
+        app.save(failed=progress.failed(title, text, app.opened))
+
+
 def keep(app, word, file, folder):
+    app.known.pop("failed", None)
     way = word["way"] if app.counts(app.known.get("product"), app.known.get("way")) else app.known.get("way") or ""
     app.save(worked=True, missing="", way=way, proton=app.proton and app.known.get("proton", False), file=str(file), folder=str(folder) if folder else None)
+
+
+def forget(key):
+    """Take an app off the list of those whose last start came to nothing, which Matjon shows. One that never ran goes with all that it
+    left here. One that ran before stays, and only the words about its last start go. Returns its name."""
+    app = App(key)
+    name = app.name
+    with held(app) as lock:
+        if not lock:
+            raise Problem(f"{name} is open. Close it first.")
+        app = App(key)   # as it is now that nothing else has it
+        if app.known.get("worked") or app.known.get("programs"):
+            if app.known.pop("failed", None):
+                app.save()
+        else:
+            app.delete()
+    return name
 
 
 def on_overlay(place):

@@ -25,7 +25,7 @@ os.environ.pop("XDG_DATA_HOME", None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
-from valcon_apps import sandbox, way
+from valcon_apps import progress, sandbox, way
 from valcon_apps.addon import Problem
 from valcon_linux import apps, look, package, seal
 from valcon_store import debian
@@ -244,7 +244,9 @@ class TestWay(Base):
         (work.parent / "scope.toml").touch()
         (work / "a").write_bytes(appimage())
         self.assertIn("only in the client's workspace", run("--explain", work / "a").stdout)
-        started = "import os, runpy, sys; os.execv = lambda *a: sys.exit(repr(a)); sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        # Where the commands hand over: to another program, or to another command of Valcon's in the same process.
+        started = ("import os, runpy, sys; sys.path.insert(0, '/usr/lib/valcon-apps'); from valcon_apps import way; os.execv = lambda *a: sys.exit(repr(a)); "
+                   "way.run_here = lambda words: sys.exit(repr((f'/usr/bin/{words[0]}', words))); sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
         for program in (command, command.with_name("valcon-store")):
             said = subprocess.run([sys.executable, "-I", "-c", started, program, work / "a"], capture_output=True, text=True).stderr
             self.assertEqual(said.strip(), repr(("/usr/bin/valcon-client", ["valcon-client", str(work.parent)])))
@@ -485,6 +487,115 @@ class TestApps(Base):
         first.join(30)
         self.assertEqual(len(list(apps.FILES.iterdir())), 2)
         apps.of_file(path).remove()
+
+    def steps(self):
+        """Every step that a start says from here on, each once, with the name that it gives the program."""
+        said, put = [], progress.put
+
+        def heard(at, name, data):
+            now = json.loads(data)["step"], json.loads(data)["name"]
+            if said[-1:] != [now]:
+                said.append(now)
+            put(at, name, data)
+        patch = mock.patch.object(progress, "put", heard)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return said
+
+    def at_step(self, key, *steps):
+        """Wait until a start of this app says one of these steps. Returns its note."""
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            if found := [note for note in progress.running() if note["key"] == key and note["step"] in steps]:
+                return found[0]
+            time.sleep(.05)
+        self.fail(f"no start at {steps}: {progress.running()}")
+
+    def test_a_start_says_what_it_does(self):
+        said, name = self.steps(), "Good\\nExec=touch x App"
+        path = self.file("Good_Tool-1.2-x86_64.AppImage", appimage(RUN + "time.sleep(6)\n"))
+        key = apps.key_of(path)
+        with mock.patch.object(apps, "SETTLED", 1):
+            first = threading.Thread(target=apps.open_file, args=(path,))
+            first.start()
+            note = self.at_step(key, "open")
+            self.assertEqual((note["side"], note["pid"], note["part"], progress.words(note)), ("linux", os.getpid(), None, (name, "Open.")))
+            first.join(30)
+            self.assertEqual((said, progress.running()), ([("unpacking", "Good Tool-1.2"), ("starting", name), ("open", name)], []))
+            said.clear()
+            self.assertEqual(apps.start(key), 0)   # it is unpacked already
+            self.assertEqual((said, progress.running()), ([("starting", name), ("open", name)], []))
+
+    def test_what_did_not_run_is_kept_for_the_store(self):
+        path = self.file("a.AppImage", appimage(RUN + "time.sleep(2); sys.exit(0 if (home / 'Apps/now').exists() else 3)\n"))
+        self.assertEqual(apps.open_file(path), 1)
+        app = apps.of_file(path)
+        kept = progress.failure(app.known)
+        self.assertEqual((kept["title"], kept["text"], kept["file"]), self.told[0] + (str(path),))
+        self.assertEqual((kept["title"], [a.key for a in apps.apps(failed=True)], apps.apps(), progress.running()), (f"{app.name} did not start", [app.key], [], []))
+        (apps.FILES / "now").touch()
+        first = threading.Thread(target=apps.open_file, args=(path,))
+        first.start()
+        self.at_step(app.key, "starting")
+        with self.assertRaisesRegex(Problem, "in another way"):   # that it is open is no fault of the program
+            apps.open_file(path, True)
+        self.assertEqual(progress.failure(apps.of_file(path).known), kept)
+        first.join(30)
+        app = apps.of_file(path)   # it ran this time, so what went wrong before is over
+        self.assertEqual((progress.failure(app.known), [a.key for a in apps.apps(failed=True)], [a.key for a in apps.apps()]), (None, [app.key], [app.key]))
+        # One that can't even be unpacked is kept too, and "Forget" takes it away.
+        broken = self.file("b.AppImage", appimage(RUN, "import shutil; shutil.rmtree(root)"))
+        with self.assertRaisesRegex(Problem, "could not be unpacked"):
+            apps.open_file(broken)
+        other = apps.of_file(broken)
+        self.assertEqual((progress.failure(other.known)["title"], progress.failure(other.known)["file"], [a.key for a in apps.apps(failed=True)]),
+                         (apps.CANT, str(broken), sorted([app.key, other.key], key=lambda key: apps.App(key).name.lower())))
+        done = subprocess.run([sys.executable, "-I", "/usr/bin/valcon-linux-app", "forget", other.key], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout, other.place.exists(), [a.key for a in apps.apps(failed=True)]), (0, f"{other.name} is forgotten.\n", False, [app.key]))
+        # One that ran before stays, and only the words about its last start go. Not while it is open.
+        app.save(failed=kept)
+        first = threading.Thread(target=apps.open_file, args=(path,))
+        first.start()
+        self.at_step(app.key, "starting")
+        with self.assertRaisesRegex(Problem, "Close it first"):
+            apps.forget(app.key)
+        first.join(30)
+        app.save(failed=kept)
+        self.assertEqual(apps.forget(app.key), app.name)
+        app = apps.App(app.key)
+        self.assertEqual((progress.failure(app.known), app.known["worked"], (app.place / "app").exists()), (None, True, True))
+
+    def test_stop(self):
+        """The command itself in a process of its own, as the Start menu and the store start it."""
+        command = [sys.executable, "-I", "/usr/bin/valcon-linux-app"]
+        for how, extra, step in (("--apart", "", "starting"), ("--with-my-files", "", "starting"), ("--apart", "import time; time.sleep(60)", "unpacking")):
+            with self.subTest(how=how, step=step):
+                mark = HOME / "pid"
+                mark.unlink(missing_ok=True)
+                path = self.file(f"{how}{step}.AppImage", appimage(RUN + "(home / 'pid').write_text(str(os.getpid())); time.sleep(60)\n", extra))
+                key = apps.key_of(path)
+                start = subprocess.Popen([*command, "open", how, str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.addCleanup(start.wait)
+                self.addCleanup(start.kill)
+                self.assertEqual(self.at_step(key, step)["pid"], start.pid)
+                end = time.monotonic() + 20
+                while how == "--with-my-files" and not mark.exists() and time.monotonic() < end:   # its program runs without the seal
+                    time.sleep(.05)
+                stopped = subprocess.run([*command, "stop", key], capture_output=True, text=True)
+                self.assertEqual((stopped.returncode, stopped.stdout, start.wait(20)), (0, f"{apps.App(key).name} was stopped.\n", 0))
+                app = apps.App(key)   # it never ran, so nothing of it stays, and nothing is said about it
+                self.assertEqual((progress.running(), progress.failure(app.known), sorted(p.name for p in app.place.iterdir() if p.name != "lock"), apps.apps(failed=True)),
+                                 ([], None, ["app.json"] if step == "starting" else [], []))
+                if how == "--with-my-files":
+                    program = int(mark.read_text())
+                    end = time.monotonic() + 10
+                    while progress.born(program) is not None and time.monotonic() < end:
+                        time.sleep(.05)
+                    self.assertIsNone(progress.born(program))
+                again = subprocess.run([*command, "stop", key], capture_output=True, text=True)
+                self.assertEqual((again.returncode, again.stdout, again.stderr), (1, "", f"{app.name} is not running.\n"))
+        for bad in ("../x", "", "A" * 24):
+            self.assertEqual(subprocess.run([*command, "stop", bad], capture_output=True, text=True).stderr, "There is no such app.\n")
 
     def test_packages_are_remembered(self):
         dpkg = HOME / "info"

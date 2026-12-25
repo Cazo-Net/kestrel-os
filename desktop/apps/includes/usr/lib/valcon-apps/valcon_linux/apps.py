@@ -4,11 +4,8 @@ Each has a folder of its own in ~/.local/share/valcon-linux/apps. "app" is the u
 runs. "python" has the compiled files of some programs. All four are hostile, so nothing here follows a path in them. "app.json" beside them
 is what Valcon knows about it.
 """
-import base64
 import contextlib
 import fcntl
-import hashlib
-import html
 import json
 import os
 import pathlib
@@ -16,17 +13,16 @@ import re
 import shutil
 import signal
 import socket
-import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
-from valcon_apps import way
+from valcon_apps import progress, way
 from valcon_apps.addon import Problem
-from valcon_windows.apps import clean, png
 from valcon_windows.guard import Guard
+from valcon_windows.look import clean
 
 from . import look, seal
 
@@ -40,6 +36,11 @@ KEY = re.compile(r"[0-9a-f]{24}")
 PATIENCE = 600    # seconds that unpacking may take
 SETTLED = 8        # seconds after which a program counts as one that works
 FACTS = 1 << 20    # its name and its icon take less
+CANT = "This program can't run here"   # what is said above the reason
+
+
+class Busy(Problem):
+    """Something else has the app at the moment. That is no fault of the program, so nothing is kept about it."""
 
 
 class App:
@@ -48,6 +49,7 @@ class App:
             raise Problem("There is no such app.")
         self.key, self.place, self.known = key, APPS / key, {}
         self.icon, self.entry = self.place / "icon.png", MENU / f"valcon-linux-{key}.desktop"
+        self.steps, self.opened = progress.SILENT, None   # for Matjon, about this start: where it says its steps, and its file
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads((self.place / "app.json").read_text())
 
@@ -105,17 +107,15 @@ def delete(place):
         raise Problem("Some of its files could not be deleted.")
 
 
-def apps():
+def apps(failed=False):
+    """The apps that ran here. failed: and those whose last start came to nothing, which Matjon shows with what was said about it."""
     found = [App(place.name) for place in APPS.glob("*") if KEY.fullmatch(place.name)]
-    return sorted((app for app in found if app.known.get("worked")), key=lambda app: app.name.lower())
+    return sorted((app for app in found if app.known.get("worked") or failed and progress.failure(app.known)), key=lambda app: app.name.lower())
 
 
 def key_of(path):
     """All of the file counts: another program may begin in the same way, and it must not open in place of this one."""
-    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
-        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-            raise OSError("not a file")
-        return hashlib.file_digest(file, "sha256").hexdigest()[:24]
+    return look.key(path)
 
 
 def of_file(path):
@@ -133,6 +133,7 @@ def opens_at_once(path):
 
 def tell(title, text=""):
     """Say something on the desktop. Its text is HTML, so names in it are made harmless. Whoever started this may end its children with it."""
+    import html
     print(title, text, sep="\n", file=sys.stderr)
     with contextlib.suppress(OSError, subprocess.TimeoutExpired):
         subprocess.run(["notify-send", "--app-name=Matjon", "--icon=valcon-store", "--", title, html.escape(text)], stdin=subprocess.DEVNULL,
@@ -143,6 +144,7 @@ def unpack(app, path):
     """Let the AppImage unpack itself behind the seal. That needs no FUSE, and it starts faster from then on."""
     if (app.place / "app").exists():
         return
+    app.steps.say("unpacking")
     if shutil.disk_usage(app.place).free < 5 * os.path.getsize(path) + 10**8:
         raise Problem("There is not enough room on the disk for this app.")
     with tempfile.TemporaryDirectory(dir=app.place, prefix="new-", ignore_cleanup_errors=True) as new:
@@ -152,24 +154,31 @@ def unpack(app, path):
         os.chmod(f"{new}/file", 0o700)
         sealed = seal.start(seal.command(new, [f"{seal.APP}/file", "--appimage-extract"], writable=True),
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        end = time.monotonic() + PATIENCE
-        while sealed.returncode is None and time.monotonic() < end and shutil.disk_usage(new).free > 10**7:
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                sealed.wait(1)
-        late = sealed.returncode is None
-        sealed.kill()   # it could write into the program for as long as it runs
-        sealed.wait()
+        try:
+            end = time.monotonic() + PATIENCE
+            while sealed.returncode is None and time.monotonic() < end and shutil.disk_usage(new).free > 10**7:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    sealed.wait(1)
+            late = sealed.returncode is None
+        finally:   # also when the user ends it meanwhile
+            sealed.kill()   # it could write into the program for as long as it runs
+            sealed.wait()
         with contextlib.suppress(OSError):   # it may have deleted itself
             os.unlink(f"{new}/file")
         if late or not (os.path.isdir(f"{new}/squashfs-root") and os.path.lexists(f"{new}/squashfs-root/AppRun")):
             raise Problem("This AppImage could not be unpacked. Is the download complete?")
-        name = clean(re.sub(r"[._-]+(x86_64|amd64|linux|appimage)\b", "", path.stem, flags=re.I).replace("_", " "))
-        app.save(**{"name": name or "App", **facts(app, new, "name")})
+        app.save(**{"name": name_of(path), **facts(app, new, "name")})
+        app.steps.name = app.name
         if needs_python_cache(f"{new}/squashfs-root"):
             seal.folder(app.place / "python")   # never inside of "new", where the program could have put a link to somewhere else
         os.chmod(new, 0o700)
         os.rename(new, app.place / "app")
         os.mkdir(new)   # for the end of this block
+
+
+def name_of(path):
+    """What to call a program before it has said its own name: that of its file, without what only says which computer it is for."""
+    return clean(re.sub(r"[._-]+(x86_64|amd64|linux|appimage)\b", "", pathlib.Path(path).stem, flags=re.I).replace("_", " ")) or "App"
 
 
 def needs_python_cache(folder):
@@ -180,6 +189,8 @@ def needs_python_cache(folder):
 
 def facts(app, folder, what="facts"):
     """The name and the icon that the program gives itself, as the seal tells them. "name" leaves out the icon, which takes longer."""
+    import base64   # here with the picture below, because a program that only starts needs neither
+    from valcon_windows.apps import png
     found = {}
     with contextlib.suppress(OSError, ValueError, TypeError, AttributeError, RecursionError, subprocess.TimeoutExpired):
         with seal.start(seal.command(folder, ["/usr/bin/python3", "-I", seal.INSIDE, what]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -241,22 +252,97 @@ def open_file(path, everything=None, key=""):
     if key and key != app.key:
         raise Problem("The file has changed. Open it again.")
     everything = app.known.get("everything", False) if everything is None else everything
-    with app.use(alone=True) as mine:
-        if mine:
-            for rest in app.place.glob("new-*"):   # the computer went off while one was unpacked
-                delete(rest)
-            unpack(app, path)
-            app.save(everything=everything)
-        elif app.known.get("everything", False) != everything:
-            raise Problem(f"{app.name} is already open in another way. Close it first.")
-    return run(app)
+    with followed(app, path):
+        with app.use(alone=True) as mine:
+            if mine:
+                for rest in app.place.glob("new-*"):   # the computer went off while one was unpacked
+                    delete(rest)
+                unpack(app, path)
+                app.save(everything=everything)
+            elif app.known.get("everything", False) != everything:
+                raise Busy(f"{app.name} is already open in another way. Close it first.")
+        return run(app)
 
 
 def start(key):
     app = App(key)
     if not app.known.get("worked"):
         raise Problem("This app is not here any more. Open its file again.")
-    return run(app)
+    with followed(app):
+        return run(app)
+
+
+@contextlib.contextmanager
+def followed(app, file=None):
+    """While a start of this app goes on, it says its steps for Matjon, and what stops it is kept for the store too.
+    A start that the user ended is no failure: nothing is kept, and nothing stays of a program that never ran."""
+    app.opened = file
+    with progress.Progress("linux", app.key, app.known.get("name") or (name_of(file) if file else "App")) as app.steps:
+        try:
+            yield
+        except Busy:
+            raise
+        except (Problem, OSError) as error:
+            if not progress.stopped():
+                write_down(app, CANT, str(error))
+            raise
+        finally:
+            if progress.stopped() and not app.known.get("worked"):
+                with contextlib.suppress(Exception), app.use(alone=True) as mine:
+                    if mine:
+                        empty(app)
+
+
+def write_down(app, title, text):
+    """Keep what was said about a start that came to nothing, for Matjon."""
+    with contextlib.suppress(OSError):   # a full disk is no reason to stop here
+        app.save(failed=progress.failed(title, text, app.opened))
+
+
+def empty(app):
+    """A program that never ran takes no room. What was learned about it stays."""
+    for part in ("app", "home", "tmp", "python"):
+        if (app.place / part).exists():
+            delete(app.place / part)
+
+
+def forget(key):
+    """Take an app off the list of those whose last start came to nothing, which Matjon shows. One that never ran goes with all that it
+    left here. One that ran before stays, and only the words about its last start go. Returns its name."""
+    app = App(key)
+    name = app.name
+    with app.use(alone=True) as mine:
+        if not mine:
+            raise Busy(f"{name} is open, or just starting. Close it first.")
+        app = App(key)   # as it is now that nothing else has it
+        if app.known.get("worked"):
+            if app.known.pop("failed", None):
+                app.save()
+        else:
+            app.entry.unlink(missing_ok=True)
+            delete(app.place)
+    return name
+
+
+def stop(key):
+    """End this app, whatever its starts are doing at the moment: one unpacks it, or its program runs. Returns its name."""
+    app = App(key)
+    gone = progress.stop("linux", key)
+    if gone is None:
+        raise Problem(f"{app.name} is not running.")
+    if gone is False:
+        raise Problem(f"{app.name} does not end. Try again in a moment.")
+    return app.name
+
+
+def end(process, group):
+    """End a program that runs without the seal, which does not go with its start by itself: it is asked first. group: with all that it started."""
+    for how in (signal.SIGTERM, signal.SIGKILL):
+        if process.poll() is None:
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, how) if group else process.send_signal(how)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(4)
 
 
 def new_home(app):
@@ -282,6 +368,7 @@ def in_terminal(app):
 def run(app):
     everything, terminal = app.known.get("everything"), app.known.get("terminal", False)
     if terminal and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        app.steps.end()   # the start in the terminal's window says its own steps
         return in_terminal(app)
     ways = {} if terminal else {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.PIPE}
     if terminal:
@@ -293,9 +380,10 @@ def run(app):
             door.unlink()
     with app.use() as mine:
         if not mine:
-            raise Problem(f"{app.name} is just being removed or prepared. Try again in a moment.")
+            raise Busy(f"{app.name} is just being removed or prepared. Try again in a moment.")
         if not (app.place / "app").exists():
             raise Problem("This app is not here any more. Open its file again.")
+        app.steps.say("starting")
         door, caught = None, threading.Event()
         if everything:
             root = app.place / "app/squashfs-root"
@@ -327,9 +415,14 @@ def run(app):
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(SETTLED)
             if terminal or process.returncode in (None, 0, -signal.SIGTERM):   # in a terminal the user reads what went wrong
+                failed = app.known.pop("failed", None)   # what went wrong the last time is over
                 if not app.known.get("worked"):
                     app.save(worked=True, missing="", **facts(app, app.place / "app"))   # only now, so that the program opens sooner
+                elif failed:
+                    app.save()
                 app.show()
+                app.steps.name = app.name
+                app.steps.say("open")
                 process.wait()
                 return 0
         finally:
@@ -338,18 +431,20 @@ def run(app):
                 process.kill()
                 process.wait()
                 watch.close()
+            elif progress.stopped():   # the user ended it
+                end(process, not terminal)
     if caught.is_set():
         return 1
     time.sleep(.2)
     missing = re.search(rb"([\w.+-]+): cannot open shared object file", b"".join(said))
     missing = clean(missing[1].decode()) if missing else ""
     app.save(missing=missing)
-    if not app.known.get("worked"):   # it takes no room, but what was learned about it stays
-        for part in ("app", "home", "tmp", "python"):
-            if (app.place / part).exists():
-                delete(app.place / part)
-    tell(f"{app.name} did not start", f"It needs {missing}, which is not here. Open the file again to see what helps." if missing else
-         "It stopped with an error. Open the file again to see what else can be done.")
+    if not app.known.get("worked"):
+        empty(app)
+    title, text = f"{app.name} did not start", (f"It needs {missing}, which is not here. Open the file again to see what helps." if missing else
+                                                "It stopped with an error. Open the file again to see what else can be done.")
+    tell(title, text)
+    write_down(app, title, text)
     return 1
 
 

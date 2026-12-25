@@ -2,10 +2,8 @@
 
 The file is only read. Each side knows its own files: valcon_windows, valcon_linux, and Gaming for protection against cheating.
 """
-import json
 import os
 import pathlib
-import subprocess
 
 from valcon_linux import look as linux
 from valcon_windows import look as windows
@@ -59,12 +57,32 @@ def at_once(path):
     return None
 
 
+def run_here(command):
+    """Run one of Valcon's own commands in this process, as if it had been started by itself. It ends there, and does not come back.
+
+    Whoever asks at_once() has loaded what looks at programs, and for most of them has read the whole file for its key. Another start of
+    Python would load and read all of it once more, and for a large program the second reading is what a person waits for.
+    """
+    import sys
+    sys.argv = [f"/usr/bin/{command[0]}", *command[1:]]
+    try:
+        with open("/proc/self/comm", "w") as name:   # what a list of processes shows: the command that this is from now on
+            name.write(command[0])
+    except OSError:
+        pass
+    with open(sys.argv[0], encoding="utf-8") as file:
+        code = compile(file.read(), sys.argv[0], "exec")
+    exec(code, {"__name__": "__main__", "__file__": sys.argv[0]})
+    sys.exit(0)
+
+
 def guarded(path, gaming=GAMING):
     """What Gaming says about the protection against cheating in this game, if it has one. Such a game needs more than this layer."""
-    from valcon_windows.apps import clean
+    import json   # here, because only a program for Windows comes this far
+    import subprocess
     try:
         said = json.loads(subprocess.run([*gaming, "--json", path], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).stdout)
-        return "" if said["answer"] == "none" else ". ".join(filter(None, (clean(said["title"], 120), clean(said["text"], 400))))
+        return "" if said["answer"] == "none" else ". ".join(filter(None, (windows.clean(said["title"], 120), windows.clean(said["text"], 400))))
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         return ""
 
@@ -73,8 +91,7 @@ def decide(path):
     """The answer for this file: side, what it is, whether it can run, and how or why not. side is "" for everything that is no program from outside."""
     facts = look(path)
     if facts and (of := client(path)):
-        from valcon_windows.apps import clean
-        return {"side": "client", "what": f"A program in the folder of the client {clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
+        return {"side": "client", "what": f"A program in the folder of the client {windows.clean(of.name)}", "runs": None, "how": "It opens only in the client's workspace, apart from your files and other clients."}
     if not facts:
         return {"side": "", "what": "", "runs": None, "how": "Valcon opens it with the app for this kind of file."}
     run = facts.get("run", "")

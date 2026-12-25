@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""valcon-store [FILE | LINK | --find=WORDS]: the store, what it has for this file or link, or a search."""
+"""valcon-store [FILE | LINK | --find=WORDS | --hub]: the store, what it has for this file or link, a search, or its hub for programs from files."""
 import os
 import re
 import subprocess
@@ -16,7 +16,7 @@ def whole(what):
     return what if re.match("(mailto|magnet|webcals?|zoommtg|msteams):", what) else os.path.abspath(what)
 
 
-if not sys.argv[1:2] or not sys.argv[1].startswith("--find=") and sys.argv[1] != "--updates":
+if not sys.argv[1:2] or not sys.argv[1].startswith("--find=") and sys.argv[1] not in ("--updates", "--hub"):
     sys.argv[1:] = ["--open=" + os.fsencode(whole(a)).decode("utf-8", "replace") for a in sys.argv[1:2]]
 
 if sys.argv[1:] and sys.argv[1].startswith("--open=/"):
@@ -25,7 +25,7 @@ if sys.argv[1:] and sys.argv[1].startswith("--open=/"):
     if (way.look(path) or path.lower().endswith((".exe", ".msi"))) and (of := way.client(path)):   # it may only run in this client's workspace
         os.execv("/usr/bin/valcon-client", ["valcon-client", str(of)])
     if command := way.at_once(path):   # this program ran here before
-        os.execv(f"/usr/bin/{command[0]}", command)
+        way.run_here(command)
 
 
 def opened_by_another(what):

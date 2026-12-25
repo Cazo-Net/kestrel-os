@@ -5,10 +5,8 @@
     valcon-open --explain FILE    only say what it is and what would open it
     valcon-open --json FILE       the same for other programs: side, what, runs, how
 """
-import json
 import os
 import sys
-import urllib.parse
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
 
@@ -21,12 +19,14 @@ def main(words):
         return 2
     path = words[-1]
     if path.startswith("file://"):
+        import urllib.parse   # here and below: what only some calls need
         path = urllib.parse.unquote(urllib.parse.urlsplit(path).path)
     path = os.path.abspath(path)
     if not os.path.exists(path):
         print(f"There is no file {words[-1]}", file=sys.stderr)
         return 1
     if words[0] == "--json":
+        import json
         print(json.dumps(way.decide(path)))
     elif words[0] == "--explain":
         answer = way.decide(path)
@@ -35,8 +35,8 @@ def main(words):
         program = way.look(path) or path.lower().endswith((".exe", ".msi"))
         if program and (of := way.client(path)):
             command = ["valcon-client", str(of)]
-        elif program:
-            command = way.at_once(path) or ["valcon-store", path]
+        elif program:   # what ran here before opens at once, and the store has the rest: in this process, so that nothing is loaded or read twice
+            way.run_here(way.at_once(path) or ["valcon-store", path])
         elif way.is_ours(path):
             from valcon_linux.apps import tell
             tell("This file can't be opened", f"{os.path.basename(path)[:80]} is damaged, or not what its name says. Download it again.")
