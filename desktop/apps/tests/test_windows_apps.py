@@ -77,7 +77,7 @@ if "saves" in name:
     for place in ("Desktop/picture.png", "Desktop/x.ini", "Desktop/Trip/day 1/photo.png", "Desktop/Tools/a.url"):
         (drive / "users/windows" / place).parent.mkdir(parents=True, exist_ok=True)
         (drive / "users/windows" / place).write_text("x")
-if "link" in name:
+if "link." in name:   # not "links.exe": its start has no stand-in for xdg-open, and a real browser would write into the home that the next test empties
     for asked in [subprocess.Popen(["xdg-open", "https://example.com/a?b=1"]) for n in range(20)]: asked.wait()
     print(sorted(os.listdir("/usr/share/fonts")), file=(home / "Files/fonts").open("w"))
 if "trap" in name:
