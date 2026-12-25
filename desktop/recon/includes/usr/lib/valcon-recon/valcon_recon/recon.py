@@ -193,8 +193,9 @@ class Recon:
         self.unsaved, done = True, self.done
         if during:
             done = done | {during.key: CUT}
-            if during.key in ("lists", "look"):     # they are parts of the checks
-                done["checks"] = CUT if done.get("checks", "done") == "done" else f"{done['checks']}; {CUT}"
+            part_of = {"lists": "checks", "pages": "checks", "look": "checks", "behind": "web"}.get(during.key)
+            if part_of:     # these are parts of another step, and only that one is shown
+                done[part_of] = CUT if done.get(part_of, "done") == "done" else f"{done[part_of]}; {CUT}"
         tmp = self.path.with_suffix(".new")
         tmp.write_text(json.dumps({"started": self.started, "hosts": self.hosts, "issues": self.issues,
                                    "done": done, "left_out": self.left_out, "looked_in": self.looked_in, "asked": self.asked and self.asked[:2],

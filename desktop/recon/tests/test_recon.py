@@ -1035,6 +1035,7 @@ class Trouble(Base):
     def test_the_file_says_that_a_running_stage_was_cut_off(self):
         """Nothing else can say it after a crash."""
         for stage, before, key, said in ((PORTS, None, "ports", core.CUT), (core.LISTS, None, "checks", core.CUT), (CHECKS, None, "checks", core.CUT),
+                                         (core.BEHIND, None, "web", core.CUT), (core.PAGES, None, "checks", core.CUT),
                                          (core.LOOK, "done", "checks", core.CUT), (core.LOOK, "exit 2", "checks", f"exit 2; {core.CUT}")):
             r = self.tested()
             if before:
