@@ -14,10 +14,12 @@
 #include "settings.h"
 #include "start.h"
 #include "terminal.h"
+#include "unfinished.h"
 #include "view.h"
 #include "window.h"
 
 #include <KDirWatch>
+#include <KIO/CopyJob>
 #include <KIO/FileUndoManager>
 #include <KIO/Paste>
 #include <KJob>
@@ -1853,6 +1855,63 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		window.findChild<QAction *>(u"address"_s)->trigger();
 		QVERIFY(!line->text().isEmpty());
 		QCOMPARE(line->selectedText(), line->text());
+	}
+
+	void aCopyThatWasCutOff()
+	{
+		Folder f;
+		write(f("from/film.mkv"), QByteArray(5000, 'x'));
+		write(f("from/song.mp3"), QByteArray(5000, 'x'));
+		QVERIFY(QDir().mkpath(f("to")));
+		const QUrl to = url(f("to"));
+		Unfinished::began(url(f("from/film.mkv")), url(f("to/film.mkv")));
+		Unfinished::began(url(f("from/song.mp3")), url(f("to/song.mp3")));
+		Unfinished::began(url(f("from")), url(f("to/from")));	// folders are made, not written
+		write(f("to/film.mkv"), QByteArray(2000, 'x'));
+		write(f("to/song.mp3"), QByteArray(5000, 'x'));
+		QCOMPARE(Unfinished::in(to), QStringList());	// while it is being written
+		QCOMPARE(Settings().value("unfinished").toStringList().size(), 2);
+		Unfinished::forTests();	// the power went, and the program starts again
+		QCOMPARE(Unfinished::in(url(f("from"))), QStringList());
+		QCOMPARE(Unfinished::in(to), QStringList{u"film.mkv"_s});
+		QCOMPARE(Unfinished::in(url(f("to/"))), QStringList{u"film.mkv"_s});	// it is said until something is done about it
+		QCOMPARE(Settings().value("unfinished").toStringList().size(), 1);	// the whole song is forgotten
+
+		Window window(to);
+		window.show();
+		QTRY_VERIFY(window.pane()->notice()->isVisible());
+		QVERIFY2(window.pane()->notice()->text().contains(u"“film.mkv” is not complete"_s), qPrintable(window.pane()->notice()->text()));
+
+		write(f("to/film.mkv"), QByteArray(5000, 'x'));	// copied again
+		QCOMPARE(Unfinished::in(to), QStringList());
+		QVERIFY(!Settings().contains("unfinished"));
+
+		// Over a file that is there, the bytes go to another name, and the old file stays whole
+		write(f("to/old.mkv"), QByteArray(3000, 'o'));
+		write(f("to/old.mkv.part"), QByteArray(100, 'x'));
+		const QString part = Unfinished::began(url(f("from/film.mkv")), url(f("to/old.mkv")));
+		QCOMPARE(part, f("to/old.mkv.part"));
+		Unfinished::forTests();
+		QCOMPARE(Unfinished::in(to), QStringList{u"old.mkv.part"_s});
+		QVERIFY(QFile::remove(part));
+		QCOMPARE(Unfinished::in(to), QStringList());
+
+		// A stick that is pulled out ends the copy with an error. The half is on it when it comes back
+		QString stick = Unfinished::began(url(f("from/film.mkv")), url(f("to/a.mkv")));
+		write(stick, QByteArray(100, 'x'));
+		Unfinished::ended(stick, Unfinished::End::Failed);
+		QCOMPARE(Unfinished::in(to), QStringList{u"a.mkv"_s});
+		stick = Unfinished::began(url(f("from/film.mkv")), url(f("to/b.mkv")));
+		write(stick, QByteArray(5000, 'x'));
+		Unfinished::ended(stick, Unfinished::End::Next);
+		QVERIFY(QFile::remove(f("to/a.mkv")));
+		QCOMPARE(Unfinished::in(to), QStringList());
+		QVERIFY(!Settings().contains("unfinished"));
+
+		auto *job = KIO::copy(url(f("from/film.mkv")), url(f("to/other.mkv")), KIO::HideProgressInfo);
+		Unfinished::watch(job);
+		QVERIFY(job->exec());
+		QVERIFY(!Settings().contains("unfinished"));
 	}
 
 	void computersNearby()

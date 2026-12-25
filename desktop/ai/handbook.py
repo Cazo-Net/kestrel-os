@@ -20,11 +20,13 @@ LEAVE_OUT = {"status", "how-it-works"}  # the state of the project, and its desi
 LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p class="onward">.*?</p>|<div class="notice">.*?</div>'
                     r"|<thead>.*?</thead>| The service is built and not switched on yet\.", re.S)
 # Where the pages are behind the system. Take a line out once the website says it right.
-CORRECTIONS = {
-    "Neither comes with a password list: bring your own, or build one. The discovery lists under `/usr/share/seclists/Discovery` are for web paths, not passwords.":
-        "Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Credentials`. You can also bring your own.",
-    "Only the lists for discovery are included. Password lists for John and Hashcat are not.":
-        "The lists for discovery are included, and two of common passwords in `Passwords/Common-Credentials`. rockyou is not.",
+CORRECTIONS = {  # what the page says: what it should say
+    "reads the whole disk and names damaged files. Valcon does":
+        "reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does",
+    # Until the switch has its new name in the system (pull request 221)
+    "turn on Advanced settings, and the search": "turn on Show advanced settings, and the search",
+    "Some settings are hidden until you turn on Advanced settings at the bottom left.":
+        "Advanced settings are hidden until you turn on Show advanced settings.",
     # The look since Valcon 0.2.0. The website shows it when that version is out.
     "Restart the bar and the dock.":
         "Restart the bar.",

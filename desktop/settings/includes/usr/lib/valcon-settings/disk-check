@@ -9,6 +9,9 @@
 Btrfs notices damage only where something is read. A file that nobody opens can be damaged for years,
 until the last good backup is gone too. The check (a "scrub") finds that early. With one disk
 it can repair the file system's own tables, which are there twice, but not a file.
+
+Home folders and virtual machines have no checksums (finish-install marks them with "chattr +C"). There the check
+finds a place that can't be read, but not one that reads wrong. Valcon Settings says so beside "No damage".
 """
 import contextlib
 import grp

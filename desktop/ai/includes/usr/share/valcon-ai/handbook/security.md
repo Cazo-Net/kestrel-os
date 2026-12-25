@@ -2,6 +2,8 @@
 ## What protects you and your client
 - Permission first. Recon and the assistant work only inside a written scope, with dates and exclusions.
 - Dangerous things are kept apart. Suspicious files, scans and the language model each run in a sandbox: a closed space that limits what a program can see and do.
+- Rare drivers stay out. Any program can make Linux load a driver. Valcon stops that for 65 that hardly anyone uses, such as SCTP. `sudo modprobe sctp` loads one until the next start.
+- Services get fewer rights. Bluetooth and printing read what other devices send. If one is taken over, it can't reach your disks.
 - There are records. Recon and the assistant write down what ran for each client, so a report can point to real evidence.
 - Client files belong on an encrypted disk. The workspaces in Recon are separate for each client, but not encrypted one by one. So turn on disk encryption when you set up Valcon, because it is off unless you choose it. For notes and evidence there is the encrypted vault.
 CAZO reviews Valcon's security before the download opens. No system can promise that it has no weaknesses.

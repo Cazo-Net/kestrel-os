@@ -116,6 +116,7 @@ def answer(name, can_run):
     if one:
         said = [f"The game {game.name}: {verdict.title}. Anti-cheat: {can_run.listed(game.guards) if game.guards else 'none known'}. {verdict.text}"]
         said += [f"Not met on this computer: {what}. {todo}" for what, todo in verdict.missing]
+        said += [f"Maybe not met on this computer: {what}. {text}" for what, text in getattr(verdict, "doubts", [])]      # an older Valcon Gaming has none
     else:
         said = ["Several games have this name, and each has its own answer. Say which ones run, and ask which one is meant."]
         said += [f"Don't run on Linux: {', '.join(game.name for game in fails)}."] if fails else []

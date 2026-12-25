@@ -23,7 +23,8 @@ Two builds of the same commit give the same image, byte for byte, when Debian's 
   servers in both cases.
 - `PICTURES` is the list of app pictures for Valcon Store, which Debian changes about once a month without keeping
   old ones. Each build puts the one that it used into `output-desktop/pictures.yml.xz`.
-- With `TOOLS=1`, build the tool packages with the same `SNAPSHOT` as well.
+- With `TOOLS=1`, build the tool packages with the same `SNAPSHOT` as well. `tools/build-packages.sh` writes it to
+  `output-desktop/tools/snapshot`, and `build.sh` stops when it is not the image's.
 
 `output-desktop/built-from.txt` names all of this for each image, with the checksums. Everything made by the build
 carries the time of the commit. To see what differs between two images:
@@ -34,6 +35,8 @@ A few rules keep it that way: a program is always compiled in the same folder, b
 program; nothing in the image may hold today's time, a random number or the order in which a folder lists its files. A file
 that a build keeps for the next one, such as the model, must not bring its own date: `build.sh` gives every file it
 adds the commit's time.
+A kept part is only used again when it is what this build would make: a compiled part when the files it was built
+from are the same (`built-from` beside it), the model when it has the checksum in `models.toml`.
 A commit that only changes how the image is built, and not what is in it, ends with the line
 `Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
 
@@ -79,8 +82,20 @@ Windows for 10 seconds.
 - **Fast Startup** leaves Windows half open on the disk. Hold Shift while you choose Shut down.
   The installer refuses to go on when Windows was not shut down completely, or when its disk has
   errors or waits for a disk check.
+- **The EFI partition**, where Windows keeps its start files, needs 10 MB of free space. The installer
+  says so before it changes anything.
 - **The first start of Windows** after the installation begins with a disk check. That is normal:
   Windows looks at its smaller partition once.
+- **Connect the charger.** On its battery, a laptop's installer doesn't make Windows smaller. A power
+  cut in the middle should leave every Windows file whole, because each piece of data is on the disk
+  before Windows' file table points to it. `tests/ntfs_power_test.py` cuts the power to try this, on
+  made-up disks, not on a real Windows. So the backup stays important.
+- **If the installation was cut off**, Windows starts as before: Valcon's start menu goes in as the last
+  step. Start Windows once and let it check its disk. If its Disk Management shows partitions that the
+  installation left, which have no letter and no Windows file system, delete them. Hold Shift while you
+  choose Shut down, start the installer again, and choose **Replace a partition or use free space**. If
+  nothing was left, choose **Install beside Windows** as before. `tests/partition_power_test.py`,
+  `tests/start_power_test.py` and `tests/start_power_bios_test.py` cut the power in the later steps.
 - **Secure Boot** can stay on.
 - Valcon keeps the clock in local time, as Windows does.
 
@@ -657,6 +672,8 @@ store, because a wrong one can overheat a card. `settings/tests/test_card_power.
 Network, Phone connects a phone through KDE Connect: files both ways, the phone's notifications and
 its text messages. It is off until the user turns it on, and then runs only in the networks chosen there:
 
+- Turning it on chooses the networks of that moment. A network that the user gave a firewall zone of its own,
+  such as `public`, is left out: its own switch opens the link there, after a question that names the zone.
 - A chosen network is in the firewall zone `valcon-phone`, which opens KDE Connect's ports on that
   connection alone. In every other network, and in security mode, KDE Connect does not run
   (`settings/includes/usr/lib/valcon-settings/phone-link`).

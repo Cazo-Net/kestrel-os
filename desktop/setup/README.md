@@ -51,8 +51,21 @@ encrypted data would double the download. Instead:
    new key is made on this machine, and only the owner's password opens it.
 4. Then the partition grows to the whole disk. The space it gains never held plain data.
 
-If the power goes off during step 3, the password opens the disk and the setup goes on where
-it stopped. `/boot` stays readable, as on an installed system.
+The power may go off at any moment. The disk then opens by itself or with the password, and the setup goes on
+where it stopped, or starts over if it had not come to step 3. What this needs:
+
+- `valcon-disk` makes the header again if it was cut off in that. It does so only while the file system behind
+  the header is still plain.
+- `disk.py` puts each new initramfs on the disk completely before it takes the old one's name, because GRUB
+  doesn't read the journal of `/boot`.
+- `cryptsetup reencrypt` (2.7.5) deletes the old keys before it notes that it is done, which takes seconds. After
+  a cut in there no password opens the disk, or going on encrypts everything twice. `local-top/valcon-disk-finish`
+  writes that note before the password is asked. Never run `cryptsetup reencrypt --resume-only` without it.
+- `cryptsetup` also doesn't wait for the checksums of the old data before it notes on which part of the disk it works.
+  The same script then goes back to the second copy of the header, before anything else reads the header.
+- The setup ends only when everything is on the disk. If it came back, it would delete the owner's new account.
+
+`/boot` stays readable, as on an installed system.
 
 Encryption is a choice, and off unless the owner turns it on. Without it the disk opens by itself. Encrypting it later is not
 offered: it would write the whole disk, and the virtual disk's file would grow to its full 64 GB.
@@ -86,4 +99,10 @@ user names, passwords and commands need its letters. Alt+Shift changes between t
     tests/vm_test.py vmware --work /tmp/vm                             # a ready-made machine
     tests/vm_test.py vmware --power-cut --work /tmp/vm                 # switched off while encrypting
     tests/vm_test.py vmware --no-encrypt --work /tmp/vm
+    sudo python3 tests/encrypt_power_test.py --base /tmp/undo/base --image DIR --work lab/encrypt   # the power goes off at many moments
     tests/setup_test.py --work /tmp/live                               # the live system
+
+`encrypt_power_test.py` records every write of a first start on a small disk and cuts the power at each change of the
+header and the start files, and at many other moments. `undo_base.sh` makes `--base`, `--image` is an unpacked
+`filesystem.squashfs`, and `power_cut.py` says what `lab` is. It needs 5 GB there, and grub-fstest and unmkinitramfs.
+Without KVM all of it takes about four hours. `--parts 2 --again` runs one of its four parts with the last recording.

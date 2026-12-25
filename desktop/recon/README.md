@@ -61,6 +61,8 @@ The scope, action log and findings are the ones that [Valcon AI](../ai/README.md
 **Scan with CAZO EASM** asks CAZO's servers to scan the domain and adds their findings to the map. It asks each time, and sends
 only the domain's name. It is offered only when the client approved the domain with all its subdomains and excluded none,
 because the server cannot be given exceptions. Nothing found on this computer is uploaded.
+The window waits up to 470 minutes for the server. If the scan takes longer, or the wait is stopped, the server goes on with it:
+the same panel then offers **Wait for that scan**, which starts no new one and adds its findings when they are there.
 
 ## Bug bounties
 

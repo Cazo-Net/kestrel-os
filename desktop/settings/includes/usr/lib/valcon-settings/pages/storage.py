@@ -1,6 +1,8 @@
 """Disks, free space and what can be cleared."""
 import contextlib
+import fcntl
 import json
+import os
 import pathlib
 import shutil
 
@@ -84,7 +86,34 @@ def disk_check():
         found["running"] = "0"
         with contextlib.suppress(OSError):
             found["running"] = CHECKING.read_text().strip() or "0"
+    found["home"] = home_has_checksums()
     return found
+
+
+def home_has_checksums():
+    """Can the check see a silent change in the user's own files? Not in an installed Valcon: finish-install marks the home
+    folders with "chattr +C", which keeps games and virtual disks fast and leaves their files without checksums. Not on another disk either."""
+    if run("findmnt", "-nro", "UUID", "-T", HOME, check=False) != run("findmnt", "-nro", "UUID", "-M", "/", check=False):
+        return False
+    try:
+        folder = os.open(HOME, os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        return not int.from_bytes(fcntl.ioctl(folder, 0x80086601, bytes(8))[:4], "little") & 0x800000  # FS_IOC_GETFLAGS, FS_NOCOW_FL
+    except OSError:
+        return False
+    finally:
+        os.close(folder)
+
+
+def no_damage(when, repaired, home):
+    """The words for a check that found nothing, which say what it could not see."""
+    again = " Something was damaged and could be repaired. If that happens again, the disk or the memory is failing." if repaired else ""
+    if home:
+        return f"No damage on {day(when)}.{again} Checked by itself once a month."
+    return (f"No damage on {day(when)} in Valcon and its programs.{again} Your own files are different: the check finds one that can no longer "
+            "be read, but not one whose content changed by itself. Only a backup protects them. Checked by itself once a month.")
 
 
 def folder_size(folder):
@@ -184,8 +213,7 @@ class Storage(Page):
             note = (f"{'One damaged place' if bad == 1 else f'{bad} damaged places'} on {day(when)}, which Valcon can't repair. Make a backup now, "
                     "and bring damaged files back from an older one. If it happens again, the disk or the memory is failing.")
         else:
-            repaired = " Something was damaged and could be repaired. If that happens again, the disk or the memory is failing." if found.get("repaired") else ""
-            note = f"No damage on {day(when)}.{repaired} Checked by itself once a month."
+            note = no_damage(when, found.get("repaired"), found.get("home"))
         self.check.set_note(note)
         files = found.get("files", []) if bad and not self.running else []
         self.damage.set_available(files)
