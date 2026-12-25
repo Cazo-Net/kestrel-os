@@ -373,7 +373,7 @@ class Hero(QWidget):
         paint.drawPixmap(QPointF(box.right() - wide, 0), picture)
         paint.setOpacity(1)
         if room and wide > box.width() * .6:      # it reaches the words, so its light ends where they begin
-            shade, ground = QLinearGradient(box.width() * .36, 0, box.width() * .66, 0), tones.over(.045)
+            shade, ground = QLinearGradient(box.width() * .36, 0, box.width() * .66, 0), mix(tones.top, tones.bottom, .5)
             shade.setColorAt(0, faint(ground, .9))
             shade.setColorAt(1, faint(ground, 0))
             paint.fillRect(QRectF(0, 0, box.width() * .66, box.height()), shade)
