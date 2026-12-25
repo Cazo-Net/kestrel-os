@@ -47,12 +47,13 @@ if __name__ == "__main__" and FIRST_START:
     wait_for_desktop()
 
 from PySide6.QtCore import QProcess, QRectF, QSize, QStandardPaths, Qt
-from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPalette, QPixmap
+from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPalette
 from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QDialog, QGridLayout, QLabel, QSizePolicy, QStackedWidget, QWidget
 
 sys.path.insert(0, "/usr/lib/valcon-apps")
 from valcon_apps import ui
 from valcon_apps.ui import surface
+import miniature  # beside surface.py
 
 # valcon-desktop knows the themes and shortcuts, and changes them.
 TOOL = str(pathlib.Path(__file__).resolve().with_name("valcon-desktop"))
@@ -165,7 +166,7 @@ class Dots(QWidget):
 
 class Choice(QAbstractButton):
     """A theme to pick: its picture, its name, and a frame in the accent color when chosen."""
-    PICTURE, MARGIN = QSize(240, 135), 10
+    PICTURE, MARGIN = QSize(224, 126), 10
 
     def __init__(self, theme):
         super().__init__()
@@ -176,9 +177,7 @@ class Choice(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        ratio = self.devicePixelRatioF()
-        self.picture = QPixmap(theme["preview"]).scaled(self.PICTURE * ratio, mode=Qt.TransformationMode.SmoothTransformation)
-        self.picture.setDevicePixelRatio(ratio)
+        self.picture = miniature.theme(theme, self.PICTURE, self.devicePixelRatioF())
 
     def sizeHint(self):
         return self.PICTURE + QSize(2 * self.MARGIN, 2 * self.MARGIN + self.fontMetrics().height() + 4)
@@ -280,15 +279,14 @@ class Tour(ui.ThemeWatch, QDialog):
 
     def themes_page(self):
         group = QButtonGroup(self)
-        now, choices = desktop.current_theme(), []
+        now, choices = desktop.current_theme(), surface.Flow(Choice.PICTURE.width() + 2 * Choice.MARGIN)
         for name, theme in desktop.themes().items():
             choice = Choice(theme)
             choice.setChecked(name == now)
             choice.clicked.connect(lambda _checked, n=name: self.set_theme(n))
             group.addButton(choice)
-            choices.append(choice)
-        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.",
-                         self.grid(choices, 3))
+            choices.add(choice)
+        return self.page("Choose your look", "Click a theme to try it. Colors, wallpaper and terminal change together.", choices)
 
     def shortcuts_page(self):
         keys = dict(desktop.shortcuts())
