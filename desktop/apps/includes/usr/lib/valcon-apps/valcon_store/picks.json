@@ -52,8 +52,12 @@
      "use": ["org.blender.blender"]},
     {"types": ["application/vnd.tcpdump.pcap", "application/x-pcapng"],
      "use": ["org.wireshark.wireshark"]},
-    {"types": ["x-scheme-handler/mailto", "text/calendar", "x-scheme-handler/webcal"],
-     "use": ["org.mozilla.thunderbird"]}
+    {"types": ["x-scheme-handler/mailto", "text/calendar", "x-scheme-handler/webcal", "x-scheme-handler/webcals", "message/rfc822", "text/vcard"],
+     "use": ["org.mozilla.thunderbird"]},
+    {"types": ["x-scheme-handler/zoommtg"],
+     "use": ["us.zoom.zoom"]},
+    {"types": ["x-scheme-handler/msteams"],
+     "use": ["com.github.ismaelmartinez.teams_for_linux"]}
   ],
   "instead": [
     {"names": ["photoshop", "adobe photoshop"], "title": "Adobe Photoshop", "use": ["org.gimp.gimp", "org.kde.krita"]},

@@ -7,11 +7,13 @@ import gzip
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
 import types
 import unittest
+import urllib.parse
 
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
@@ -215,6 +217,12 @@ class TestWindows(unittest.TestCase):
         kinds = [t for e in picks["opens"] for t in e["types"]]
         self.assertEqual(entry.rstrip(";").split(";")[-len(kinds):], kinds)
         self.assertTrue(all(e["use"] for e in picks["opens"]))
+        # The command takes each of these links for a link, not for the name of a file.
+        command = (ENTRY.parents[2] / "bin/valcon-store").read_text()
+        whole = {"re": re, "os": os, "urllib": urllib}
+        exec(command[command.index("def whole"):command.index("if not sys.argv")], whole)
+        for scheme in [t.partition("/")[2] for t in kinds if t.startswith("x-scheme-handler/")]:
+            self.assertEqual(whole["whole"](scheme + ":x?y=1"), scheme + ":x?y=1")
         for e in picks["instead"]:
             self.assertIn("title", e)
             self.assertIn(e.get("own"), (None, *(o["key"] for o in picks["own"])))
