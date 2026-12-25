@@ -109,10 +109,17 @@ class Finder:
         """here: Valcon's own programs, as menu() gives them."""
         self.here = [{**o, "also": self.also.get(o["key"], [])} for o in here]
         text = " ".join(text.split())[:100]
-        found = self.look(text) if flat(text) else Found()
+        found = self.look(self.short(text)) if flat(text) else Found()
         if re.fullmatch(r"[a-z0-9][a-z0-9+. -]+", text.lower()) and (found.guessed or not found.site) and not found.package:
             found.package = text.lower().replace(" ", "-")
         return found
+
+    def short(self, text):
+        """"discord app" and "vlc download" mean the app itself, unless that is a name or a known wish of its own."""
+        name, less = flat(text), " ".join(w for w in text.split() if flat(w) not in FILLER)
+        if flat(less) in ("", name) or self.kinds.get(stems(text, FILLER - SAY)) or flat(less) not in self.spelled() or any(n.startswith(name) for n in self.spelled()):
+            return text
+        return less
 
     def look(self, text, guess=True):
         name = flat(text)

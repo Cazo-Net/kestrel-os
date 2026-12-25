@@ -125,8 +125,8 @@ def act(job, name):
         return code, told.read().decode(errors="replace")
 
 
-def attempt(job, name, mine, missing=""):
-    """Look at what apt would do, and let it. missing: why Debian's lists couldn't be fetched."""
+def attempt(job, name, mine, missing=None):
+    """Look at what apt would do, and let it. missing: why Debian's lists couldn't be fetched, None if nobody tried."""
     code, new, gone, errors = plan(job, name)
     if code and BROKEN.search(errors):
         return code, errors
@@ -148,18 +148,17 @@ def main(argv):
             mine = set(f.read().split())
         if job == "remove" and name in mine and not is_app(name):
             raise Refused("This is a part of Valcon itself")
-        fresh, missing = False, ""
+        missing = None
         if job == "install":
             lists = [os.path.getmtime(f) for f in glob.glob("/var/lib/apt/lists/*Release")]
             if not lists or time.time() - max(lists) > 86400:
                 say(percent=0)
                 missing = fetch_lists()
-                fresh = not missing
         code, errors = attempt(job, name, mine, missing)
         if code and BROKEN.search(errors):
             mend()
             code, errors = attempt(job, name, mine, missing)
-        if code and job == "install" and not fresh:  # the list may have named files that Debian has since replaced
+        if code and job == "install" and missing is None:  # the list may have named files that Debian has since replaced
             code, errors = attempt(job, name, mine, fetch_lists())
         if code:
             raise Failed(reason(errors))

@@ -101,8 +101,8 @@ class TestCatalog(unittest.TestCase):
         c = catalog.Catalog()
         self.assertEqual(c.path, catalog.SHIPPED)
         gimp = c.search("gim")[0]
-        for a in c.rows("SELECT id FROM app"):
-            self.assertEqual([o["ref"] for o in c.offers(a["id"])], ["gimp"])  # both can be installed
+        for a in c.rows("SELECT key FROM app"):
+            self.assertEqual([o["ref"] for o in c.offers(a["key"])], ["gimp"])  # both can be installed
         self.assertEqual(gimp["about"], "Edit photos.\n\n• Layers")
         self.assertEqual(gimp["icon"], "/icons/gimp_gimp.png")
         self.assertEqual(gimp["launch"], "gimp.desktop")
@@ -122,14 +122,14 @@ class TestCatalog(unittest.TestCase):
         c = catalog.Catalog()
         self.assertEqual(c.count(), 3)
         gimp = c.search("photoshop")[0]
-        self.assertEqual([(o["source"], o["verified"]) for o in c.offers(gimp["id"])], [("debian", None), ("flathub", 1)])
+        self.assertEqual([(o["source"], o["verified"]) for o in c.offers(gimp["key"])], [("debian", None), ("flathub", 1)])
         self.assertEqual([s[0][-5:] for s in json.loads(gimp["shots"])], ["a.png", "b.png"])
-        self.assertEqual(catalog.best(c.offers(gimp["id"]), "Graphics")["source"], "flathub")
-        self.assertEqual(catalog.best(c.offers(gimp["id"]), "Network Security")["source"], "debian")
+        self.assertEqual(catalog.best(c.offers(gimp["key"]), "Graphics")["source"], "flathub")
+        self.assertEqual(catalog.best(c.offers(gimp["key"]), "Network Security")["source"], "debian")
         both = [{"source": "debian", "ref": "piper", "verified": None}, {"source": "flathub", "ref": "app/org.freedesktop.Piper/x86_64/stable", "verified": 1}]
         self.assertEqual(catalog.best(both, "Settings")["source"], "debian")
         spotify = c.search("MUSIC")[0]
-        o = c.offers(spotify["id"])[0]
+        o = c.offers(spotify["key"])[0]
         self.assertEqual((spotify["name"], o["verified"], o["free"]), ("Spotify", 0, 0))
         self.assertEqual([a["name"] for a in c.group("Music and video")], ["Spotify"])
         self.assertEqual(c.by_ref("debian", "gimp")["id"], gimp["id"])
@@ -240,7 +240,8 @@ class TestFinding(unittest.TestCase):
 
     def test_first_app(self):
         for text, name in {"discrod": "Discord", "spotfy": "Spotify", "obs": "OBS Studio", "obsstudio": "OBS Studio", "video editor": "Kdenlive",
-                           "app to edit videos": "Kdenlive", "the best video editor": "Kdenlive", "photo shop": "GIMP", "STEAM": "Steam", "obsid": "Obsidian"}.items():
+                           "app to edit videos": "Kdenlive", "the best video editor": "Kdenlive", "photo shop": "GIMP", "STEAM": "Steam",
+                           "steam app": "Steam", "vlc download": "VLC", "how to use gimp": "GIMP", "obsid": "Obsidian"}.items():
             found = self.find(text)
             self.assertEqual(found.apps[0]["name"] if found.apps else None, name, text)
 
@@ -319,6 +320,21 @@ class TestDebian(unittest.TestCase):
         self.assertEqual((trouble.words(answer), "final" in answer), (trouble.OFFLINE, False))
         answer, _ = self.run_with((0, {"gimp"}, set(), ""), lists=gone, act=(100, f"W: odd\nE: {gone}\nE: Unable to fetch some archives"))
         self.assertEqual(trouble.words(answer), trouble.OFFLINE)
+
+    def test_the_best_line(self):
+        self.assertEqual(debian.reason("W: odd\nE: broken\nE: Failed to fetch x\n"), "Failed to fetch x")
+        self.assertEqual(debian.reason("W: odd\nE: broken\n"), "broken")
+        self.assertIn("signed", trouble.words({"error": "Failed to fetch https://deb.debian.org/x  Hash Sum mismatch"}))
+
+    def test_apt_says_a_lot(self):
+        """More than a pipe holds, and not only UTF-8."""
+        with tempfile.TemporaryDirectory() as folder:
+            apt = pathlib.Path(folder) / "apt"
+            apt.write_text("#!/bin/sh\nhead -c 300000 /dev/zero | tr '\\0' x >&2\nprintf '\\nE: \\377 broke\\n' >&2\nexit 100\n")
+            apt.chmod(0o755)
+            with mock.patch.object(debian, "APT", [str(apt)]):
+                code, errors = debian.act("install", "gimp")
+        self.assertEqual((code, debian.reason(errors)), (100, "\ufffd broke"))
 
     def test_refused_for_good(self):
         answer, called = self.run_with((0, {"gimp"}, {"plasma-desktop"}, ""))

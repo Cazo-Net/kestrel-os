@@ -58,18 +58,19 @@ def reachable():
 
 class Watch(threading.Thread):
     """Says when a download stands still because the internet is gone. Flatpak waits for it without a word, and goes on by itself."""
-    PATIENCE = 15
+    PATIENCE = 15  # seconds, and as many again before Flathub is asked once more
 
     def __init__(self):
         super().__init__(daemon=True)
         self.moved, self.over = time.monotonic(), threading.Event()
 
     def run(self):
-        waiting = False
+        waiting, asked = False, -self.PATIENCE
         while not self.over.wait(self.PATIENCE / 15):
             still = time.monotonic() - self.moved > self.PATIENCE
-            if still and not waiting and not reachable():
-                waiting = time.monotonic() - self.moved > self.PATIENCE and not self.over.is_set()
+            if still and not waiting and time.monotonic() - asked > self.PATIENCE:
+                gone, asked = not reachable(), time.monotonic()
+                waiting = gone and time.monotonic() - self.moved > self.PATIENCE and not self.over.is_set()
                 if waiting:
                     say(waiting=True)
             elif waiting and not still:
