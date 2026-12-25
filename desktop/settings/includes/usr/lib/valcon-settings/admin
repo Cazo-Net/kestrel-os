@@ -39,6 +39,7 @@ SCANNERS = pathlib.Path("/etc/sane.d/airscan.d")   # sane-airscan reads every .c
 LOCALES = pathlib.Path("/usr/share/i18n/SUPPORTED")
 OLDER_LINUX = "/usr/lib/valcon/older-linux"
 JOURNAL = "/var/lib/dpkg/updates"
+OLD_NAMES = pathlib.Path("/usr/share/valcon-tools/packaging.list")   # the package valcon-tools brings it
 HOSTS = pathlib.Path("/etc/hosts")
 CONTROLLERS = pathlib.Path("/etc/udev/rules.d/71-valcon-steam-controllers.rules")
 LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
@@ -214,6 +215,30 @@ def in_turn(*command):
         time.sleep(5)
 
 
+def old_names():
+    """Take away the empty packages that carry a testing tool's old name, such as valcon-katana.
+
+    An update installs and never removes. So when the tools got their own names, each new package came with an empty one
+    of the old name. Only those go: named in the tools' own list, in the version and the section that mark them, without
+    files, and needed by nothing else. The update that brings them is still run by the helper from before it, so they go
+    after the next one. Nothing here can fail an update."""
+    try:
+        lines = [line.split("|") for line in OLD_NAMES.read_text().splitlines() if line and not line.startswith("#")]
+    except OSError:
+        return
+    marked = {line[3]: line[4] for line in lines if len(line) == 6}
+    fields = "${Package}\t${Version}\t${Section}\t${db:Status-Abbrev}\t${Pre-Depends}, ${Depends}\n"
+    found = [line.split("\t") for line in run("dpkg-query", "-W", "-f", fields, check=False).stdout.splitlines()]
+    found = [line for line in found if len(line) == 5 and line[3][1:2] not in ("n", "c")]     # what is on this computer
+    needed = {name for line in found for name in re.findall(r"(?:^|[,|])\s*([a-z0-9][a-z0-9+.-]+)", line[4])}
+    empty = [name for name, version, section, state, _needs in found
+             if marked.get(name) == version and section == "oldlibs" and state.startswith("ii") and name not in needed]
+    empty = [name for name in empty if run("dpkg-query", "-L", name, check=False).stdout.split() in ([], ["/."])]
+    if empty:
+        # dpkg removes exactly what it is told, and refuses when something still needs one of them.
+        run("dpkg", "--purge", *empty, check=False)
+
+
 def updates(what):
     if what == "check":
         in_turn("apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any")
@@ -227,6 +252,7 @@ def updates(what):
     try:
         in_turn("apt-get", "-q", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
                 "--with-new-pkgs", "upgrade")
+        old_names()
     finally:     # also after an error: it removes old versions of Linux, which may have filled the disk
         if os.access(OLDER_LINUX, os.X_OK):
             run(OLDER_LINUX, check=False)     # it is only the way out when the newest Linux fails, so no error of its own

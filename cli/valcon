@@ -20,6 +20,7 @@ STORE = "/usr/lib/valcon-apps/valcon_store/debian.py"
 SCAN = "/usr/lib/valcon-cli/scan"
 POWERSHELL = "/usr/lib/valcon-cli/powershell"
 LISTS = "/var/lib/apt/lists"
+PARTS = "/usr/lib/valcon-cli"     # this command's own files
 
 
 class Tool:
@@ -164,8 +165,17 @@ def understood(text):
 
 
 def waiting(listed):
-    """[(package, is a security update)] from what "apt list --upgradable" said."""
-    return [(found[1], "security" in found[2]) for found in re.finditer(r"^([^/\s]+)/(\S+) ", listed, re.M)]
+    """[(what the package is called, is a security update)] from what "apt list --upgradable" said."""
+    found = [(found[1], "security" in found[2]) for found in re.finditer(r"^([^/\s]+)/(\S+) ", listed, re.M)]
+    try:     # the same names as in Valcon Settings: a tool by others has its own, not the name of our package
+        sys.path.insert(0, PARTS)
+        sys.dont_write_bytecode = True     # as root, it would leave a file in /usr that belongs to no package
+        from package_titles import titled
+    except ImportError:
+        return found
+    finally:
+        sys.path.remove(PARTS)
+    return [(title, security) for title, (_package, security) in titled(found, lambda one: one[0])]
 
 
 def checked():

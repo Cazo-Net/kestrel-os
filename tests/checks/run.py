@@ -37,6 +37,7 @@ AS_ROOT = {
     "test_automatic_updates": "",
     "test_kernel_updates": "",
     "test_address": "",
+    "test_packages": "",
     "test_disk_check": "mkdir -p /run/log/journal; systemd-machine-id-setup 2>/dev/null; /usr/lib/systemd/systemd-journald & sleep 1;",
 }
 
