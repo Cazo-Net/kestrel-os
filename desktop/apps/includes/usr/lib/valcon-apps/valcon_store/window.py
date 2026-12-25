@@ -21,7 +21,7 @@ from valcon_windows import apps as for_windows
 from valcon_windows import look as windows_file
 from valcon_windows import support
 
-from . import catalog, devices, finding, look, pictures, ratings, trouble, windows
+from . import catalog, devices, finding, hub, look, pictures, ratings, trouble, windows
 from .debian import KEEP
 
 HERE = Path(__file__).parent
@@ -37,7 +37,7 @@ LIVE = Path("/run/live/medium")
 PROGRAMS = Path("/usr/share/applications")
 PART_OF_VALCON = Path("/usr/share/valcon-store/part-of-valcon")
 DAY = 86400
-TABS = ("Discover", "Create", "Develop", "Work", "Updates")
+TABS = ("Discover", "Create", "Develop", "Work", "Hub", "Updates")
 FETCHING = "Still fetching the full list of apps. What it has shows up here by itself."
 WINDOWS_ICON = "/usr/share/icons/ValconDark/files/application-x-ms-dos-executable.svg"
 REACH = "Your folder “Windows”, the internet, sound and the microphone, and what you see and type in other apps for Windows and a few older ones for " \
@@ -88,7 +88,7 @@ class Item:
         self.tag, self.verified, self.rating = tag_of(app), False, None
 
 
-class Window(QMainWindow):
+class Window(hub.Hub, QMainWindow):
     def __init__(self, path=None):
         super().__init__()
         self.setWindowTitle("Valcon Store")
@@ -138,6 +138,7 @@ class Window(QMainWindow):
         self.featured = [f for f in self.picks["featured"] if self.catalog.by_keys([f["key"]])]
         self.turn = int(time.time() // DAY) % max(1, len(self.featured))  # another one every day
         self.read_installed()
+        self.hub_start()
         self.show_tab("Discover")
         self.fetching = True  # until freshen() knows better
         QTimer.singleShot(1200, self.freshen)  # after the first picture is there
@@ -373,6 +374,7 @@ class Window(QMainWindow):
         self.sure = False
         wanted = self.shots and len(self.shots.full) < sum(x is not None for x in self.shots.sizes)
         self.loader.load([address for address, *_ in page.shown] if wanted else [])
+        self.hub_watch()
         self.show_states()
 
     def back(self):
@@ -438,6 +440,8 @@ class Window(QMainWindow):
             self.fill_discover(page)
         elif name == "Updates":
             self.fill_updates(page)
+        elif name == "Hub":
+            self.fill_hub(page)
         else:
             about = self.picks[name]
             page.add(8, self.title(name, large=True), 4, self.note(about["words"]), 14)
@@ -922,7 +926,7 @@ class Window(QMainWindow):
             c.place()
         if cards is not None:
             return
-        if self.job and self.job.kind == "windows":
+        if self.job and self.job.kind == "windows" and not self.hub_tells():   # the hub says it in the line of the program that waits for it
             self.notice.say("Getting Windows support", f"{self.job.percent} %", stay=True)
         if self.hero and self.hero.item:
             word, *rest = self.state(self.hero.item)
@@ -1325,6 +1329,8 @@ class Window(QMainWindow):
         elif page.startswith("find="):
             self.find.setText(page[5:][:100])
             self.search()
+        elif page == "hub":
+            self.show_tab("Hub")
         ui.to_front(self, token)
 
     def closeEvent(self, event):
