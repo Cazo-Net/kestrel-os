@@ -34,6 +34,7 @@ CUT = "cut off, because Recon ended during it"
 REFUSALS = (403, 406, 429, 503)     # what a server says to someone it turns away
 # What subfinder says about each source, with its results, requests and errors.
 SOURCE = re.compile(r"\s*[\w.-]+\s+[\d.]+[a-zµ][\w.µ]*\s+(\d+)\s+(\d+)\s+(\d+)\s*")
+UNREACHED = re.compile(r'chain="(i/o timeout|no route to host|host is unreachable|network is unreachable)"')     # httpx got no connection. A server that is only silent reads otherwise
 GAVE_UP = re.compile(r"gave up on (\S+)")       # what valcon_ai.program.EACH says
 
 # What is usually behind a port. fingerprintx doesn't know several of these, and on others httpx sees only a web server without a title.
@@ -175,6 +176,7 @@ class Recon:
         self.ways = {}        # address of a target -> this computer's own address on the way to it
         self.trouble = ""     # what went wrong with this computer during the stage
         self.lost = 0         # results of this stage that could not be read
+        self.dropped = set()  # (host, port) that was open for naabu, and out of reach for httpx after it
         self.slow = []        # ports whose service did not end its answer
         self.stood = {}       # (a made-up name, port) -> the hosts that it stood for when fingerprintx was asked
         self.skipped = []     # web servers that stopped answering during the checks
@@ -299,7 +301,8 @@ class Recon:
             return (["httpx", "-l", TARGETS, "-json", "-sc", "-pr", "http2", "-nfs", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(fronts[w]).text for w in self.asks])
         if stage.key == "web":      # -pr http2 also finds servers that speak nothing else. All others still answer as before
-            return (["httpx", "-l", TARGETS, "-json", "-sc", "-title", "-server", "-td", "-pr", "http2", "-rl", rate, "-no-stdin", *header, *quiet],
+            self.dropped = set()
+            return (["httpx", "-l", TARGETS, "-json", "-probe", "-sc", "-title", "-server", "-td", "-pr", "http2", "-rl", rate, "-no-stdin", *header, *quiet],
                     [scope.check(join(h, p)).text for h, p in open_ports])
         if stage.key == "behind":
             self.doors = {}
@@ -625,6 +628,10 @@ class Recon:
 
     def on_web(self, r):
         t = Target(r["input"].split("://")[-1])
+        if r.get("failed"):     # most often a port without a web server
+            if UNREACHED.search(str(r.get("error"))):
+                self.dropped.add((self.own(t.text.rsplit(":", 1)[0].strip("[]")), str(t.port)))
+            return []
         if str(r.get("port") or t.port) != str(t.port):
             return []       # where 443 speaks no TLS, httpx asks port 80 instead, and the other way round
         name = self.own(t.text.rsplit(":", 1)[0].strip("[]"))
@@ -726,6 +733,13 @@ class Recon:
             result = f"{self.lost} result{'' if self.lost == 1 else 's'} could not be read"
         if result == "done" and stage.key == "services" and self.slow:
             result = f"these did not end their answer, so it is not known what they are: {line(', '.join(self.slow), 300)}"
+        if stage.key == "web" and result == "done":
+            # The internet connection broke, or a firewall turned the tester away. Then the scan of the ports missed some too.
+            away = [n for n in sorted(self.hosts, key=sort_name) if (ports := self.hosts[n]["ports"]) and self.testable(n) and all((n, p) in self.dropped for p in ports)]
+            if away:
+                result = f"these had open ports and then could no longer be reached, so results can be missing: {line(', '.join(away), 300)}"
+                if self.done.get("ports") == "done":
+                    self.done["ports"] = result
         if stage.key == "cazo" and result == "stopped":
             result = "Recon no longer waits for it, but CAZO's servers may go on with the scan"
         if result == "done" and self.trouble and stage.key not in ("dns", "again"):     # these two count the names without an answer
