@@ -120,9 +120,9 @@ def fetch():
         with span(0, .02):
             download(*STARTER, new / "umu.tar")
         unpack(new / "umu.tar", new)
-        if (PLACE / "damaged").exists():  # nothing says which of its 25,000 files is the damaged one
-            shutil.rmtree(PLACE / VERSION, ignore_errors=True)
-        if not (PLACE / VERSION / "proton").exists():
+        # After a start that Proton may have kept from happening, all of it comes again: nothing says which of its 25,000 files is the
+        # damaged one. The old one stays until the new one is unpacked, because it may be whole, and the download can fail.
+        if (PLACE / "damaged").exists() or not (PLACE / VERSION / "proton").exists():
             with span(.02, .7):
                 download(*PROTON, new / "proton.tar.gz")
             tell(.7, "Unpacking")
