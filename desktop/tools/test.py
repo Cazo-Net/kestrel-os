@@ -116,9 +116,11 @@ def tests(d):
                      f"gobuster dns -q --no-color --domain valcon.internal --resolver 127.0.0.1:{DNS} -w {d}/names 2>&1", r"(?s)admin.*www\.valcon\.internal"),
         "dirsearch": (f"cd {d} && dirsearch -u {URL} -w {words} --no-color -q -o {d}/dirsearch.txt 2>&1; cat {d}/dirsearch.txt", r"/admin"),
         # Its web checks don't accept a DNS server with a port, so a DNS check asks for the name.
+        # The last run gives no http://, so nuclei first looks for a website, with another client.
         "nuclei": (f"nuclei -no-color -silent -no-interactsh -u {URL} -t {git_template}; "
-                   f"{own} nuclei -no-color -silent -no-interactsh -u {site} -t {txt_template}",
-                   r"(?s)\[git-config\].*\.git/config.*only-known-here"),
+                   f"{own} nuclei -no-color -silent -no-interactsh -u {site} -t {txt_template}; "
+                   f"{own} nuclei -no-color -no-interactsh -u {site}:{WEB} -t {git_template} 2>&1",
+                   r"(?s)\[git-config\].*\.git/config.*only-known-here.*Found 1 URL from httpx"),
         "zaproxy": (f"zaproxy -cmd -silent -dir {d}/zap -quickurl {URL}/item?id=1 -quickout {d}/zap.json 2>&1; cat {d}/zap.json", r"SQL Injection"),
         "sqlmap": (f"sqlmap --batch --disable-coloring --output-dir={d}/sqlmap -u '{URL}/item?id=1' --dbms=sqlite --dump -T item 2>&1", r"(?s)is vulnerable|injectable.*second"),
         # From a folder with a planted "lib", whose code must not run (see build-packages.sh).

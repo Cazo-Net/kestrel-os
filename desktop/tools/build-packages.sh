@@ -214,6 +214,7 @@ build_go() {
 	mkdir -p "$root/usr/bin" "$docs/licences"
 	(
 		cd "$dir"
+		[ "$name" != nuclei ] || fix_nuclei
 		fix_flaws "$sub"
 		go build -mod=readonly -ldflags="-s -w $flags" -o "$root/usr/bin/$name" "$sub"
 		check_flaws "$name" "$sub"
@@ -243,6 +244,20 @@ build_go() {
 	save_source "$name" "$version" "$dir"
 	chmod -R u+w "$dir"
 	rm -rf "$dir" "$root"
+}
+
+# fix_nuclei: two repairs in the source in this folder. A new version may bring its own; then
+# this stops the build, and the repair can go.
+fix_nuclei() {
+	# For targets without http://, it first looks for a website with a client that ignores -r
+	# and asks public DNS servers.
+	sed -i 's/^\thttpxOptions\.RetryMax = r\.options\.Retries$/&\n\thttpxOptions.Resolvers = r.options.InternalResolversList/' \
+		internal/runner/inputs.go
+	grep -q 'httpxOptions.Resolvers = ' internal/runner/inputs.go || die "nuclei's DNS repair does not fit"
+	# Only root needs the browser without its sandbox.
+	sed -i '/^func MustDisableSandbox() bool {$/,/^}$/s/return osutils\.IsLinux()$/return osutils.IsLinux() \&\& os.Geteuid() == 0/' \
+		pkg/protocols/headless/engine/engine.go
+	grep -q 'os.Geteuid() == 0' pkg/protocols/headless/engine/engine.go || die "nuclei's browser repair does not fit"
 }
 
 build_nuclei_templates() {
