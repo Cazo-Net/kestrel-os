@@ -20,8 +20,8 @@ NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*[a-z0-9+]")
 PART_OF_VALCON = "/usr/share/valcon-store/part-of-valcon"  # every package in the image
 # Apps of the image that Debian could do without, but other parts of Valcon open them or build on them.
 KEEP = {"ark", "firefox-esr", "fwupd", "kde-spectacle", "kdeconnect", "kdialog", "kinfocenter", "kmenuedit", "konsole", "partitionmanager", "system-config-printer"}
-# Never brought along: a mail server, which no app on a desktop needs, and Debian's Wine beside the one that Valcon has.
-UNWANTED = {"default-mta", "mail-transport-agent", "wine"}
+# Never brought along: servers that others in the network could reach, what works on the system by itself, and second ones of what Valcon has.
+UNWANTED = {"apache2", "avahi-daemon", "default-mta", "gpsd", "httpd", "mail-transport-agent", "monopd", "rygel", "btrfsmaintenance", "packagekit", "pulseaudio", "wine"}
 CATALOG = "/usr/share/valcon-store/catalog.db"
 APT = ["/usr/bin/apt-get", "-q", "-y", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
 CLEAN = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive", "HOME": "/root"}
