@@ -539,6 +539,9 @@ class Window(ui.ThemeWatch, QMainWindow):
     def write_report(self):
         from . import report
         try:
+            if not findings.is_checked(self.space, findings.to_look_at(self.space, self.recon, self.summary())):
+                self.show_report()      # it shows the lines
+                return
             path = report.make(self.space, self.recon, self.summary(), settings.load())
         except (OSError, ValueError) as e:
             self.show_report()
@@ -571,6 +574,10 @@ class Window(ui.ThemeWatch, QMainWindow):
                                        "Open an issue, check it, and add it to the report.", "muted"))
             self.add(button("Show the issues", lambda: self.pick("")))
         self.add(label(f"{len(found)} confirmed finding{'' if len(found) == 1 else 's'}. Only issues that you confirmed are included.", "muted"))
+        looked = findings.to_look_at(self.space, self.recon, self.summary())
+        checked = findings.is_checked(self.space, looked)
+        if not checked:
+            self.add(label("There is no new PDF yet. Some lines need your look first. They are at the end of this page, with a box to tick.", "strong"))
         if open_points:
             self.add(label(f"{open_points} {'needs' if open_points == 1 else 'need'} another look before the report goes out.", "strong"))
         self.add(*(ReportRow(f["title"], " ".join(doubts[f["id"]]) or f["target"], f["severity"], "Fixed" if f.get("fixed") else "",
@@ -608,9 +615,13 @@ class Window(ui.ThemeWatch, QMainWindow):
                 fields["logo"].setText(path)
         self.add(button("Choose a logo", choose))
 
+        tick = None if checked else self.ask_to_look(looked)
+
         def write():
             words = summary.toPlainText()
             try:
+                if tick and tick.isChecked():
+                    findings.set_checked(self.space, looked)
                 # Text that nobody changed is not kept, so that it follows the findings.
                 saved.write_text("" if words.strip() == report.draft(self.space, self.recon).strip() else words)
                 settings.save(brand | {k: f.text().strip() for k, f in fields.items()})
@@ -618,7 +629,33 @@ class Window(ui.ThemeWatch, QMainWindow):
                 self.tell("The report was not written", clean(surface.reason(e)))
                 return
             self.write_report()
-        self.add(button("Create it again" if path else "Create PDF", write, main=True))
+        create = button("Create it again" if path else "Create PDF", write, main=True)
+        if tick:
+            create.setEnabled(False)
+            tick.toggled.connect(create.setEnabled)
+        self.add(create)
+
+    def ask_to_look(self, looked):
+        """Show the lines of the report that can hold something secret. Returns the box to tick."""
+        self.add(label("Look at these lines first", "heading"))
+        self.add(label("They hold stars, or a word such as password, token or cookie. Valcon covers what it recognizes, but it can miss a part. "
+                       "Stars can also stand where the client needs your test input to repeat the steps. Open a finding to change its text.", "muted"))
+        for number, title, rows in looked:
+            self.add(label(f"F{number}. {line(title, 120)}" if number else title, "strong"))
+            names = {}
+            for name, row in rows[:30]:
+                names.setdefault(name, []).append(line(row, findings.LONGEST))
+            for name, some in names.items():
+                self.add(label(name, "small"), Code("\n".join(some)))
+            if len(rows) > 30:
+                self.add(label(f"{len(rows) - 30} more lines are in this finding. Open it to read them.", "strong"))
+            if number:
+                self.add(button(f"Open F{number}", lambda n=number: self.edit(next(f for f in findings.every(self.space) if f["id"] == n))))
+        if any(f.get("pictures") for f in findings.every(self.space)):
+            self.add(label("Valcon can't read the pictures in the report. Look at them too.", "strong"))
+        tick = QCheckBox("I checked this")
+        self.add(tick)
+        return tick
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
@@ -671,6 +708,8 @@ class Window(ui.ThemeWatch, QMainWindow):
             t.setFixedHeight(high)
             t.setTabChangesFocus(True)
             self.add(t)
+            if name == "steps" and "****" in f.get(name, ""):
+                self.add(label("The stars cover what looks like a password or key. If it was your own test input, such as a script tag, write it back, or nobody can repeat the steps.", "small"))
         also = {}
         if issue and (same := self.recon.same(issue)):
             self.add(label("These may be the same weakness. Tick those that you checked, and they become part of this finding.", "small"))

@@ -382,13 +382,14 @@ class Recon:
         if known.get("cvss-score"):
             numbers.append(line(f"CVSS {known['cvss-score']} {known.get('cvss-metrics') or ''}", 120))
         name = self.own(r["host"].split("://")[-1].rsplit(":", 1)[0].strip("[]") if ":" in r["host"] else r["host"])
+        asked = clean(r.get("curl-command") or "").strip()      # with its line breaks, which are part of the request
         self.add_issue({
             "check": line(r["template-id"], 100), "title": line(info["name"], 200), "severity": str(info.get("severity", "")).lower(),
             "host": name, "port": str(r.get("port") or ""), "at": line(r.get("matched-at") or r["host"], 500),
             "about": clean(info.get("description") or "").strip()[:2000], "fix": clean(info.get("remediation") or "").strip()[:2000],
             "shown": [line(x, 200) for x in r.get("extracted-results") or []][:5],
             "links": [u for u in info.get("reference") or [] if str(u).startswith("https://")][:5], "run": self.numbers.get("checks"),
-            "numbers": numbers, "repeat": line(r.get("curl-command") or "", 4000)})
+            "numbers": numbers, "repeat": asked if len(asked) <= 4000 else asked[:3999] + "…"})
         return [name]
 
     def finish(self, stage, result):

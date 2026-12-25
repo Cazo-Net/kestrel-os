@@ -507,6 +507,47 @@ class Findings(Base):
             drafts.mask_body(part * (8000 // len(part)))
         self.assertLess(time.monotonic() - began, 5)
 
+    def test_every_form_of_a_secret_is_shown_to_a_person(self):
+        for text in ("<wsse:Password Type='http://a#PasswordText'>Hu</wsse:Password>", "&quot;password&quot;:&quot;Hu&quot;", "&#112;assword is Hu", "password:\n  Hu", "jdbc:sqlserver://db;user=sa;password=a#Hu", "jdbc:oracle:thin:sa/Hu@db",
+                     "curl -u admin:Hu https://a.test", "sshpass -p Hu ssh a", "psk=Hu", 'wpa_passphrase="Hu"', "curl -H 'Cookie: sid=Hu'", "mysql -uroot -pHu", "ftp://a:Hu@b", "p%61ssword=Hu", "ｐａｓｓｗｏｒｄ=Hu", "requirepass Hu",
+                     "Passwort: Hu", "contraseña: Hu", "Mot de passe : Hu", "كلمة المرور: Hu", "密码：Hu", "passcode Hu", "PIN 4711Hu", "X-Auth-Token Hu", "X-Api-Key Hu", "SetEnv AWS_SECRET_ACCESS_KEY Hu", "_authToken=Hu", "PHPSESSID=Hu",
+                     "machine a login b password Hu", "snmp-server community Hu RO", "root:$6$salt$Hu:19000", "net use x: /user:a Hu password", "Proxy-Authorization: Negotiate Hu", "AccountKey=Hu;", "string(8) password => Hu", "encryption key: Hu",
+                     "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nHu", "https://hooks.test/?sig=Hu", "client.credentials(Hu)", "eyJhbGciOiJIUzI1NiJ9.Hu"):
+            with self.subTest(text):
+                self.assertIn("Hu", "\n".join(drafts.to_look_at(text)))
+        for text in ("The server shows its version, Apache 2.4.49.", "Anyone who passes by can bypass the check.", "GET /passage HTTP/1.1", "nmap -p 443 a.test", "Update to version 2. Then test again.", "https://a.test:8443/x?id=1", "PWN"):
+            self.assertEqual(drafts.to_look_at(text), [], text)
+        self.assertEqual(drafts.to_look_at("a\npassword\nb\nc"), ["password", "b"])
+        began = time.monotonic()
+        for part in ("a", "a:", ":", "@", "//", "&amp;", "%25", "key ", "x:y"):
+            drafts.to_look_at(part * (8000 // len(part)))
+        self.assertLess(time.monotonic() - began, 5)
+
+    def test_all_that_the_report_prints_is_covered_and_looked_at(self):
+        r = self.with_issue()
+        self.assertEqual(findings.is_checked(self.space, []), True)
+        r.add_issue({**r.issues[0], "at": "https://www.example.com/x?password=Hunter25"})
+        r.to_report(r.issues[0], "Files are public", "high", "", "", also=[r.issues[1]])
+        found = self.space.findings()
+        self.space.write_findings([found[0] | {"evidence": '{"password":"Hunter25"}', "run": 1}])
+        text = report.body(self.space, r, "", settings.DEFAULTS)
+        self.assertNotIn("Hunter25", text)
+        self.assertIn("password=********", text)
+        looked = findings.to_look_at(self.space, r, "The admin password was Hu.")
+        self.assertEqual([(n, [name for name, _ in rows]) for n, _, rows in looked], [(1, ["Where", "What the scan recorded"]), (0, ["Summary"])])
+        self.assertNotIn("Cover it", " ".join(findings.doubts(findings.every(self.space)[0], r)))
+        self.assertFalse(findings.is_checked(self.space, looked))
+        findings.set_checked(self.space, looked)
+        self.assertTrue(findings.is_checked(self.space, looked))
+        self.assertFalse(findings.is_checked(self.space, findings.to_look_at(self.space, r, "The admin password was He.")))
+
+    def test_a_command_keeps_its_line_breaks(self):
+        r = self.with_issue()
+        r.feed(CHECKS, json.dumps({"template-id": "u", "host": "www.example.com", "matched-at": "https://www.example.com/u", "info": {"name": "U"},
+                                   "curl-command": "curl -X 'POST' -d '--x\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nHunter25\r\n--x--' 'https://www.example.com/u'"}))
+        self.assertEqual(findings.first_step(r.issues[1]),
+                         "1. Run: curl -X 'POST' -d '--x\nContent-Disposition: form-data; name=\"password\"\n\n********\n--x--' 'https://www.example.com/u'")
+
     def test_one_finding_can_be_in_several_places(self):
         r = self.with_issue()
         r.add_issue({**r.issues[0], "at": "https://www.example.com/b/.env"})
@@ -803,7 +844,10 @@ class Window(Base):
         self.button(w, "Add it").click()
         self.assertEqual(len(w.space.findings()), 1)
         with mock.patch.object(w, "open_file") as opened:
-            w.report_button.click()         # one click, with nothing typed
+            w.report_button.click()         # the check's text says "secrets", so someone has to look
+            app.processEvents()
+            next(b for b in w.side.findChildren(QCheckBox) if b.isVisible() and b.text() == "I checked this").setChecked(True)
+            self.button(w, "Create PDF").click()
             opened.assert_called_once_with(w.space.folder / "report-1.pdf")
             self.assertTrue((w.space.folder / "report-1.pdf").read_bytes().startswith(b"%PDF"))
             self.assertIn("report-1.pdf is ready", self.texts(w))
@@ -813,6 +857,31 @@ class Window(Base):
             self.button(w, "Create it again").click()
         self.assertEqual(w.summary(), "My own words.")
         self.assertTrue((w.space.folder / "report-3.pdf").exists())
+
+    def test_the_report_waits_until_someone_looked(self):
+        self.with_issue()
+        w = self.open(None)
+        w.confirm(w.recon.issues[0])
+        self.texts_of(w)["Proof"].setPlainText("sshpass -p Hunter25 ssh a")
+        self.button(w, "Add it").click()
+        tick = lambda: [b for b in w.side.findChildren(QCheckBox) if b.isVisible() and b.text() == "I checked this"]
+        with mock.patch.object(w, "open_file") as opened:
+            w.report_button.click()
+            app.processEvents()
+            self.assertIn("sshpass -p Hunter25 ssh a", [c.toPlainText() for c in w.side.findChildren(QPlainTextEdit)])
+            self.assertFalse(self.button(w, "Create PDF").isEnabled())
+            opened.assert_not_called()
+            self.assertEqual(list(w.space.folder.glob("*.pdf")), [])
+            tick()[0].setChecked(True)
+            self.button(w, "Create PDF").click()
+            opened.assert_called_once()
+            self.assertEqual(tick(), [])
+            w.report_button.click()         # nothing changed, so it doesn't ask again
+            self.assertEqual(opened.call_count, 2)
+            findings.put(w.space, 1, findings.every(w.space)[0] | {"proof": "sshpass -p ******** ssh a"})
+            w.report_button.click()
+            app.processEvents()
+            self.assertEqual((opened.call_count, len(tick())), (2, 1))
 
     def texts_of(self, w):
         return {t.accessibleName(): t for t in w.side.findChildren(QPlainTextEdit) if t.accessibleName()}

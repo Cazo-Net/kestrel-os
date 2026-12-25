@@ -200,6 +200,11 @@ def main():
         w.report_button.click()
         if a.bounty:
             press("Make a PDF instead")
+        ticks = [b for b in w.side.findChildren(QCheckBox) if b.isVisible()]
+        if ticks:       # the report names a file with passwords, so a person has to look first
+            check("It asks to look at the report's lines first", not opened and ticks[0].text() == "I checked this")
+            ticks[0].setChecked(True)
+            press("Create PDF")
         shot("8-report")
         check("One click makes the report and opens it", opened == [folder / "report-1.pdf"], str(opened))
         pdf = folder / "report-1.pdf"
