@@ -43,6 +43,10 @@ replace(shell / "views/Desktop.qml", lambda text: text.replace(
 # Meanwhile the empty part of the bar is marked, but not as loud as an open application.
 replace(plasma / "plasmoids/org.kde.plasma.panelspacer/contents/ui/main.qml", lambda text: text.replace("editMode ? 1 : 0.2", "editMode ? 0.2 : 0"))
 
+# The bar's pieces keep their place and their shape when a window comes near.
+replace(shell / "views/Panel.qml", lambda text: text.replace(
+    "readonly property bool screenCovered: touchingWindow &&", "readonly property bool screenCovered: !floating && touchingWindow &&"))
+
 # Everything that opens from a bar stands a little away from it, with four round corners.
 # Plasma does that only for a bar that itself floats.
 FLOATS = "(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersFloatingApplets) ? Kirigami.Units.largeSpacing : 0"

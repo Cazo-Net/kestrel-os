@@ -116,7 +116,7 @@ ListView {
         Loader {
             anchors { fill: parent; margins: 1 }
             active: result.current
-            sourceComponent: Valcon.Card { radius: 11; cut: 0; warm: 0.3; solid: false }
+            sourceComponent: Rectangle { radius: 10; color: Qt.alpha(Kirigami.Theme.textColor, 0.1) }
         }
         Valcon.LineIcon {
             id: icon

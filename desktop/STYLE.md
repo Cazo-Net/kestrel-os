@@ -180,7 +180,7 @@ something still, and look at your app once with `QT_QUICK_BACKEND=software`.
 - The bar floats at the bottom in three pieces and always shows: the falcon, which opens the Start menu,
   with the applications beside it, the clock with the date in the middle, and the status icons with the
   power button. No name stands beside the falcon. The bar can stand at the left or right too.
-- The falcon and the mark below the active application are amber (`Kirigami.Theme.activeTextColor`, the `mark` of a
+- The falcon and the mark below the active application are amber (`System.Shell.mark`, the `mark` of a
   theme). Nothing else is: buttons, switches and selections have the accent color, ivory in Plume.
 - The Start menu opens with two columns: the pinned apps, each with what it is for, and beside them
   the user, folders and settings. "All apps" shows groups with line icons and four apps in a row. The

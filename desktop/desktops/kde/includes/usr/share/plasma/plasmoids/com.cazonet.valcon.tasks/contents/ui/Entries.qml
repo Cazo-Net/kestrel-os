@@ -15,7 +15,7 @@ ListView {
                               : Plasmoid.location === PlasmaCore.Types.BottomEdge ? Qt.BottomEdge
                               : Plasmoid.location === PlasmaCore.Types.TopEdge ? Qt.TopEdge : Qt.LeftEdge
     readonly property int extent: vertical ? height : width
-    readonly property int full: vertical ? width : height
+    readonly property int full: Math.min(56, vertical ? width : height)
     readonly property int least: 40
     // Entries get smaller when there are many, and below a point the list scrolls.
     readonly property int step: Math.max(least, Math.min(full, Math.floor((extent + spacing) / Math.max(1, count)) - spacing))
@@ -30,7 +30,7 @@ ListView {
     Layout.fillWidth: !vertical
 
     orientation: vertical ? ListView.Vertical : ListView.Horizontal
-    spacing: 4
+    spacing: 2
     clip: true
     interactive: vertical ? contentHeight > height : contentWidth > width
     boundsBehavior: Flickable.StopAtBounds

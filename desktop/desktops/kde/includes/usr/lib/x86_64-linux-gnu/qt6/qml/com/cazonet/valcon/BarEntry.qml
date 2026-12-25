@@ -1,7 +1,8 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import com.cazonet.valcon.system as System
 
-// One entry of the dock: an icon. The active one stands on a lighter ground, and a mark shows an open window.
+// One entry of the bar: an icon. The active one stands on a lighter ground, and a mark shows an open window.
 MouseArea {
     id: entry
 
@@ -17,7 +18,7 @@ MouseArea {
     signal another()         // the middle button
     signal menuAsked()
 
-    implicitWidth: 68
+    implicitWidth: 60
     implicitHeight: 54
     hoverEnabled: true
     activeFocusOnTab: true
@@ -54,11 +55,11 @@ MouseArea {
         y: entry.edge === Qt.BottomEdge ? parent.height - height : entry.upright ? Math.round((parent.height - height) / 2) : 0
         width: entry.upright ? 3 : 18
         height: entry.upright ? 18 : 3
-        color: entry.active || entry.calling ? Kirigami.Theme.activeTextColor : Qt.alpha(Kirigami.Theme.textColor, 0.4)
+        color: entry.active || entry.calling ? System.Shell.mark : Qt.alpha(Kirigami.Theme.textColor, 0.4)
     }
     LineIcon {
         id: icon
-        width: Math.round(Math.min(entry.width, entry.height) * 0.7 / 2) * 2
+        width: Math.round(Math.min(entry.width, entry.height) * 0.8 / 2) * 2
         height: width
         anchors.centerIn: parent
     }

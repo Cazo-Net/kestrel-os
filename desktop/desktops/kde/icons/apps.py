@@ -39,6 +39,9 @@ def apps(falcon):
         "system-file-manager valcon-files org.kde.dolphin file-manager":
             tile(f'<path d="M15 20 a3 3 0 0 1 3 -3 H26.5 L30.5 21 H46 a3 3 0 0 1 3 3 V32 H15 Z" fill="{AMBER}"/>'
                  f'<path d="M15 28 a2.5 2.5 0 0 1 2.5 -2.5 H46.5 a2.5 2.5 0 0 1 2.5 2.5 V43.5 a3 3 0 0 1 -3 3 H18 a3 3 0 0 1 -3 -3 Z" fill="{WHITE}"/>'),
+        "firefox-esr firefox":
+            tile(line("M32 32 m-16.5 0 a16.5 16.5 0 1 1 33 0 a16.5 16.5 0 1 1 -33 0", WHITE, 2.8) + line("M15.5 32 H48.5", WHITE, 2.4)
+                 + line("M32 15.5 C22.5 24 22.5 40 32 48.5 C41.5 40 41.5 24 32 15.5", AMBER, 2.8)),
         "valcon-customize": drawing_tile("palette"),
         "systemsettings preferences-system org.kde.systemsettings valcon-settings":
             tile(line("M16 25 H48") + line("M16 39 H48") + dot(40, 25, 5) + dot(25, 39, 5)),
@@ -52,7 +55,7 @@ def apps(falcon):
         "okular org.kde.okular": tile(PAGE + bar(22, 28, 18, 3, AMBER) + bar(22, 34, 18, 2.5, "#A79E93") + bar(22, 39, 12, 2.5, "#A79E93")),
         "gwenview org.kde.gwenview":
             tile('<rect x="14" y="17" width="36" height="30" rx="4" fill="#EFE8DE"/>'
-                 '<path d="M17 44 L27 30 L34 38 L39 33 L47 44 Z" fill="#2B4A6F"/>' + dot(39, 25, 4, AMBER)),
+                 '<path d="M17 44 L27 30 L34 38 L39 33 L47 44 Z" fill="#8A7A66"/>' + dot(39, 25, 4, AMBER)),
         "ark org.kde.ark":
             tile(f'<rect x="15" y="17" width="34" height="11" rx="2.5" fill="{AMBER}"/>'
                  '<path d="M17 30 H47 V45 a3 3 0 0 1 -3 3 H20 a3 3 0 0 1 -3 -3 Z" fill="#EFE8DE"/>' + bar(27, 34, 10, 4, "#7A7067", 2)),

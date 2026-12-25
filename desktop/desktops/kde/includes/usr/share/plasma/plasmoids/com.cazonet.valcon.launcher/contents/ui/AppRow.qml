@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import com.cazonet.valcon as Valcon
 
 // One pinned application: its icon, its name, and what it is for.
 App {
@@ -26,7 +27,7 @@ App {
         anchors { left: icon.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
         Text {
             width: parent.width
-            text: row.entry.display ?? ""
+            text: Valcon.Apps.name(row.app, row.entry.display ?? "")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Kirigami.Theme.textColor
@@ -36,7 +37,7 @@ App {
         Text {
             width: parent.width
             visible: text.length > 0
-            text: row.entry.description ?? ""
+            text: Valcon.Apps.purpose(row.app, row.entry.description ?? "")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Kirigami.Theme.disabledTextColor

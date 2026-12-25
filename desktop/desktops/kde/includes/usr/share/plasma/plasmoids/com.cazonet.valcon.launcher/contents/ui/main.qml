@@ -163,12 +163,13 @@ PlasmoidItem {
             radius: 10
             color: Qt.alpha(Kirigami.Theme.textColor, window.visible ? 0.12 : compact.lit ? 0.07 : 0)
         }
+        System.Room { gap: 12 }      // as in plasma-style/generate.py
         Valcon.LineIcon {
             anchors.centerIn: parent
             width: Math.min(38, Math.round(Math.min(parent.width, parent.height) * 0.62))
             height: width
             line: "falcon"
-            color: Kirigami.Theme.activeTextColor
+            color: System.Shell.mark
         }
         PlasmaCore.ToolTipArea {
             anchors.fill: parent

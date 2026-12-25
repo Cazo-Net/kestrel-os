@@ -3,9 +3,13 @@
 // a service that watches the computer all the time.
 #include <algorithm>
 
+#include <KConfigGroup>
 #include <KGlobalAccel>
 #include <KPluginMetaData>
+#include <KSharedConfig>
+#include <LayerShellQt/Window>
 #include <QAction>
+#include <QColor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -177,12 +181,32 @@ class Shell : public QObject
     Q_PROPERTY(QObject *kept MEMBER m_kept NOTIFY changed)       // the settings of the widget with the applications
     Q_PROPERTY(int barScreen MEMBER m_barScreen NOTIFY changed)
 
+    Q_PROPERTY(QColor mark READ mark NOTIFY markChanged)     // the falcon and the marks of open applications. Plasma hands no such color to widgets.
     Q_PROPERTY(QString opening MEMBER m_opening NOTIFY openingChanged)      // the icon of the application that is opening
     Q_PROPERTY(QString webSearch READ webSearch CONSTANT)    // what KRunner calls its web search, in the user's language
     Q_PROPERTY(bool plain READ plain CONSTANT)      // drawing without 3D, where KWin has no effects
 
 public:
-    using QObject::QObject;
+    explicit Shell(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+        qGuiApp->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (object == qGuiApp && event->type() == QEvent::ApplicationPaletteChange) {
+            Q_EMIT markChanged();
+        }
+        return QObject::eventFilter(object, event);
+    }
+
+    static QColor mark()
+    {
+        const auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+        config->reparseConfiguration();
+        return config->group(QStringLiteral("Colors:Window")).readEntry("ForegroundActive", QColor(255, 154, 31));
+    }
 
     static bool plain()
     {
@@ -282,6 +306,7 @@ public:
 Q_SIGNALS:
     void changed();
     void openingChanged();
+    void markChanged();
     void searchAsked(const QRect &screen);
 
 private Q_SLOTS:
@@ -390,6 +415,48 @@ private:
     bool m_stale = true;
 };
 
+// How much room the bar around it keeps free of windows. Each bar that keeps some would push the next one away
+// from the edge, so only the piece with the applications does, for all of them. Plasma leaves out the gap below a
+// floating bar, because its own bars go to the edge when a window comes near.
+class Room : public QQuickItem
+{
+    Q_OBJECT
+    Q_PROPERTY(int gap MEMBER m_gap)    // -1: no room, beside another piece
+
+public:
+    using QQuickItem::QQuickItem;
+
+protected:
+    void itemChange(ItemChange change, const ItemChangeData &data) override
+    {
+        if (change == ItemSceneChange) {
+            disconnect(m_connection);
+            if (data.window && data.window->inherits("PanelView")) {
+                m_connection = connect(LayerShellQt::Window::get(data.window), &LayerShellQt::Window::exclusionZoneChanged, this, &Room::keep);
+                QMetaObject::invokeMethod(this, &Room::keep, Qt::QueuedConnection);     // when the gap is known
+            }
+        }
+        QQuickItem::itemChange(change, data);
+    }
+
+private:
+    void keep()
+    {
+        if (!window()) {
+            return;
+        }
+        auto bar = LayerShellQt::Window::get(window());
+        // 0: the bar hides or lets windows go below it.
+        const int room = m_gap < 0 ? -1 : bar->exclusionZone() > 0 ? window()->property("thickness").toInt() + m_gap : bar->exclusionZone();
+        if (bar->exclusionZone() != room) {
+            bar->setExclusiveZone(room);
+        }
+    }
+
+    int m_gap = -1;
+    QMetaObject::Connection m_connection;
+};
+
 // A timer that also runs while nothing on the desktop moves. QML's own Timer belongs to the animations: right
 // after login it stood still until the first menu opened.
 class Clock : public QTimer
@@ -418,10 +485,11 @@ class ValconSystemPlugin : public QQmlExtensionPlugin
 public:
     void registerTypes(const char *uri) override
     {
-        qmlRegisterType<Clock>(uri, 1, 0, "Clock");
+                qmlRegisterType<Clock>(uri, 1, 0, "Clock");
         qmlRegisterType<Line>(uri, 1, 0, "Line");
         qmlRegisterType<Load>(uri, 1, 0, "Load");
         qmlRegisterType<Work>(uri, 1, 0, "Work");
+        qmlRegisterType<Room>(uri, 1, 0, "Room");
         qmlRegisterSingletonType<Shell>(uri, 1, 0, "Shell", [](QQmlEngine *, QJSEngine *) {
             return new Shell;
         });

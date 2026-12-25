@@ -465,7 +465,6 @@ FocusScope {
                 anchors { right: parent.right; rightMargin: sheet.margin; verticalCenter: parent.verticalCenter }
                 spacing: 2
                 PowerButton { line: "lock"; text: i18n("Lock"); visible: session.canLock; onClicked: act(() => session.lock()) }
-                PowerButton { line: "logout"; text: i18n("Log out"); visible: session.canLogout; onClicked: act(() => session.requestLogout()) }
                 PowerButton { line: "moon"; text: i18n("Sleep"); visible: session.canSuspend; onClicked: act(() => session.suspend()) }
                 PowerButton { line: "refresh"; text: i18n("Restart"); visible: session.canReboot; onClicked: act(() => session.requestReboot()) }
                 PowerButton { line: "power"; text: i18n("Shut down"); visible: session.canShutdown; onClicked: act(() => session.requestShutdown()) }
@@ -523,7 +522,7 @@ FocusScope {
             readonly property string address: `applications:${sheet.asked?.app ?? ""}`
             readonly property bool kept: bar?.launchers.includes(address) ?? false
             visible: Boolean(bar) && Boolean(sheet.asked?.app)
-            text: kept ? i18n("Remove from the dock") : i18n("Keep in the dock")
+            text: kept ? i18n("Remove from the bar") : i18n("Keep in the bar")
             icon: kept ? "window-unpin" : "window-pin"
             onClicked: bar.launchers = kept ? bar.launchers.filter(known => known !== address)
                                                           : [...bar.launchers, address]

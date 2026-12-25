@@ -6,6 +6,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.sessions as Sessions
 import com.cazonet.valcon as Valcon
+import com.cazonet.valcon.system as System
 
 PlasmoidItem {
     id: power
@@ -30,6 +31,7 @@ PlasmoidItem {
         Keys.onReturnPressed: clicked(null)
         onClicked: session.requestLogoutPrompt()
 
+        System.Room {}
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height, 34)
