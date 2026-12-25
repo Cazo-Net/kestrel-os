@@ -72,6 +72,7 @@ using namespace std::chrono_literals;
 using Ask = KIO::AskUserActionInterface;
 
 static const int WIDE = 900, MIDDLE = 620;	// from these widths on there is room for the details, and for the places
+static const int MANY_COPIED = 1000;
 static const int MANY = 8;	// so many files open at once without a question
 static const QString DESKTOP_FILE = QStringLiteral("valcon-files");
 
@@ -1691,6 +1692,8 @@ void Window::copy(bool cut)
 		return;
 	QMimeData *data = FolderModel::mimeData(items);
 	KIO::setClipboardDataCut(data, cut);
+	if (items.size() > MANY_COPIED)	// Plasma's clipboard history draws each of them, and stood still for minutes with 20,000. It skips what has this
+		data->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
 	QApplication::clipboard()->setMimeData(data);
 }
 

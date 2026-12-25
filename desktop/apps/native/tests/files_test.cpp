@@ -179,14 +179,18 @@ public:
 		w->pane()->view()->choose(urls);
 		QTest::qWait(60);
 	}
-	void key(int key, Qt::KeyboardModifiers with = {}) const
+	QWidget *focus() const
 	{
 		if (!QApplication::activeWindow() && QGuiApplication::platformName() == "offscreen") {
 			w->activateWindow();	// KDE's progress window was there for a moment, and without a desktop nobody gives the keys back
 			QTest::qWait(1);
 		}
 		QWidget *to = QApplication::focusWidget();
-		QTest::keyClick(to ? to : w, Qt::Key(key), with);
+		return to ? to : w;
+	}
+	void key(int key, Qt::KeyboardModifiers with = {}) const
+	{
+		QTest::keyClick(focus(), Qt::Key(key), with);
 	}
 	/** Say yes to the question that KIO asks. */
 	void confirm() const
@@ -1134,7 +1138,7 @@ print("processes", len([p for p in os.listdir("/proc") if p.isdigit()]))
 		QTest::qWait(500);
 		QVERIFY2(asked.texts.isEmpty(), qPrintable(asked.texts.join('|')));
 		QVERIFY(QFile::exists(f("b")));
-		QWidget *to = QApplication::focusWidget();
+		QWidget *to = w.focus();
 		QTest::keyPress(to, Qt::Key_Delete);
 		for (int i = 0; i < 40; ++i) {
 			QTest::simulateEvent(to, true, Qt::Key_Delete, Qt::NoModifier, QString(QChar(0x7F)), true, -1);
