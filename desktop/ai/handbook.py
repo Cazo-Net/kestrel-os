@@ -20,7 +20,14 @@ LEAVE_OUT = {"status", "how-it-works"}  # the state of the project, and its desi
 LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p class="onward">.*?</p>|<div class="notice">.*?</div>'
                     r"|<thead>.*?</thead>| The service is built and not switched on yet\.", re.S)
 # Where the pages are behind the system. Take a line out once the website says it right.
-CORRECTIONS = {}  # what the page says: what it should say
+CORRECTIONS = {  # what the page says: what it should say
+    "reads the whole disk and names damaged files. Valcon does":
+        "reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does",
+    # Until the switch has its new name in the system (pull request 221)
+    "turn on Advanced settings, and the search": "turn on Show advanced settings, and the search",
+    "Some settings are hidden until you turn on Advanced settings at the bottom left.":
+        "Advanced settings are hidden until you turn on Show advanced settings.",
+}
 BLOCKS = {"p", "li", "tr", "dt", "h2", "h3", "h4", "pre", "div"}
 
 

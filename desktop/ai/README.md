@@ -66,7 +66,10 @@ What it looks things up in:
 - `includes/usr/share/valcon-ai/knowledge/`: short notes, written by hand, each under 1,500 bytes. **A new or changed part of Valcon
   needs its line here**, and a question in `test_knowledge`. Any package can add a note.
 - `includes/usr/share/valcon-ai/handbook/`: the documentation of Valcon's website as plain text. Don't edit it. When the website's pages
-  change, run `python3 handbook.py FOLDER` with the folder that holds them.
+  change, run `python3 handbook.py FOLDER` with the folder that holds them. The pages are not in this repository: take the newest ones
+  from the website's own source, because the public website can be behind it and building from an older state drops lines. Where a
+  page is behind the system, `CORRECTIONS` in `handbook.py` puts the right words in. Read `git diff` afterwards: only what the
+  website changed should differ.
 
 A change of look is one of a fixed list of settings with a checked value. Valcon builds the command, shows it, and
 waits for a yes. These commands run outside the sandbox, because they talk to the running desktop.
