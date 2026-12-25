@@ -94,6 +94,6 @@ class Space(Engagement):
 
     def run(self, number, argv, targets, timeout):
         """Run an approved scan in the sandbox. The record shows the command without the sandbox."""
-        self.list_file(number).write_text("\n".join(targets) + "\n")
+        self.claim(number, targets)
         quiet = shutil.which("valcon-quiet", path=PATH)  # pauses background work during the scan
         return self._run(number, [*([quiet] if quiet else []), *self.wrap(number, argv)], argv, targets, timeout)

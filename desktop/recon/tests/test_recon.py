@@ -112,6 +112,7 @@ class Scope(Base):
         self.assertEqual(sorted(targets), ["gone.example.com", "moved.example.com", "same.example.com"])
         for host, found in (("same", "93.184.216.35"), ("moved", "198.51.100.4"), ("unasked", "93.184.216.34")):
             r.feed(core.AGAIN, json.dumps({"host": host + ".example.com", "a": [found]}))
+        r.feed(core.AGAIN, json.dumps({"host": "gone.example.com", "status_code": "NXDOMAIN"}))
         r.finish(core.AGAIN, "done")
         _, targets = r.command(PORTS)
         self.assertEqual([t for t in targets if "example" in t], ["same.example.com"])
@@ -313,6 +314,150 @@ class Results(Base):
         self.assertIn("Checks: not run", report.body(self.space, r, "", settings.DEFAULTS))
 
 
+class Trouble(Base):
+    """A scan that goes wrong must not look like one that found nothing."""
+
+    def tested(self):
+        """A scan whose second half has begun, with one web server."""
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.feed(PORTS, json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 80}))
+        r.feed(WEB, json.dumps({"input": "www.example.com:80", "scheme": "http", "status_code": 200}))
+        r.command(CHECKS)
+        return r
+
+    def test_dns_that_does_not_answer_is_not_a_host_that_is_gone(self):
+        r = self.scan()
+        for host, code in (("broken", "SERVFAIL"), ("refused", "REFUSED"), ("away", "NXDOMAIN"), ("empty", "NOERROR"), ("silent", "")):
+            r.feed(NAMES, json.dumps({"host": host + ".example.com"}))
+            if code:        # dnsx says nothing about a name when the server did not answer
+                r.feed(DNS, json.dumps({"host": host + ".example.com", "status_code": code}))
+        r.finish(DNS, "done")
+        self.assertEqual({n.split(".")[0]: h["state"] for n, h in r.hosts.items() if n.count(".") == 2 and not n[0].isdigit()},
+                         {"www": "live", "broken": "unknown", "refused": "unknown", "away": "gone", "empty": "gone", "silent": "unknown"})
+        self.assertEqual(r.done["dns"], "done")
+        self.assertIn(("DNS", "no answer for 4 names"), r.unfinished())     # and example.com itself
+
+    def test_dns_that_is_down_is_a_failure(self):
+        r = core.Recon(self.space)
+        r.begin()
+        r.finish(DNS, "done")
+        self.assertEqual(r.done["dns"], core.NO_ANSWER)
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.feed(core.AGAIN, json.dumps({"host": "www.example.com", "status_code": "SERVFAIL"}))
+        r.finish(core.AGAIN, "done")
+        self.assertEqual(r.done["again"], core.NO_ANSWER)
+        self.assertEqual(r.hosts["www.example.com"]["state"], "live")       # so that it can be tried again
+
+    def test_a_name_without_an_answer_after_the_approval_is_not_tested(self):
+        r = self.scan({"a.example.com": ["93.184.216.34"], "b.example.com": ["93.184.216.35"]})
+        r.approve({"a.example.com", "b.example.com"}, "quick", "100")
+        r.feed(core.AGAIN, json.dumps({"host": "a.example.com", "a": ["93.184.216.34"]}))
+        r.finish(core.AGAIN, "done")
+        self.assertEqual(r.command(PORTS)[1], ["a.example.com"])
+        self.assertEqual(r.hosts["b.example.com"]["state"], "unknown")
+
+    def test_checks_that_gave_up_on_a_server_are_not_done(self):
+        r = self.tested()
+        for where in ("www.example.com:80", "www.example.com:80", "www.example.com:22", "evil.test:80"):
+            r.feed(CHECKS, f"[INF] Skipped {where} from target list as found unresponsive 30 times")
+        r.finish(CHECKS, "done")
+        self.assertEqual(r.done["checks"], "not every check ran, because these stopped answering: www.example.com:80")
+        self.assertNotIn("-silent", r.command(CHECKS)[0])       # it would hide that line
+
+    def test_no_public_source_could_be_reached(self):
+        row = " {}          4ms                 {}          {}          {}"
+        for rows, result in (([("crtsh", 0, 1, 2), ("anubis", 0, 1, 1), ("virustotal", 0, 0, 0)], "none of the public sources could be reached"),
+                             ([("crtsh", 0, 1, 1), ("anubis", 0, 1, 0)], "done"), ([], "done")):
+            r = core.Recon(self.space)
+            r.begin()
+            r.feed(NAMES, " Source               Duration      Results   Requests     Errors")
+            for each in rows:
+                r.feed(NAMES, row.format(*each))
+            r.finish(NAMES, "done")
+            self.assertEqual(r.done["names"], result)
+
+    def test_results_that_cannot_be_read_are_counted(self):
+        r = self.tested()
+        for text in ('{"template-id": "env-fi', "{" * 100_000, '{"a":' * 100_000, '{"percent": Infinity}', "[INF] Something"):
+            r.feed(CHECKS, text)
+        r.finish(CHECKS, "done")
+        self.assertEqual(r.done["checks"], "3 results could not be read")
+
+    def test_an_address_in_a_network_that_was_not_chosen_stays_out(self):
+        r = self.scan()
+        r.approve({"198.51.100.0/30"}, "quick", "100")
+        self.assertEqual(r.feed(PORTS, json.dumps({"ip": "198.51.100.6", "port": 80})), [])
+        self.assertEqual(r.feed(PORTS, json.dumps({"ip": "198.51.100.1", "port": 80})), ["198.51.100.1"])
+        self.assertNotIn("198.51.100.6", r.hosts)
+
+    def test_an_address_that_is_excluded_during_the_scan_is_not_tested(self):
+        r = self.scan({"a.example.com": ["93.184.216.34"], "b.example.com": ["93.184.216.35"]})
+        r.approve({"a.example.com", "b.example.com"}, "quick", "100")
+        path = self.space.folder / "scope.toml"
+        path.write_text(path.read_text().replace("exclude = [", 'exclude = ["93.184.216.34", '))
+        self.space.reload_scope()
+        self.assertEqual(r.command(PORTS)[1], ["b.example.com"])
+        self.assertEqual(list(self.space.pins), ["b.example.com"])
+
+    def test_a_damaged_scan_is_put_aside(self):
+        whole = self.with_issue().path.read_text()
+        for text in ("", whole[:200], "[]", "null", "[" * 100_000, whole.replace('"live"', '"odd"'), whole.replace('"run":', '"ran":'),
+                     whole.replace('"started": "2', '"started": "../../2')):
+            self.space.folder.joinpath("recon.json").write_text(text)
+            r = core.Recon(self.space)
+            self.assertEqual((r.hosts, r.issues, r.done, r.started), ({}, [], {}, None), text[:50])
+            self.assertEqual(r.damaged.read_text(), text)
+        self.space.folder.joinpath("recon.json").write_text(whole)
+        r = core.Recon(self.space)
+        self.assertEqual((r.damaged, len(r.issues)), (None, 1))
+
+    def test_a_scan_that_cannot_be_saved_does_not_replace_the_last_one(self):
+        r = self.with_issue()
+        with mock.patch.object(r, "save", side_effect=OSError(28, "No space left on device")), self.assertRaises(OSError):
+            r.begin()
+        self.assertEqual(len(r.issues), 1)
+
+    def test_a_scope_that_is_no_text_is_refused(self):
+        (self.space.folder / "scope.toml").write_bytes(b'client = "\xff"')
+        with self.assertRaises(ScopeError):
+            self.space.reload_scope()
+
+    def test_a_run_that_was_cut_off_keeps_its_number_and_its_place(self):
+        self.space.run(1, ["echo", "one"], ["www.example.com"], 20)
+        (self.space.runs_dir / "001-echo.json").write_text('{"run": 1, "comm')       # a full disk
+        (self.space.runs_dir / "002-naabu.txt").write_text("{")                      # killed, by an earlier version
+        self.assertEqual(self.space.next_run(), 3)
+        self.assertEqual([(r["run"], r["command"], r["result"]) for r in self.space.runs()], [(1, ["echo"], "its record can't be read")])
+        self.assertEqual(self.space.output(1), "one\n")
+        with mock.patch.object(subprocess.Popen, "wait", side_effect=SystemError), self.assertRaises(SystemError):
+            self.space.run(3, ["echo", "x"], ["www.example.com"], 20)
+        self.assertEqual((self.space.runs()[-1]["result"], self.space.runs()[-1]["targets"]), ("not finished", ["www.example.com"]))
+
+    def test_two_windows_cannot_take_the_same_run(self):
+        self.space.run(1, ["echo", "one"], ["www.example.com"], 20)
+        other = Engagement(self.space.folder)
+        for start in (lambda: other.run(1, ["echo", "two"], ["x.example.com"], 20), lambda: other.run_local(1, "echo two", 20)):
+            with self.assertRaisesRegex(OSError, "another window"):
+                start()
+        self.assertEqual(self.space.list_file(1).read_text(), "www.example.com\n")
+        self.assertEqual(self.space.output(1), "one\n")
+
+    def test_output_on_a_full_disk_is_not_complete(self):
+        with mock.patch("valcon_ai.engagement.shutil.disk_usage", return_value=mock.Mock(free=0)):
+            self.assertIn("disk is full", self.space.run(1, ["echo", "x"], ["www.example.com"], 20)["result"])
+
+    def test_a_scan_ends_with_the_last_approved_day(self):
+        import datetime
+        self.space.scope.end = datetime.date.today()
+        now = datetime.datetime.now()
+        left = window.Runner(self.space, 1, ["echo"], []).job[-1]
+        self.assertLessEqual(left, max(1, 86400 - now.hour * 3600 - now.minute * 60 - now.second))
+        self.space.scope.end = None
+        self.assertEqual(window.Runner(self.space, 1, ["echo"], []).job[-1], window.HOURS * 3600)
+
+
 class News(Base):
     """What a scan found that the one before it did not."""
 
@@ -469,6 +614,96 @@ class Window(Base):
         self.assertIn("could not be looked up again", tell.call_args.args[1])
         self.assertNotIn("ports", w.recon.done)
         self.assertIn("Test these hosts?", self.texts(w))
+
+    def go(self, w, code, stage=CHECKS):
+        """Run a script in the place of a stage's tool."""
+        w.launch(stage, ["python3", "-c", code], ["www.example.com"])
+
+    def test_how_a_tool_ends_is_told(self):
+        self.with_issue()
+        w = self.open(None)
+        for code, result in (("print('{}')", "done"), ("import sys; print('[FTL] No templates'); print('Usage: x'); sys.exit(1)", "[FTL] No templates"),
+                             ("import sys; sys.exit(3)", "exit 3"), ("print('{\"half')", "1 result could not be read"),
+                             ("import os; os.kill(os.getpid(), 9)", "exit 137")):
+            self.go(w, code)
+            self.spin(lambda: not w.runner)
+            self.assertEqual(w.recon.done["checks"], result)
+        self.assertIn("Checks: exit 137", self.texts(w))
+        with mock.patch.object(window, "HOURS", .0001):
+            self.go(w, "print('[WRN] slow', flush=True); import time; time.sleep(60)")
+        self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "timed out")
+
+    def test_an_enormous_line_is_not_kept(self):
+        self.with_issue()
+        w = self.open(None)
+        with mock.patch.object(window, "LONGEST", 1000):
+            self.go(w, "import time\nfor _ in range(5): print('{' + 'x' * 5000, end='', flush=True); time.sleep(.3)\nprint(); print('{}')")
+            self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "1 result could not be read")
+
+    def test_stop_works_before_the_tool_has_started(self):
+        self.with_issue()
+        w = self.open(None)
+        real = w.space.claim
+
+        def slow(*given):
+            time.sleep(.5)
+            real(*given)
+        with mock.patch.object(w.space, "claim", slow):
+            self.go(w, "import time; time.sleep(60)")
+            w.go.click()
+            self.spin(lambda: not w.runner)
+        self.assertEqual(w.recon.done["checks"], "stopped")
+
+    def test_closing_during_a_stage_keeps_what_was_found(self):
+        r = self.scan()
+        r.approve({"www.example.com"}, "quick", "100")
+        r.finish(core.AGAIN, "done")
+        w = self.open(None)
+        found = json.dumps({"host": "www.example.com", "ip": "93.184.216.34", "port": 80})
+        self.go(w, f"import time; print({found!r}, flush=True); time.sleep(60)", PORTS)
+        self.spin(lambda: w.recon.counts()["ports"])
+        with mock.patch.object(window.QMessageBox, "question", return_value=window.QMessageBox.StandardButton.Yes):
+            self.assertTrue(w.close())
+        app.processEvents()
+        w = self.open(None)
+        self.assertEqual((w.recon.done["ports"], w.recon.counts()["ports"]), ("stopped", 1))
+        for part in ("Not complete", "Ports: stopped", "Checks: not run"):
+            self.assertIn(part, self.texts(w))
+
+    def test_a_full_disk_ends_the_scan_and_says_so(self):
+        self.with_issue()
+        w = self.open(None)
+        self.go(w, "print('{}')")
+        w.queue = [CHECKS]
+        full = OSError(28, "No space left on device")
+        with mock.patch.object(w.recon, "save", side_effect=full), mock.patch.object(w.space, "log", side_effect=full), mock.patch.object(w, "tell") as tell:
+            self.spin(lambda: not w.runner)
+            self.assertEqual(w.queue, [])
+            self.assertIn("No space left", tell.call_args.args[1])
+            w.go.click()        # and a new one does not begin
+        self.assertIsNone(w.runner)
+        self.assertEqual(len(w.recon.issues), 1)
+
+    def test_a_damaged_scan_still_opens(self):
+        self.with_issue()
+        (self.space.folder / "recon.json").write_text("{")
+        with mock.patch.object(window.Window, "tell") as tell:
+            w = self.open(None)
+        self.assertIn("damaged", tell.call_args.args[1])
+        self.assertIn("Ready to scan", self.texts(w))
+
+    def test_dns_that_is_down_is_told(self):
+        r = core.Recon(self.space)
+        r.begin()
+        for name in list(r.hosts):
+            if name[0].isdigit():
+                del r.hosts[name]
+        r.finish(DNS, "done")
+        w = self.open(None)
+        self.assertIn("No hosts to test", self.texts(w))
+        self.assertIn(f"DNS: {core.NO_ANSWER}", self.texts(w))
 
     def test_text_from_a_scan_is_never_html(self):
         self.with_issue()
