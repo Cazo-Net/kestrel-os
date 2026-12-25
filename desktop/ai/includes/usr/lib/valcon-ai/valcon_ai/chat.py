@@ -90,6 +90,7 @@ ABOUT = re.compile(r"\bvalcon\b|\bthis (?:os|distro|system|desktop)\b", re.I)
 EXPLAIN = re.compile(r"\W*(?:(?:please|can you|could you)\s+)?(?:explain|explain (?:it|this|that|more)|guess|answer anyway)(?:\s+please)?\W*", re.I)
 MORE = 'Not what you meant? Ask it in other words, or say "explain" in the chat: then the language model answers, slower and with mistakes.'
 GUESS = 'Or say "explain" in the chat: then the language model tries, slower and with mistakes.'
+YES = 0.9  # how sure the model has to be that a part answers the question
 PICK = re.compile(r"\W*(?:number |no\.? ?|#)?([1-4])\W*", re.I)
 MEMORY = ("This comes from the language model's own memory, not from Valcon's documentation or this computer. It can be wrong, so check it "
           "before you rely on it.")
@@ -283,6 +284,18 @@ class Chat:
             best = self.offered[int(number[1]) - 1]
         else:
             best, self.offered = self.look_up(question, before)
+            if not best and self.offered:
+                if not self.model:
+                    self.offered = []
+                    return False
+                try:  # the model may only say yes or no to each
+                    sure = [(self.model.fits(question, s.title, knowledge.fitted(s, question, knowledge.FOLDER, before)), s) for s in self.offered[:3]]
+                except KeyboardInterrupt:
+                    self.offered = []
+                    self.ui.say("(stopped)")
+                    return True
+                most, best = max(sure, key=lambda x: x[0])
+                best, self.offered = (best, []) if most >= YES else (None, self.offered)
             if not best and not self.offered:
                 return False
         self.looked = question, before

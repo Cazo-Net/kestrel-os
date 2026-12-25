@@ -205,7 +205,10 @@ class FakeModel:
     """Plays back fixed answers and keeps what it was sent."""
 
     def __init__(self, *answers):
-        self.answers, self.seen, self.offers = list(answers), [], []
+        self.answers, self.seen, self.offers, self.sure = list(answers), [], [], {}
+
+    def fits(self, question, title, text):
+        return self.sure.get(title, 0)
 
     def chat(self, messages, tools=None, on_text=None, max_tokens=0, thinking=False):
         self.asked = max_tokens, thinking
@@ -1150,6 +1153,14 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(fake.seen, [])
             chat.ask("7")  # not on the list
             self.assertEqual(len(fake.seen), 1)
+            for sure, seen in ((0.95, "From Valcon"), (0.6, "I don't know")):  # the model says yes to one of the nearest
+                fake.sure[second] = sure
+                told.clear()
+                chat.ask("does valcon have a parental control")
+                self.assertTrue(told[-1].startswith(seen))
+            told.clear()
+            self.assertFalse(chat_module.Chat(None, config.DEFAULTS, UI(), personal=pathlib.Path(d)).documented("does valcon have a parental control"))
+            self.assertEqual(told, [])
         # What the model says from memory carries a warning
         with tempfile.TemporaryDirectory() as d, mock.patch.object(knowledge, "FOLDER", folder):
             for question, warned in (("what is ssrf", True), ("make my desktop dark", False)):

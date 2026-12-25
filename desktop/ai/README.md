@@ -35,14 +35,21 @@ It is a small model and it makes mistakes. The rules below are enforced by Valco
 A small model invents menus and commands when it isn't told them, and it tells even the right part of the documentation wrongly.
 So Valcon looks a question up itself first (`knowledge.py`, a keyword search that takes a few milliseconds):
 
-- **The documentation answers it:** the part is shown word for word with its source, at once and without the model. `explain` after that
-  has the model answer the same question from the same part.
-- **A question about Valcon that nothing fits well:** it says that it doesn't know, names the three nearest parts and where to look.
+- **One part surely answers it:** the part is shown word for word with its source, at once and without the model.
+- **Some parts might:** the model says yes or no to each of the best three, about 2 seconds each. It can check a text much better than
+  it can retell one, or choose among several. A sure yes, and that part is shown word for word.
+- **None does:** the assistant says that it doesn't know, and lists the nearest parts to read by number.
 - **Everything else goes to the model:** requests, questions about this computer or a file, about games (see below), and general ones.
   Parts that fit go along with the question. An answer that rests on neither the documentation nor a command's output
   says that it comes from the model's memory.
 
-How well a part has to fit is set by `SURE` in `knowledge.py`. A higher number means fewer wrong parts and more "I don't know".
+`explain` after any of the first three has the model answer the same question.
+
+What counts as sure is set by `SCORE` and the numbers beside it in `knowledge.py`, and by `YES` in `chat.py`. They were set with 300 questions
+that sub-agents of an AI wrote before they saw the documentation, and then judged part by part. On the 90 of them that no answer was
+written for, the first step showed 32 parts, 31 of them right, and the second 25 more, 23 of them right. Without these limits, about
+half of the parts shown were wrong. Set them again in this way if the search changes: questions that the answers were written
+for look much better than they are. The limits were chosen on these 90, so new questions do a little worse; see "Measured".
 
 What it looks things up in:
 

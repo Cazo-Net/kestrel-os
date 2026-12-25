@@ -39,6 +39,9 @@ class Scripted:
         progress(40)
         return self
 
+    def fits(self, question, title, text):
+        return 0
+
     def chat(self, messages, tools=None, on_text=None, max_tokens=0, thinking=False):
         if max_tokens == 1:  # reading the instructions
             return "", []

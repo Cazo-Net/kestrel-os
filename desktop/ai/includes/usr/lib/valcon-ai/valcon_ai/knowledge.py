@@ -275,9 +275,13 @@ def find(question, folder=FOLDER, before=""):
     return best if sure else None, nearest, has >= HAS or score >= STORY  # a story around it has many other words
 
 
+def fitted(s, question, folder=FOLDER, before=""):
+    return fitting(s.body, rank(question, folder, before)[1])
+
+
 def shown(s, question, folder=FOLDER, before=""):
     """A part word for word, with its source."""
-    return f"From Valcon's documentation, {named(s)}:\n\n{fitting(s.body, rank(question, folder, before)[1])}"
+    return f"From Valcon's documentation, {named(s)}:\n\n{fitted(s, question, folder, before)}"
 
 
 def known(name, folder=FOLDER):
