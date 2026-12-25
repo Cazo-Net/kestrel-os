@@ -728,7 +728,7 @@ def main():
         vm.qmp("system_reset")
         time.sleep(30 * SLOW)
         vm.qmp("system_reset")
-        vm.wait_text("Valcon did not start", timeout=60)
+        vm.wait_text("did not start", timeout=60)  # without the name, see above
         check("After a start that failed, the menu offers the way back", True)
         vm.screenshot("26-after-a-failed-start")
         for key in ("down", "down", "ret"):
