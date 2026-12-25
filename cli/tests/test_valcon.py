@@ -82,7 +82,7 @@ class Valcon(unittest.TestCase):
         for word in valcon("--words").stdout.split()[1:]:
             done = valcon("help", word, env={"PATH": "/usr/bin:/bin", "HOME": "/home/worker"})
             # Some answer a wrong command line with their help, and --help is one for them.
-            self.assertEqual(done.returncode, {"windows": 2, "desktop": 1, "terminal": 1}.get(word, 0), (word, done.stderr))
+            self.assertEqual(done.returncode, {"windows": 2, "open": 2, "desktop": 1, "terminal": 1}.get(word, 0), (word, done.stderr))
             self.assertIn(word, done.stdout + done.stderr)
             self.assertNotIn("administrator:", done.stderr)
 
@@ -187,6 +187,10 @@ class Valcon(unittest.TestCase):
         self.stop_halfway()
         self.assertEqual(installed(), "ii 3")
 
+        for reply in ("", "n"):      # in a terminal it asks first
+            done = sh(f"script -qec '{VALCON} remove valcon-test' /dev/null <<< '{reply}'")
+            self.assertIn("Nothing was changed", done.stdout)
+        self.assertEqual(installed(), "ii 3")
         self.assertEqual(valcon("remove", "valcon-test").returncode, 0)
         self.assertNotIn("ii", installed())
 

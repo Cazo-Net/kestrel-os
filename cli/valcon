@@ -289,6 +289,8 @@ def change(job, args):
     if name == "powershell" and ready(POWERSHELL):
         say(f"This needs an administrator: {job} {name}")
         os.execv(SUDO if not root() else POWERSHELL, as_admin(POWERSHELL, job))
+    if job == "remove" and sys.stdin.isatty() and input(f"Remove {name}? [y/N] ").strip().lower() not in ("y", "yes"):
+        raise Stop("Nothing was changed.")
     say(f"This needs an administrator: {job} {name}")
     unlock()
     signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -320,8 +322,7 @@ def admin(args):
         raise Stop("For one command, put sudo before it. For an administrator's terminal: valcon admin")
     if root():
         raise Stop("You are the administrator here already.")
-    say("In this terminal you are the administrator, so every command can change the whole system. The red name shows it.\n"
-        "Type exit when you are done.")
+    say("This opens a terminal as administrator. Every command in it can change the whole system.\nType exit when you are done.")
     os.execv(SUDO, [SUDO, "-i"])
 
 
