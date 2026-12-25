@@ -142,16 +142,17 @@ class Tests(unittest.TestCase):
             told = []
 
             def wine(*command):
-                told.append(pathlib.Path(command[-1]).read_text())
-                return self.code
-            self.code = 1
-            keyboard.write(X(GERMAN), None, home, wine)   # fails, so it is tried again
-            self.code = 0
+                told.append(text := pathlib.Path(command[-1]).read_text())
+                if self.saved:
+                    (home / ".wine/user.reg").write_text(text)
+            self.saved = False
+            keyboard.write(X(GERMAN), None, home, wine)   # ended before Wine saved it, so it is written again
+            self.saved = True
             for board in (GERMAN, GERMAN, US, US):
                 keyboard.write(X(board), None, home, wine)
             self.assertEqual(len(told), 3)
             self.assertIn('Keyboard Layouts\\00000407]\n"Layout File"="kbdvalcon.dll"', told[0])
-            self.assertEqual({path.name for path in home.iterdir()}, {".keyboard", ".wine"})
+            self.assertEqual({path.name for path in home.iterdir()}, {".wine"})
             for name, wide in (("system32", True), ("syswow64", False)):
                 data = (home / ".wine/drive_c/windows" / name / "kbdvalcon.dll").read_bytes()
                 self.assertEqual((File(data).wide, 0xBD in File(data).letters()), (wide, True))

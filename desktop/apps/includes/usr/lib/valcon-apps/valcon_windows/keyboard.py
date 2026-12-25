@@ -11,11 +11,13 @@ as it finds room, so the table has these only where all Latin letters are as in 
 import ctypes
 import locale
 import os
+import re
 import struct
 
 NAME = "kbdvalcon.dll"
 VERSION = 1   # count up when the file would come out differently
 KEYS = r"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\Keyboard Layouts"
+NOTES = r"HKEY_CURRENT_USER\Software\Valcon"   # where notes about settings are kept
 NONE = 0xF000   # says that a key has no letter with Shift. GTK then takes the one without.
 START, FILE_START = 0x1000, 0x200   # where the content is in memory and in the file
 # The numbers that X has for the keys of these letters, from the top left. Then the names (virtual keys) that Windows has for the keys with signs.
@@ -99,11 +101,22 @@ def numbers(language):
     return sorted({0x0409, 0x1000} | {number & 0xFFFF for number, name in locale.windows_locale.items() if name == language})
 
 
+def noted(home, name):
+    """The note that was written into the registry together with a setting, or None. Wine saves the registry only now and then, and a program
+    can be ended before that. A note in a file of its own would then speak of a setting that is lost."""
+    try:
+        saved = (home / ".wine/user.reg").read_text("utf-8", "replace")
+    except OSError:
+        return None
+    found = re.search(rf'^"Valcon {name}"="(.*)"$', saved, re.M)
+    return found and found[1]
+
+
 def write(x, display, home, wine):
     """Write the files, if the keyboard or the language changed. x is libX11, wine runs a command of Wine and returns its exit code."""
-    us, places, note = is_us(x, display), numbers(os.environ.get("LANG", "")), home / ".keyboard"
+    us, places = is_us(x, display), numbers(os.environ.get("LANG", ""))
     wanted = repr((VERSION, us, places))
-    if note.exists() and note.read_text() == wanted:
+    if noted(home, "keyboard") == wanted:
         return
     for folder, wide in (("system32", True), ("syswow64", False)):
         file = home / ".wine/drive_c/windows" / folder / NAME
@@ -111,7 +124,7 @@ def write(x, display, home, wine):
         new.write_bytes(library(letters(us), wide))
         new.replace(file)   # a program that runs keeps the old one
     file = home / "keyboard.reg"
-    file.write_text("\n".join(["REGEDIT4", "", *(f'[{KEYS}\\{number:08X}]\n"Layout File"="{NAME}"\n' for number in places)]))
-    if not wine("regedit", "/S", str(file)):
-        note.write_text(wanted)
+    file.write_text("\n".join(["REGEDIT4", "", *(f'[{KEYS}\\{number:08X}]\n"Layout File"="{NAME}"\n' for number in places),
+                               f'[{NOTES}]\n"Valcon keyboard"="{wanted}"\n']))
+    wine("regedit", "/S", str(file))
     file.unlink()

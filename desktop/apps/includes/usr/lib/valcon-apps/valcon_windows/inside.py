@@ -6,6 +6,7 @@
 import base64
 import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import pathlib
@@ -64,6 +65,13 @@ def wine(*command, **more):
 
 def setting(key, name, value, kind="REG_SZ"):
     wine("reg", "add", key, "/v", name, "/t", kind, "/d", str(value), "/f")
+
+
+def keep(note, usual, key, name, value, kind="REG_SZ"):
+    """A setting that depends on this computer. usual is what holds without one."""
+    if (keyboard.noted(HOME, note) or usual) != str(value):
+        setting(key, name, value, kind)
+        setting(keyboard.NOTES, f"Valcon {note}", value)
 
 
 def log_end():
@@ -132,16 +140,16 @@ def settings():
     """What the small Windows needs besides. Installed programs get it at their next start: fonts that every Windows has, and what stands in for
     them. Some programs refuse to start without one, and others draw boxes. No files are put into the folder of
     fonts itself: with links to two there, Geany stayed black and Sigil crashed."""
-    if (note := HOME / ".settings").exists() and note.read_text() == repr(SETTINGS):
+    note = hashlib.sha256(repr(SETTINGS).encode()).hexdigest()
+    if keyboard.noted(HOME, "settings") == note:
         return
     lines = ["REGEDIT4"]
-    for key, values in SETTINGS.items():
+    for key, values in [*SETTINGS.items(), (keyboard.NOTES, {"Valcon settings": note})]:
         lines += ["", f"[{key}]", *('"{}"={}'.format(name, f"dword:{value:08x}" if isinstance(value, int) else '"{}"'.format(value.replace("\\", "\\\\")))
                                     for name, value in values.items())]
     file = HOME / "settings.reg"
     file.write_text("\n".join([*lines, ""]))
-    if not wine("regedit", "/S", str(file)):
-        note.write_text(repr(SETTINGS))
+    wine("regedit", "/S", str(file))
     file.unlink()
 
 
@@ -208,10 +216,7 @@ class Starter:
 
     def look_of_text(self):
         """Large text on a sharp screen, as everywhere else in Valcon."""
-        dpi, note = self.screen.scale(), HOME / ".scale"
-        if (note.read_text() if note.exists() else "96") != str(dpi):
-            setting(r"HKCU\Control Panel\Desktop", "LogPixels", dpi, "REG_DWORD")
-            note.write_text(str(dpi))
+        keep("scale", "96", r"HKCU\Control Panel\Desktop", "LogPixels", self.screen.scale(), "REG_DWORD")
 
     @staticmethod
     def drawn_by_the_processor():
@@ -219,10 +224,7 @@ class Starter:
         return not any(pathlib.Path("/dev/dri").glob("renderD*"))
 
     def look_of_3d(self):
-        note, egl = HOME / ".egl", "N" if self.drawn_by_the_processor() else "Y"
-        if (note.read_text() if note.exists() else "Y") != egl:
-            setting(r"HKCU\Software\Wine\X11 Driver", "UseEGL", egl)
-            note.write_text(egl)
+        keep("3D", "Y", r"HKCU\Software\Wine\X11 Driver", "UseEGL", "N" if self.drawn_by_the_processor() else "Y")
 
     def lacks_net(self):
         """The kind (x64 or x86), the version and the name of the .NET that a program looked for last and did not find, or None."""
