@@ -177,6 +177,7 @@ class Scope(Base):
             self.assertEqual(argv[argv.index("-etags") + 1], core.NEVER)
             for flag in ("-ni", "-dr"):
                 self.assertIn(flag, argv)
+            self.assertEqual(argv[argv.index("-eid") + 1], "rdap-whois,azure-domain-tenant")       # they ask others about the client
 
     def test_names_that_share_an_address_share_its_ports(self):
         r = self.scan({"www.example.com": ["93.184.216.34"], "cdn.example.com": ["93.184.216.34"], "x.example.com": ["93.184.216.35"]})
@@ -284,6 +285,17 @@ class Results(Base):
         r = self.with_issue()
         r.feed(CHECKS, self.space.output(r.numbers["checks"]))
         self.assertEqual(len(r.issues), 1)
+
+    def test_every_part_of_a_check_that_matched_is_kept(self):
+        r = self.with_issue()
+        found = {"template-id": "headers", "host": "www.example.com", "port": "443", "matched-at": "https://www.example.com", "info": {"name": "Missing headers", "severity": "info"}}
+        for name in ("x-frame-options", "content-security-policy", "x-frame-options"):
+            r.feed(CHECKS, json.dumps(found | {"matcher-name": name}))
+        self.assertEqual([i["check"] for i in r.issues], ["env-file", "headers"])       # one weakness, not one for each header
+        self.assertEqual(r.issues[1]["matched"], ["x-frame-options", "content-security-policy"])
+        self.assertEqual(r.issues[1]["shown"], [])      # this tells it apart in the next scan, so it stays
+        self.assertEqual(drafts.from_issue(r.issues[1]).evidence, "x-frame-options\ncontent-security-policy")
+        self.assertIn("Shown: content-security-policy", explain.question(r.issues[1], "https"))
 
     def test_an_earlier_scan_is_kept(self):
         r = self.with_issue()

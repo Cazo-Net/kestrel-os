@@ -701,7 +701,7 @@ class Window(ui.ThemeWatch, QMainWindow):
 
     def confirm(self, i):
         """The tester has checked an issue: take their words for the report."""
-        shown = drafts.mask("\n".join(i["shown"]))
+        shown = drafts.mask("\n".join(findings.shown(i)))
         refs = "\n".join([*i.get("numbers", []), *i["links"]])
         self.write_finding({"title": i["title"], "severity": i["severity"], "about": i["about"], "fix": i["fix"], "steps": findings.first_step(i), "proof": shown, "refs": refs}, issue=i)
 
@@ -1102,7 +1102,7 @@ class Window(ui.ThemeWatch, QMainWindow):
         self.add_back(i["host"], i["host"])
         self.add(label(i["title"], "heading", True))
         self.add(label(f"{i['severity'].capitalize()}, reported by the check {i['check']}", "muted", True))
-        self.add(Code(i["at"]), *map(Code, i["shown"]))
+        self.add(Code(i["at"]), *map(Code, findings.shown(i)))
         if i["about"]:
             self.add(label(i["about"], selectable=True))
         if i["fix"]:

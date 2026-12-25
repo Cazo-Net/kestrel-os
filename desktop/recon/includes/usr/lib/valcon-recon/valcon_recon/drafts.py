@@ -113,7 +113,7 @@ def delete(folder, d):
 def from_issue(i):
     """A report that begins with what a scan reported. It still lacks what only the hunter can say."""
     steps = f"1. Open {i['at']}\n2. "
-    shown = mask("\n".join(i["shown"]))
+    shown = mask("\n".join([*i["shown"], *i.get("matched", [])]))
     return Draft(title=line(f"{i['title']} on {i['host']}", 200), target=i["at"], severity=i["severity"] if i["severity"] in SEVERITIES else "",
                  summary=i["about"], steps=steps, given=steps, evidence=shown, issue=line(f"{i['title']} ({i['check']})", 300))
 
