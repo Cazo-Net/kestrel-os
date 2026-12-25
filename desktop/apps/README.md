@@ -579,6 +579,8 @@ folders for all other programs.
   its address as in Windows: `\\computer\folder`. Computers don't show themselves, because the firewall drops their answers.
   **Look for computers** asks each address of the network instead, only when you press it (`files/nearby.cpp`). Where a name isn't
   found, the IPv4 address works. "Remember password" is still true after the next login.
+- A copy that a power cut, a pulled-out stick or a crash cut off leaves half a file under its real name. Files notes the file it is
+  writing (`files/unfinished.cpp`) and says so when you open that folder later, with a button that moves the half to the trash.
 - Copying, moving, deleting and renaming can be undone. A deletion for good can't. All of them
   go on when you close the window.
 
