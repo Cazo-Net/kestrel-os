@@ -376,6 +376,7 @@ private Q_SLOTS:
         }
         action("toggle_operations_sidebar")->trigger();
         rest(100);
+        QVERIFY(bar->minimumSizeHint().height() < 400); // the window has to fit on small screens
         toggle->trigger();
         WAIT_FOR(!bar->isVisible() || toggle->isChecked());
     }

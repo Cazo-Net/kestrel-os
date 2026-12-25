@@ -654,18 +654,20 @@ index aa50689..d9ae637 100644
      d->mSaveMessage->setObjectName(QStringLiteral("saveBarWidget"));
  
 diff --git a/app/sidebar.cpp b/app/sidebar.cpp
-index 714136a..77dc25e 100644
+index 714136a..c187ac3 100644
 --- a/app/sidebar.cpp
 +++ b/app/sidebar.cpp
-@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+@@ -24,6 +24,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  #include <QIcon>
  #include <QLabel>
  #include <QMenu>
 +#include <QPainter>
++#include <QScrollArea>
++#include <QScrollBar>
  #include <QStyle>
  #include <QStyleOptionTab>
  #include <QToolButton>
-@@ -33,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+@@ -33,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  #include <KIconLoader>
  
  // Local
@@ -673,7 +675,7 @@ index 714136a..77dc25e 100644
  #include <lib/gwenviewconfig.h>
  #include <lib/signalblocker.h>
  
-@@ -91,15 +93,13 @@ SideBarGroup::SideBarGroup(const QString &title)
+@@ -91,15 +95,13 @@ SideBarGroup::SideBarGroup(const QString &title)
      d->mContainer = nullptr;
      d->mTitleLabel = new QLabel(this);
      d->mTitleLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -691,7 +693,7 @@ index 714136a..77dc25e 100644
      clear();
  }
  
-@@ -108,6 +108,12 @@ SideBarGroup::~SideBarGroup()
+@@ -108,6 +110,12 @@ SideBarGroup::~SideBarGroup()
      delete d;
  }
  
@@ -704,6 +706,63 @@ index 714136a..77dc25e 100644
  void SideBarGroup::addWidget(QWidget *widget)
  {
      widget->setParent(d->mContainer);
+@@ -145,6 +153,39 @@ void SideBarGroup::addAction(QAction *action)
+ }
+ 
+ //- SideBarPage ----------------------------------------------------------------
++/** Scrolls up and down only, so it is always as wide as its content needs */
++class SideBarScroll : public QScrollArea
++{
++public:
++    explicit SideBarScroll(QWidget *parent)
++        : QScrollArea(parent)
++    {
++        setFrameShape(QFrame::NoFrame);
++        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
++        setWidgetResizable(true);
++        viewport()->setAutoFillBackground(false);
++    }
++
++    QSize minimumSizeHint() const override
++    {
++        return {widget()->minimumSizeHint().width() + verticalScrollBar()->sizeHint().width(), fontMetrics().height() * 8};
++    }
++
++    QSize sizeHint() const override
++    {
++        return widget()->sizeHint();
++    }
++
++protected:
++    bool eventFilter(QObject *object, QEvent *event) override
++    {
++        if (object == widget() && event->type() == QEvent::LayoutRequest) {
++            updateGeometry();
++        }
++        return QScrollArea::eventFilter(object, event);
++    }
++};
++
+ struct SideBarPagePrivate {
+     QIcon mIcon;
+     QString mTitle;
+@@ -157,7 +198,15 @@ SideBarPage::SideBarPage(const QIcon &icon, const QString &title)
+ {
+     d->mIcon = icon;
+     d->mTitle = title;
+-    d->mLayout = new QVBoxLayout(this);
++    // Both groups of tools need more height than a small screen has, and the window grew over its edge
++    auto scroll = new SideBarScroll(this);
++    auto content = new QWidget;
++    d->mLayout = new QVBoxLayout(content);
++    scroll->setWidget(content);
++    content->setAutoFillBackground(false);
++    auto layout = new QVBoxLayout(this);
++    layout->setContentsMargins(0, 0, 0, 0);
++    layout->addWidget(scroll);
+     QMargins margins = d->mLayout->contentsMargins();
+     margins.setRight(qMax(0, margins.right() - style()->pixelMetric(QStyle::PM_SplitterWidth)));
+     d->mLayout->setContentsMargins(margins);
 diff --git a/app/sidebar.h b/app/sidebar.h
 index bab7a1a..1d345ce 100644
 --- a/app/sidebar.h
