@@ -283,6 +283,8 @@ removed again:
   one click, sets the frame limit and has an optional account just for games. See [gaming/README.md](gaming/README.md).
 - **Graphics** shows the graphics cards, and gets drivers and Blender for 3D work. See
   [graphics/README.md](graphics/README.md).
+- **Game Engines** gets Unity Hub and Unreal Engine from their makers. See
+  [apps/README.md](apps/README.md#game-engines).
 
 ## Test
 

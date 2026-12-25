@@ -207,6 +207,31 @@ Blender needs the right part for your card. Open **Graphics** from the applicati
 - Intel, and older AMD or NVIDIA cards: final renders use the processor. Valcon has no part that changes it.
 Get Blender in **Graphics** too. Debian's own version can't render on the card. Valcon's chooses the card at its first start. Not tried with a real card yet.
 
+## How do I get Unity, Unreal Engine or Godot?
+Keywords: unity, unity hub, unity editor, unreal, unreal engine, ue5, epic, godot, game engine, make games, game development, install unity, install unreal, gamedev, uproject
+Open **Game Engines** from the applications menu, or search the name in Valcon Store.
+- Unity: **Get Unity Hub**. It comes from Unity's own package source. In the Hub you sign in, accept Unity's terms and add an editor (10 GB or more).
+- Unreal Engine: Epic Games gives it as a zip file after you sign in on unrealengine.com/linux. Download it into Downloads, then press **Add Unreal Engine**. Valcon unpacks it and adds it to the menu. You need about three times the zip file's size free.
+- Godot: install it from Valcon Store. It is packaged by volunteers on Flathub, not by Godot's makers, and is for GDScript. C# needs the makers' .NET version from godotengine.org.
+- Blender: in **Graphics**.
+In a terminal: `valcon-engines install unity`, `valcon-engines install unreal`. None of them was tried with a real graphics card yet.
+
+## Unity or Unreal Engine is slow, crashes or looks wrong
+Keywords: unity slow, unreal slow, unreal crash, unity crash, pipe error, too many open files, shader compile, unreal wayland, unreal clicks, unity scaling, blurry unity, vulkan unity, lumen, nanite, vram
+- Start them from the applications menu. Valcon then raises the limit of open files, which large projects need, and uses the faster graphics card of a laptop.
+- Both need a real graphics card with its maker's driver: open **Graphics** first. In VMware and VirtualBox they don't run usefully.
+- Unreal Engine: Epic recommends 32 GB of memory and 8 GB on the card. With 6 GB on the card, such as an RTX 2060, large scenes can run out: lower the quality in the viewport, or turn Lumen and Nanite off in the project. The first start compiles shaders for many minutes.
+- Unreal Engine runs through Xwayland, because Epic says that its editor is unusable on Wayland itself. Valcon sets that.
+- Unity: its editor is supported on Ubuntu only, and at screen scales other than 100 % or 200 % it can look wrong. If drawing is slow, try Vulkan in the project's player settings.
+- Unity can't find its code editor: install Visual Studio Code from Microsoft's own package, with Microsoft's Unity extension.
+
+## Godot: export, Blender files and my own code editor
+Keywords: godot export, export templates, godot blender, blend import, godot vscode, godot external editor, godot android, godot c#, godot mono, godot wayland
+- Export: **Editor**, **Manage Export Templates**, go online, install. They are not in the app.
+- Blender files: get Blender in **Graphics**, then in Godot **Editor Settings**, **FileSystem**, **Import**, **Blender** set `~/.local/share/valcon-graphics/blender` with your home folder written out.
+- Your own editor: Exec Path `flatpak-spawn`, Exec Flags `--host code --reuse-window {project} --goto {file}:{line}:{col}`.
+- On a laptop with two cards, the Compatibility renderer may use the slow one. Right-click Godot in the menu, edit the entry, and tick the dedicated graphics card.
+
 ## How do I install Steam?
 Keywords: install steam, get steam, add steam, set up steam, download steam, first time steam, steam setup, where is steam, play games, steam missing
 Choose **Steam** in the applications menu. The first time, **Valcon Gaming** opens and gets it with one click; after that Steam opens like any other app. It is a download of about 2 GB and needs 8 GB free. No part of Steam is in Valcon before you ask.

@@ -130,6 +130,7 @@ In a chat, these words begin with a slash
 - `valcon-graphics status`: Your graphics cards and their drivers.
 - `sudo valcon-graphics install nvidia`: Add a driver: `nvidia`, `nvidia-580` or `amd`. `remove` takes it away.
 - `valcon-graphics install blender`: Add Blender. This one goes without `sudo`.
+- `valcon-engines install unity`: Add Unity Hub from Unity. `valcon-engines install unreal` adds Unreal Engine from Epic's zip file in Downloads. `remove` takes one away, `status` shows both.
 - `valcon-graphics explain`: Why the screen shows only a basic picture.
 - `valcon-gaming steam`: Open Steam. `--remove` deletes it, with its games.
 - `valcon-gaming info`: What the separate account for games would change.

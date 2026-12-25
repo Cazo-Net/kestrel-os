@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Unity Hub from Unity's own package source. The Hub then gets the editors, and the user signs in there.
 
-The one on Flathub is not from Unity. Started through pkexec, this takes "install" or "remove", and nothing else.
+The one on Flathub is not from Unity. Started through pkexec, this takes "install" or "remove". apt runs it with "tidy" after each of its own runs.
 """
 import http.client
 import os
@@ -29,6 +29,7 @@ KEY = pathlib.Path("/etc/apt/keyrings/unityhub.gpg")
 SOURCES = pathlib.Path("/etc/apt/sources.list.d")
 SOURCE = SOURCES / "unityhub.sources"
 PIN = pathlib.Path("/etc/apt/preferences.d/valcon-unity.pref")
+HOOK = pathlib.Path("/etc/apt/apt.conf.d/90valcon-unity")
 ENTRIES = pathlib.Path("/usr/local/share/applications")
 RECORD = "/var/lib/valcon-engines/unity.json"
 GIGABYTES = 2  # for the Hub. It checks the space for an editor itself.
@@ -107,6 +108,9 @@ Package: *
 Pin: origin {host}
 Pin-Priority: -1
 """, PIN)
+    # An update of Unity's package may add its own entry for this source again, and with two entries apt gets no updates at all.
+    me = os.path.realpath(__file__)
+    addon.put(f'DPkg::Post-Invoke {{ "[ ! -x {me} ] || {me} tidy || true"; }};\n', HOOK)
 
 
 def add_entry(record):
@@ -152,7 +156,7 @@ def take_away():
     record = addon.Record(RECORD)
     if not record:
         raise Problem("Unity Hub was not added by Valcon Store." if version() else "Unity Hub is not installed.")
-    for path in (SOURCE, PIN, KEY, *strays(), *([ENTRIES / record["entry"]] if "entry" in record else [])):
+    for path in (SOURCE, PIN, KEY, HOOK, *strays(), *([ENTRIES / record["entry"]] if "entry" in record else [])):
         path.unlink(missing_ok=True)
     addon.mend(record)
     subprocess.run(["apt-get", "-q", "update"], stdin=subprocess.DEVNULL)  # drop the old package lists
@@ -168,7 +172,7 @@ def take_away():
 def start(files):
     """Start the Hub, or hand it a unityhub: link from the browser. Its editors get what it gets."""
     if not version():
-        raise Problem("Unity Hub is not installed. Open Valcon Store to add it.")
+        raise Problem("Unity Hub is not installed. Open Game Engines to add it.")
     most = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
     resource.setrlimit(resource.RLIMIT_NOFILE, (FILES if most == resource.RLIM_INFINITY else min(FILES, most), most))
     command = fastest(PACKAGE, *files)
@@ -176,8 +180,12 @@ def start(files):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("install", "remove") or os.geteuid():
-        sys.exit("This is a part of Valcon Store. Run: valcon-engines install unity")
+    if len(sys.argv) != 2 or sys.argv[1] not in ("install", "remove", "tidy") or os.geteuid():
+        sys.exit("This is a part of Valcon. Run: valcon-engines install unity")
+    if sys.argv[1] == "tidy":
+        for path in strays() if SOURCE.exists() else ():
+            path.unlink()
+        sys.exit()
     if not sys.stdout.isatty():
         addon.show_progress()
     try:
