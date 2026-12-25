@@ -68,6 +68,8 @@ crashed in some runs, so ZAP can fail there and then pass when you run the test 
   so internal names are found and don't leak. `-r` names other servers, which can be faster for
   guessing thousands of names with dnsx. The programs themselves are in `/usr/lib/valcon/`. Amass
   still asks public servers.
+- **Browser options.** `httpx -screenshot`, `katana -headless` and `nuclei -headless` use Valcon's
+  Chromium. The programs alone would download a browser of their own.
 - **Amass** can leave a name out of a scan. In 18 runs against a small made-up company, 4 missed
   one of the names, and a second scan found it in 2 of the 3 cases where we tried that. Use
   Subfinder as well. `amass enum` prints only the domain; `amass subs -names -ip -d DOMAIN`
