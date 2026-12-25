@@ -20,12 +20,7 @@ LEAVE_OUT = {"status", "how-it-works"}  # the state of the project, and its desi
 LABELS = re.compile(r'<!--open-->.*?<!--/open-->|<span class="state.*?</span>|<p class="onward">.*?</p>|<div class="notice">.*?</div>'
                     r"|<thead>.*?</thead>| The service is built and not switched on yet\.", re.S)
 # Where the pages are behind the system. Take a line out once the website says it right.
-CORRECTIONS = {
-    "Neither comes with a password list: bring your own, or build one. The discovery lists under `/usr/share/seclists/Discovery` are for web paths, not passwords.":
-        "Two lists of common passwords are in `/usr/share/seclists/Passwords/Common-Credentials`. You can also bring your own.",
-    "Only the lists for discovery are included. Password lists for John and Hashcat are not.":
-        "The lists for discovery are included, and two of common passwords in `Passwords/Common-Credentials`. rockyou is not.",
-}
+CORRECTIONS = {}  # what the page says: what it should say
 BLOCKS = {"p", "li", "tr", "dt", "h2", "h3", "h4", "pre", "div"}
 
 
