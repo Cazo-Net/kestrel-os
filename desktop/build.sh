@@ -382,14 +382,22 @@ find "$c/includes.chroot" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 # for the size.
 # These are the steps of "lb build", with one of our own before the system is packed.
 cp "$here/finish-apt.sh" "$work/"
-in_builder "export SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH MKSQUASHFS_OPTIONS='-b 256K'
-	lb bootstrap && lb chroot && sh finish-apt.sh chroot '$snapshot' && lb installer && lb binary && lb source" 2>&1 | tee "$out/build.log"
+image=$work/valcon-desktop-amd64.hybrid.iso
+ready=$work/valcon-desktop-amd64.ready
+rm -f "$image" "$ready"
+# The pipeline reports tee's status. Only a successful builder may stage its image,
+# since a later step can fail after lb binary has already written the ISO.
+{
+	in_builder "export SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH MKSQUASHFS_OPTIONS='-b 256K'
+		lb bootstrap && lb chroot && sh finish-apt.sh chroot '$snapshot' && lb installer && lb binary && lb source" &&
+		mv "$image" "$ready"
+} 2>&1 | tee "$out/build.log"
 
 iso=$out/valcon-desktop-$version-amd64.iso
-[ -f "$work/valcon-desktop-amd64.hybrid.iso" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
+[ -f "$ready" ] && [ -s "$ready" ] || { echo "Build failed, see $out/build.log" >&2; exit 1; }
 # The storage of a USB stick starts at 8 GiB. A larger image would overwrite it.
-[ "$(stat -c %s "$work/valcon-desktop-amd64.hybrid.iso")" -lt 8589934592 ] || { echo "The image is larger than 8 GiB, see storage/README.md" >&2; exit 1; }
-mv "$work/valcon-desktop-amd64.hybrid.iso" "$iso"
+[ "$(stat -c %s "$ready")" -lt 8589934592 ] || { echo "The image must be smaller than 8 GiB, see storage/README.md" >&2; exit 1; }
+mv "$ready" "$iso"
 cp "$work"/chroot.packages.live "$out/packages.txt" 2>/dev/null || true
 (cd "$out" && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256")
 # What somebody needs to know to build the same image again, see README.md.
