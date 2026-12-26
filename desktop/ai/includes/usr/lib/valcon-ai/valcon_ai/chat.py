@@ -83,6 +83,7 @@ WISH = re.compile(r"\W*(?:(?:please|pls|ok|hey|hi|now|and|then|can you|could you
 STATE = re.compile(r"\bhow (?:much|many|full|long|big)\b|\bwhich (?:process|program|service|app)\w* (?:is|are|use|run|eat|take)\w*\b|"
                    r"\b(?:is|are) \S+ (?:running|installed|listening|up|active)\b|\bdid (?:any|a|my|the)\b.*\b(?:fail|crash)|\bfail(?:ed)? (?:service|unit|login)|"
                    r"\bwhat(?:.?s| is| are) (?:my|this computer.?s|the)\b.*\b(?:ip|address|kernel|version|uptime|hostname|cpu|processor|memory)\b|"
+                   r"\b(?:which|what) (?:kernel|linux|(?:[\w-]+ )?version)\b.*\b(?:is this|am i|do i have|this computer|(?:is|are) (?:running|installed))\b|"
                    r"\bwhy is (?:my|the|this) (?:disk|memory|ram|cpu|processor|computer|system|laptop|pc)\b|\brun \d+\b", re.I)
 FILE = re.compile(r"(?<![\w-])([\w-]+)\.(?:log|txt|json|xml|csv|conf|pcap|py|sh|pdf|docx?|zip|gz|apk|bin)\b", re.I)
 GENERAL = re.compile(r"\W*(?:what(?:.?s| is| are| does)|how (?:does|do)|difference)\b(?!\W+(?:i|we|you)\b)(?:\W+\w+){1,9}\W*", re.I)  # "what is SSRF?"

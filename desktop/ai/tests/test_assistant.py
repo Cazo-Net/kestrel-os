@@ -15,6 +15,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -775,6 +776,19 @@ class ChatTest(unittest.TestCase):
 
 
 class SystemTest(unittest.TestCase):
+    def test_a_file_is_sent_to_the_right_function(self):
+        with self.assertRaisesRegex(ValueError, "read_file"):
+            system.info("packages", "/usr/bin/gzip")
+
+    def test_the_state_of_this_computer_is_no_question_for_the_documentation(self):
+        for question in ("Which kernel is this?", "Which version of Debian is this, and which kernel?", "what linux am I running",
+                         "what valcon version do i have"):
+            with self.subTest(question):
+                self.assertTrue(chat_module.STATE.search(question))
+        for question in ("Which kernel does Valcon come with?", "What is the older Linux in the start menu for?"):
+            with self.subTest(question):
+                self.assertFalse(chat_module.STATE.search(question))
+
     def test_summary_and_topics(self):
         self.assertIn(system.platform.release(), system.summary())
         self.assertIn("Linux", system.info("overview"))
@@ -1053,6 +1067,15 @@ class FakeDesktop:
 
 
 class LookTest(unittest.TestCase):
+    @unittest.skipUnless((ROOT.parent.parent / "desktops/kde/themes").is_dir(), "needs the source tree")
+    def test_the_themes_are_those_of_the_desktop(self):
+        themes = {f.stem: tomllib.loads(f.read_text()) for f in (ROOT.parent.parent / "desktops/kde/themes").glob("*.toml")}
+        self.assertEqual(set(look.THEMES), set(themes))
+        chapter = (ROOT / "usr/share/valcon-ai/handbook/desktop.md").read_text()
+        for name, theme in themes.items():
+            with self.subTest(name):
+                self.assertIn(f"- {theme['name']}: {theme['description']}", chapter)
+
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)

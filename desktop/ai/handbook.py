@@ -26,6 +26,18 @@ CORRECTIONS = {  # what the page says: what it should say
     "reads the whole disk and names damaged files. Valcon does":
         "reads the whole disk and names damaged files. In home folders it finds only what can't be read any more. Valcon does",
     # The look since Valcon 0.2.0. The website shows it when that version is out.
+    "- Dark: Amber light over a midnight ridge":
+        "- Plume: Warm black, like a falcon's feathers. This is the standard one\n- Dark: Cool silver on plain black",
+    "- Light: Morning haze":
+        "- Light: Warm ivory and brown ink, for daylight",
+    "- Arctic: Cold moonlight on ice":
+        "- Arctic: Pale ice on a deep sea",
+    "- Forest: Green valleys before rain":
+        "- Forest: Sage and fresh green under trees",
+    "- Violet: City glow after sunset":
+        "- Violet: Lilac and violet late at night",
+    "- Crimson: Red dusk, high contrast":
+        "- Crimson: Rose and ember red on dark wine",
     "Restart the bar and the dock.":
         "Restart the bar.",
     "Change the theme: `dark`,":

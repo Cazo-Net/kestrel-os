@@ -11,12 +11,13 @@ A short sound plays when the desktop opens. Turn it off in Customize.
 A short tour opens. You choose a theme, learn the main shortcuts and meet Valcon's apps. Press Escape to skip it. To see it again, type `tour` in the launcher.
 ## Make it yours
 Customize changes the look for your account only. It needs no administrator password, and one button brings the defaults back.
-- Dark: Amber light over a midnight ridge
-- Light: Morning haze
-- Arctic: Cold moonlight on ice
-- Forest: Green valleys before rain
-- Violet: City glow after sunset
-- Crimson: Red dusk, high contrast
+- Plume: Warm black, like a falcon's feathers. This is the standard one
+- Dark: Cool silver on plain black
+- Light: Warm ivory and brown ink, for daylight
+- Arctic: Pale ice on a deep sea
+- Forest: Sage and fresh green under trees
+- Violet: Lilac and violet late at night
+- Crimson: Rose and ember red on dark wine
 A theme changes the wallpaper, the colors and the terminal together. Or choose for yourself
 - Wallpaper: one of Valcon's, or your own picture. It also shows on the lock screen.
 - Color: any color you like for buttons, selections and the prompt.
