@@ -186,6 +186,13 @@ Rectangle {
                                                                                                              : config.accent
                         ink: "white"
                     }
+                    Rectangle {      // a brighter button alone can't be told from the others
+                        anchors { fill: parent; margins: 8 }
+                        visible: enter.visualFocus
+                        radius: 9
+                        color: "transparent"
+                        border { width: 2; color: config.onAccent }
+                    }
                 }
                 contentItem: Item {
                     Line {
