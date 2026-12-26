@@ -259,6 +259,33 @@ def main():
         servers.pop().shutdown()
     case("the server is gone", before=gone, want=1, words="^The update server did not send everything.*Nothing was changed")
 
+    def ours_fails(title, uri, words):
+        """Only Valcon's own source fails. Debian's part is checked and installs all the same."""
+        start_over(folder)
+        serve(folder, 3)
+        source = pathlib.Path("/etc/apt/sources.list.d/valcon.sources")
+        source.write_text(f"Types: deb\nURIs: {uri}\nSuites: ./\nTrusted: yes\n")
+        log.unlink(missing_ok=True)
+        code, listed = update("check"), sh("apt", "list", "--upgradable").stdout
+        problems = [] if code == "3" else [f"the check ended with {code!r}"]
+        problems += [] if listed.count(" 3 all") == len(NAMES) else ["the check did not find the other updates"]
+        problems += [] if words in log.read_text() else [f"it failed for another reason: {log.read_text()}"]
+        problems += [f"the install said {said!r}"] if (said := update()) else []
+        problems += [] if set(installed().values()) == {"3 ii"} else ["the other updates did not install"]
+        source.unlink()
+        results.append((title, problems))
+        print(f"{'ok  ' if not problems else 'FAIL'} {title}" + "".join(f"\n       {problem}" for problem in problems), flush=True)
+
+    start()
+    ours_fails("only Valcon's own server is gone", "https://localhost:9/apt/2", "Failed to fetch https://localhost:9/apt/2")
+    old = pathlib.Path(work, "old")
+    old.mkdir()
+    (old / "Packages").touch()
+    (old / "Release").write_text("Date: Thu, 01 Oct 2020 00:00:00 UTC\nValid-Until: Mon, 30 Nov 2020 00:00:00 UTC\nSHA256:\n"
+                                 f" {hashlib.sha256(b'').hexdigest()} 0 Packages\n")
+    ours_fails("only Valcon's own list has expired", f"file:{old}", "is expired")
+    gone()
+
     def in_the_background():
         # Another program holds the lock of apt's own downloads meanwhile, as Matjon does while it installs.
         holder = subprocess.Popen([sys.executable, "-c", "import fcntl, time\nlock = open('/var/cache/apt/archives/lock', 'w')\n"

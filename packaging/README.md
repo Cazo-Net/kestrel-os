@@ -20,10 +20,14 @@ An update is the difference between two images: the one that people installed an
 same image ([`../desktop/README.md`](../desktop/README.md)), so whatever differs is a change of Valcon, no matter if it is a file
 of an app, a drawn picture, a compiled program, a setting in `/etc` or a file of Debian's that a build hook changed.
 
-**With each release**, write down what its image has, and commit that list. Without it, no update can be made for that release.
+**With each release**, write down what its image has, and commit that. Without it, no update can be made for that release.
 
-    mount -o ro,loop filesystem.squashfs /mnt        # from the image's "live" folder
-    ./image-update.py list /mnt > images/0.2.0.list
+    sudo ./save-image-list.sh ../output-desktop/valcon-desktop-0.2.0-amd64.iso
+
+It writes `images/0.2.0.list`, and `images/0.2.0.from` with the checksum of the image, its commit and how it was built. It
+stops if the image is damaged, lacks a part, looks for updates elsewhere or could not be built again. Take the image that is
+published, not another build of it. With a folder as second argument, it does the same for a trial image and leaves
+`images/` alone. Keep the image's `pictures.yml.xz` with the release as well.
 
 **For an update**, build an image from today's commit with the same `SNAPSHOT` and `PICTURES` as the release, all its parts
 and tools included. Its file `VERSION` stays as it was. Then, on Debian 13:
@@ -70,6 +74,7 @@ fit them. They were only for tests, and move to 0.2.0 with a new installation.
 ## Test it
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
+    sudo tests/test_image_list.sh                       # only the image of a release gets into images/
     tests/test_image_update.py                          # an update brings what differs, and leaves the owner's changes alone
     ../desktop/tools/tests/test_packages.sh             # as root: older systems get the tools under their own names
     ../desktop/tests/update_test.py Valcon.vmdk OUT LIST     # a ready-made machine of the release, in QEMU
