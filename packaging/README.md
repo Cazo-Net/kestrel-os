@@ -10,9 +10,9 @@ installed comes as packages, built from the same repository.
 | `valcon-cli` | The `valcon` command |
 | `valcon-tools` | The menu and helpers of the testing tools; the tools have packages of their own, under their own names |
 
-The list of updates in Valcon Settings and `valcon update` show what a package is, not its name: "Katana" for
+The list of updates in Settings and `valcon update` show what a package is, not its name: "Katana" for
 `katana`, "Valcon's apps and settings" for `valcon-system`. A new package of Valcon's own needs a line in
-`package_titles.py` of Valcon Settings; the tools are in [`../desktop/tools/names.list`](../desktop/tools/names.list).
+`package_titles.py` of Settings; the tools are in [`../desktop/tools/names.list`](../desktop/tools/names.list).
 
 ## Build an update
 
@@ -20,10 +20,14 @@ An update is the difference between two images: the one that people installed an
 same image ([`../desktop/README.md`](../desktop/README.md)), so whatever differs is a change of Valcon, no matter if it is a file
 of an app, a drawn picture, a compiled program, a setting in `/etc` or a file of Debian's that a build hook changed.
 
-**With each release**, write down what its image has, and commit that list. Without it, no update can be made for that release.
+**With each release**, write down what its image has, and commit that. Without it, no update can be made for that release.
 
-    mount -o ro,loop filesystem.squashfs /mnt        # from the image's "live" folder
-    ./image-update.py list /mnt > images/0.2.0.list
+    sudo ./save-image-list.sh ../output-desktop/valcon-desktop-0.2.0-amd64.iso
+
+It writes `images/0.2.0.list`, and `images/0.2.0.from` with the checksum of the image, its commit and how it was built. It
+stops if the image is damaged, lacks a part, looks for updates elsewhere or could not be built again. Take the image that is
+published, not another build of it. With a folder as second argument, it does the same for a trial image and leaves
+`images/` alone. Keep the image's `pictures.yml.xz` with the release as well.
 
 **For an update**, build an image from today's commit with the same `SNAPSHOT` and `PICTURES` as the release, all its parts
 and tools included. Its file `VERSION` stays as it was. Then, on Debian 13:
@@ -70,6 +74,7 @@ fit them. They were only for tests, and move to 0.2.0 with a new installation.
 ## Test it
 
     tests/test_updates_auto.sh                          # the source turns itself on only for a server with our key
+    sudo tests/test_image_list.sh                       # only the image of a release gets into images/
     tests/test_image_update.py                          # an update brings what differs, and leaves the owner's changes alone
     ../desktop/tools/tests/test_packages.sh             # as root: older systems get the tools under their own names
     ../desktop/tests/update_test.py Valcon.vmdk OUT LIST     # a ready-made machine of the release, in QEMU
@@ -93,9 +98,10 @@ can be in a part that Valcon doesn't use. `CHECK_FLAWS=1`, described there, says
 
 ## Publish it
 
-Only when CAZO opens the update server, whose signing steps are in its own repository. Two rules:
+Only when CAZO says so. The steps to sign and upload are in the update server's own repository. Three updates of
+0.1.0-alpha are out, under `/apt`. Nothing for 0.2.0 or later may go there: it goes to `/apt/2`. Two rules:
 
 - Publish an update and a new image from the same commit. An image built from a newer commit has to come with a higher
   `VERSION`, or the update would put older files in the place of newer ones.
-- Installed systems offer Valcon's updates in Valcon Settings, Security, Updates. By themselves they install
+- Installed systems offer Valcon's updates in Settings, Security, Updates. By themselves they install
   only Debian's security updates.

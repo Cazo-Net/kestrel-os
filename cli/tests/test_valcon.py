@@ -253,6 +253,18 @@ class Valcon(unittest.TestCase):
         self.assertEqual(valcon("remove", "valcon-test").returncode, 0)
         self.assertNotIn("ii", installed())
 
+    def test_debians_updates_do_not_wait_for_valcons_server(self):
+        package("1")
+        root("apt-get update; apt-get install -y valcon-test")
+        self.addCleanup(root, "rm -f /etc/apt/sources.list.d/valcon.sources; apt-get purge -y valcon-test; apt-get update")
+        root('printf "Types: deb\\nURIs: file:/nowhere/apt/2\\nSuites: ./\\nTrusted: yes\\n" > /etc/apt/sources.list.d/valcon.sources')
+        package("2")
+        done = valcon("update")
+        self.assertEqual((done.returncode, installed()), (0, "ii 2"), done.stderr)
+        self.assertIn("Valcon's own list of updates could not be checked", done.stderr)
+        self.assertIn("Everything else is up to date now.", done.stdout)
+        self.assertEqual(valcon("update").stdout, "Everything else is up to date.\n")
+
     def stop_halfway(self):
         """Ctrl+C while a package is being installed must not leave it half installed."""
         code, text = press_stop(b"Installing", "update", times=4)

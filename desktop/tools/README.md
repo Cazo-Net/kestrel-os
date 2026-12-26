@@ -35,7 +35,7 @@ name: the package `valcon-tools` with the menu, and helpers such as `valcon-hash
   that number up when a package changes and the tool's version does not, or installed systems keep
   the old package. The file says the rest.
 - The first packages were called `valcon-TOOL`. An update installs and never removes, so each tool
-  still has an empty package with that old name, which needs the new one. Valcon Settings removes the
+  still has an empty package with that old name, which needs the new one. Settings removes the
   empty ones after the update that follows.
 - Debian has its own, older `ffuf`, `gobuster`, `gitleaks` and `sqlmap`. Ours take their place as
   newer versions of the same package. The build stops when a version of ours is not the higher one,

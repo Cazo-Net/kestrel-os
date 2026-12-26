@@ -6,8 +6,9 @@ settings, and updates that can be undone. Everything about it is in [`desktop/`]
 how to build the image, install it and test it. Ready-made machines for VMware and VirtualBox are
 made from the same image, see [`desktop/vm/`](desktop/vm/README.md).
 
-The `VERSION` file says 0.1.0-alpha. The system has been tested only in virtual machines, almost
-all of it in QEMU. Nothing has been tried on a physical computer.
+The `VERSION` file says 0.2.0, which is being prepared and is not released yet. The system
+has been tested only in virtual machines, almost all of it in QEMU. It has been installed on one real laptop,
+but no test result from there is written down.
 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) lists what was tested and what is still open.
 
     cd desktop
@@ -48,7 +49,7 @@ host's bootloader or disks.
 | `cli/` | [The `valcon` command](cli/README.md), which controls the system from the terminal. Its `scan` asks a CAZO server to scan a domain |
 | `packaging/` | [Updates between images](packaging/README.md): builds the packages that bring them, and collects the image's source code |
 | `tests/` | `checks/run.py` runs the tests that need no virtual machine, and GitHub runs it for every pull request ([docs/testing.md](docs/testing.md)). `boot_test.py` is the boot test of the Buildroot system, with its last log and results in `tests/results/`. The desktop's tests are in `desktop/tests/` |
-| `docs/` | Design notes of the Buildroot system, and how the tests are run |
+| `docs/` | [Decisions](docs/decisions.md) about Valcon, how the tests are run, and design notes of the Buildroot system |
 | `lab/` | [Valcon Lab](lab/README.md), an early test that is not part of Valcon |
 | `upstream.env` | The pinned Buildroot version and commit |
 | `external/` | Our Buildroot external tree: configuration, board files, packages |

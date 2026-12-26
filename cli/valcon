@@ -275,11 +275,12 @@ def update(args):
     done = subprocess.run(as_admin(UPDATES, "updates", "check")).returncode
     if done == 130:
         raise KeyboardInterrupt
-    if done:
+    partly = done == 3     # only Valcon's own list failed, and the program has said so. Debian's security updates don't wait for it.
+    if done and not partly:
         raise Stop("The updates could not be checked, so nothing was installed.")
     found = [name for name, _security in waiting(answer(ask("apt", "list", "--upgradable")))]
     if not found:
-        print("Everything is up to date.")
+        print("Everything else is up to date." if partly else "Everything is up to date.")
         return
     more = f" and {len(found) - 8} more" if len(found) > 8 else ""
     say(f"Installing {many(len(found), 'update')}: {', '.join(found[:8])}{more}.\nThis can take some minutes. Keep the computer on.")
@@ -288,7 +289,7 @@ def update(args):
     if subprocess.run(as_admin(UPDATES, "updates", "install")).returncode:
         raise Stop("Not everything was installed.")
     left = [name for name, _security in waiting(answer(ask("apt", "list", "--upgradable")))]
-    print(f"Installed. Still waiting: {', '.join(left[:8])}." if left else "Everything is up to date now.")
+    print(f"Installed. Still waiting: {', '.join(left[:8])}." if left else "Everything else is up to date now." if partly else "Everything is up to date now.")
     if os.path.exists("/run/reboot-required"):
         print("Restart the computer when it suits you, so that the update takes effect.")
     if ready(program("undo")):
