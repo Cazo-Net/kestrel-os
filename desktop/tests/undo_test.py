@@ -347,7 +347,7 @@ def locked(vm, check):
     rc, out = vm.sh("grep -c '\"ok\": true' /var/lib/valcon-undo/last.json; " + lock)
     lines = out.split()
     check("Going back to before the lock keeps it", rc == 0 and len(lines) == 3 and lines[1] == lines[2], out)
-    rc, out = vm.sh("update-grub; " + lock)
+    rc, out = vm.sh("update-grub 2>/dev/null; " + lock)
     check("And a new menu there has it as well", rc == 0 and out.split()[-2:] == lines[1:], out)
     vm.settled()
     vm.sh("for n in $(valcon-undo list | awk '{print $1}'); do valcon-undo delete $n; done")
