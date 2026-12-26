@@ -1,11 +1,12 @@
 """Windows support: Wine, and Mono for programs that need .NET. The user gets it with one click, and it is not a part of the image.
-Proton, which is Wine with many repairs for games, comes later and only for programs that don't run in Wine.
+Proton, which is Wine with many repairs for games, comes later: with the first large game, or with a program that doesn't run in Wine.
 
 It lies in the user's own folder, so nothing here needs the administrator's password. Both come from their makers on GitHub
 and are checked. Wine is the version of winehq.org, built by Kron4ek so that it runs 32-bit programs without a 32-bit Linux.
 """
 import contextlib
 import fcntl
+import functools
 import os
 import pathlib
 import shutil
@@ -14,7 +15,7 @@ import tempfile
 
 from valcon_apps.addon import Problem, download, span, tell
 
-from . import seal
+from . import look, seal
 
 PLACE = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "valcon-windows"
 # Tried together. Change them only after trying some programs.
@@ -57,6 +58,26 @@ def ready(proton=False):
     kind, version = ("proton", PROTON_VERSION) if proton else ("support", VERSION)
     found = sorted(folder.parent for folder in PLACE.glob(f"{kind}-*/home"))
     return next((folder for folder in found if folder.name == f"{kind}-{version}"), found[-1] if found else None)
+
+
+def for_games(size):
+    """True if a game of so many MB is to open with Proton: it is here, or worth its download and fetched without a question, and can draw on this computer."""
+    return bool(size) and bool(ready(proton=True) or size >= look.LARGE and not metered()) and protons_3d()
+
+
+@functools.cache
+def protons_3d(patience=8):
+    """True if Proton's way to 3D works with a graphics card of this computer. Else games are better off with Wine, whose way works with older cards too.
+    It is asked behind the seal, where a game has to find the card as well."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError), tempfile.TemporaryDirectory() as empty:
+        os.mkdir(f"{empty}/wine")   # it takes none
+        quiet = dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
+        with seal.start(seal.command(pathlib.Path(empty), empty, seal.VULKAN, screen=True), **quiet) as asked:
+            try:
+                return not asked.wait(patience)
+            except subprocess.TimeoutExpired:   # a driver that hangs
+                asked.kill()
+    return False
 
 
 @contextlib.contextmanager

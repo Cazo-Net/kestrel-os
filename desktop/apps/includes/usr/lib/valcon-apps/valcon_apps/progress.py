@@ -15,7 +15,7 @@ import time
 SIDES = ("windows", "linux")
 LAUNCHERS = ("valcon-windows", "valcon-linux-app", "valcon-open")   # the commands that start a program. Only they write notes
 WAYS = ("", "Wine", "Proton")   # what runs a program for Windows, where a step says it
-# The steps of a start, and the sentence for each. {support} and {proton} are megabytes, {way} is what runs it.
+# The steps of a start, and the sentence for each. {support} and {proton} are megabytes, {way} is what runs it, and {before} what did not.
 STEPS = {
     "support": "Getting Windows support, {support} MB. This is needed only once.",   # no start does it: the store gets it before one
     "proton": "Getting Proton, {proton} MB. This is needed only once.",
@@ -25,7 +25,7 @@ STEPS = {
     "preparing": "Preparing Windows for it.",
     "starting": "Starting it{way}.",
     "asking": "It did not run in Wine. A message asks whether to get Proton, {proton} MB, because this network may have a limited data plan.",
-    "again": "It did not run in Wine. Trying it{way}.",
+    "again": "It did not run{before}. Trying it{way}.",
     "open": "Open.",
 }
 LARGEST = 4096   # bytes of a note
@@ -270,7 +270,7 @@ def words(note):
     """How to say what a start does now: the name of the program as the title, and a sentence. The hub, a message and the command line all say it like this."""
     step, way = note.get("step"), note.get("way")
     sentence = STEPS.get(step, "") if isinstance(step, str) else ""
-    sentence = sentence.replace("{way}", f" with {way}" if way in WAYS[1:] else "")
+    sentence = sentence.replace("{way}", f" with {way}" if way in WAYS[1:] else "").replace("{before}", " with Proton" if way == "Wine" else " in Wine")
     if "{" in sentence:
         from valcon_windows import support   # here, because only the one who shows it needs the sizes, and no start does
         sentence = sentence.format(support=support.DOWNLOAD_MB, proton=support.PROTON_MB)

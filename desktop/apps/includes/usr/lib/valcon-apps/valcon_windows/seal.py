@@ -18,7 +18,7 @@ import seccomp
 HOME = "/home/windows"   # inside, for everyone: the user's own name is none of a program's business
 SHARED = f"{HOME}/Files"
 FOLDER, FILE = f"{HOME}/app", f"{HOME}/open"
-INSIDE = ["/usr/bin/python3", "-I", "/usr/lib/valcon-apps/valcon_windows/inside.py"]
+INSIDE, VULKAN = (["/usr/bin/python3", "-I", f"/usr/lib/valcon-apps/valcon_windows/{name}.py"] for name in ("inside", "vulkan"))
 ETC = ("alternatives", "fonts", "hosts", "ld.so.cache", "localtime", "nsswitch.conf", "resolv.conf", "services", "ssl/certs", "vulkan")
 # Parts of Linux that no program for Windows needs, and where most holes in the kernel were found.
 DENIED = """acct add_key bpf delete_module fanotify_init finit_module fsconfig fsmount fsopen fspick init_module io_uring_enter io_uring_register

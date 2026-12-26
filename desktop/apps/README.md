@@ -298,7 +298,7 @@ behind the seals that are described below.
   the same app for Valcon, when a package wants your password, when a game is protected against cheating, when files that the program
   needs lie in a folder that it may not see, and when a file was missing the last time. Nothing here gets around a protection against cheating.
 - **Now** lists what is starting, each with the step that it is at: getting Windows support, .NET or Proton, preparing, starting,
-  trying Proton after Wine. A download shows how far it is. **Stop** ends a start at any step.
+  trying Proton after Wine, or Wine after Proton. A download shows how far it is. **Stop** ends a start at any step.
 - **Did not run** keeps what was said about a program that did not start, until it runs or you choose **Forget**. **Try again** opens
   the same file once more.
 - **Your programs and games** has everything that ran from a file. Programs have their place in the Start menu too. The card of an
@@ -314,8 +314,8 @@ behind the seals that are described below.
   so.
 - A double-click on a file shows the store's page first, where one click on **Run it** is your yes to a file from outside. After
   that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
-- What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a program that
-  did not run in Wine.
+- What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a large game and for a
+  program that did not run in Wine.
 - A download that is cut off goes on where it stopped, also when the connection was gone for a while. Every byte that arrived is
   kept, so a line that drops again and again still gets the file. Only when nothing new has come for a minute and a half does the
   download end. Then, and when it can't start at all, a sentence says why: no connection, a network that wants you to sign in
@@ -344,8 +344,9 @@ folder in place of their makers' servers. Not tried: a real computer, a graphics
 exFAT (another folder over which Linux lays no copy stood in for it), a `.rar` that WinRAR made, and a download from the makers' servers
 through the hub.
 
-Known: an old game that asks for a smaller resolution than the screen's can stay a small picture on it. Wine 11.0 and this version of KDE's
-desktop don't fit together there. "Open with Proton from now on" makes the picture as large as the screen.
+Known: an old game that asks for a smaller resolution than the screen's can stay a small picture on it in Wine. Wine 11.0 and this version of
+KDE's desktop don't fit together there. With Proton, the picture is as large as the screen: "Open with Proton from now on", if the game does
+not open with it by itself.
 
 ### Programs for Windows
 
@@ -360,6 +361,12 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - **Then it tries Proton.** That is Wine with many repairs and another way to 3D, made for games. Valcon uses it for a program that did not
   start in Wine in any way. If Proton is not here yet, Valcon gets it first, once: 599 MB (about 2 GB on the disk). Only on a network with a
   limited data plan, or one that does not say whether it has one, a message asks before. What worked is remembered here too.
+- **A game begins with Proton**, and has Wine as its second try. Valcon knows a game by what it needs and by what lies beside it, such as the
+  files of Unity, Unreal or Godot. For a game of 50 MB or more, Proton is fetched first, without a question, if the network is not limited.
+  A smaller game, or one on a limited network, opens with Wine if Proton is not here. So does every game on a computer whose graphics card
+  or driver is too old for Proton's way to 3D. An installer opens with Wine. The game that it brings begins with Proton, and so do the
+  programs that came with the game, because a change between the two takes some seconds each time. A game that you open while its installer
+  is still open runs with Wine that once. What ran once goes on the same way, also when Proton comes later, until you choose the other.
 - **You can choose.** Some programs open but don't work well, which Valcon can't notice. Right-click the program in the Start menu, or open it under
   My apps in the store: "Open with Proton from now on", "Open with Wine from now on", or let Valcon choose again. The program keeps
   its settings and files when it changes. The first start after a change takes some seconds longer.
@@ -399,9 +406,17 @@ What doesn't work: drivers, programs that are part of Windows, Microsoft's app p
 the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
 
 Proton runs behind the same seal, with the same limits. Of ten programs that had failed in Wine, it rescued none on 25 December 2026, and
-most programs that were compared run the same in both and open faster in Wine, so that stays the first choice. Valve's container and scripts are left out, so games belong in [Gaming](../gaming/README.md).
+most programs that were compared run the same in both and open faster in Wine, so that stays the first choice for everything that is no game.
+Four free games were compared the same day, with the processor in place of a graphics card. OpenArena 0.8.8 was a small picture in Wine and
+fills the screen in Proton, Daggerfall Unity had wrong colours in Wine and right ones in Proton, and Teeworlds 0.7.5 and Blobby Volley 2 ran
+well in both. Not tried: any game on a real graphics card. Valve's container and scripts are left out, so large and new games belong in
+[Gaming](../gaming/README.md).
 
-`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it, `support.py` gets Wine and Proton,
+Proton draws with Vulkan, by [DXVK 3](https://github.com/doitsujin/dxvk/wiki/Driver-support), which needs a driver with Vulkan 1.4 or the same
+abilities. `vulkan.py` asks the driver for a card with all of them, behind the seal, in a twentieth of a second. If a program runs with
+Proton on a computer without one, because it failed in Wine or because you chose it, Wine's own way to 3D takes the place of DXVK.
+
+`valcon-windows` does the work (`valcon-windows list` shows what is here). `look.py` reads a file without running it and knows a game, `support.py` gets Wine and Proton,
 `apps.py` starts the programs and remembers them, and `inside.py` is the part behind the seal. `keyboard.py` makes shortcuts work in programs
 made with GTK 3, and `link.py` hands web pages out. All of it lies in
 `~/.local/share/valcon-windows`. Backups leave Wine itself out, but keep your programs.
