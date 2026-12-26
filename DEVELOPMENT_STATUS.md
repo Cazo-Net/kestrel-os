@@ -1,9 +1,9 @@
 # Valcon OS development status
 
-x86_64. Last updated 25 December 2026.
+x86_64. Last updated 26 December 2026.
 
-Version 0.2.0 is being prepared. The `VERSION` file still says 0.1.0-alpha, and every stored
-test result is from an image of 0.1.0-alpha.
+Version 0.2.0 is being prepared, and the `VERSION` file says so. It is not released: no image of 0.2.0
+has been built and tested yet, and every stored test result is from an image of 0.1.0-alpha.
 
 **Nothing in this repository has been run on a physical computer.** All tests ran in virtual
 machines, almost all in QEMU without hardware acceleration, or in containers.

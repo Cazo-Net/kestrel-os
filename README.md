@@ -6,8 +6,8 @@ settings, and updates that can be undone. Everything about it is in [`desktop/`]
 how to build the image, install it and test it. Ready-made machines for VMware and VirtualBox are
 made from the same image, see [`desktop/vm/`](desktop/vm/README.md).
 
-The `VERSION` file says 0.1.0-alpha. The system has been tested only in virtual machines, almost
-all of it in QEMU. Nothing has been tried on a physical computer.
+The `VERSION` file says 0.2.0, which is being prepared and is not released yet. The system
+has been tested only in virtual machines, almost all of it in QEMU. Nothing has been tried on a physical computer.
 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) lists what was tested and what is still open.
 
     cd desktop
