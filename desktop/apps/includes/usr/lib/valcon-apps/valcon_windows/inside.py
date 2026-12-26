@@ -22,7 +22,8 @@ import threading
 import time
 import unicodedata
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I leaves it out. At the end, so that nothing in it hides a part of Python
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path += [HERE, os.path.dirname(HERE)]   # -I leaves them out. At the end, so that nothing in them hides a part of Python
 import keyboard
 
 HOME = pathlib.Path(os.environ["HOME"])
@@ -120,7 +121,10 @@ def proton():
 def for_proton():
     """An app can change between Proton and Wine. So both use the same folder for the user."""
     os.environ.update(PROTON)
-    os.environ["WINEDLLOVERRIDES"] += f";{','.join(sorted({file.stem for file in PROTONS_3D}))}=n,b"
+    # Wine's own way to 3D takes its place on a graphics card that is too old for it. Without any card the processor draws, which can do both.
+    fits = Starter.drawn_by_the_processor() or not subprocess.run([sys.executable, "-I", f"{HERE}/vulkan.py"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                                                  stderr=subprocess.DEVNULL).returncode
+    os.environ["WINEDLLOVERRIDES"] += f";{','.join(sorted({file.stem for file in PROTONS_3D}))}={'n,b' if fits else 'b'}"
     # Proton's icu.dll, icuuc.dll and icuin.dll only pass on to files/lib/wine/icu, which support.PROTON_LEAVES does not unpack. .NET 5 and
     # newer finds them, can't use them and ends at once ("Cannot get symbol u_charsToUChars from libicuuc"). Without them it asks Windows
     # itself, as it does in plain Wine, which has no such files. A program's own files of these names still load.
@@ -147,6 +151,15 @@ def protons_files():
             if not place.is_symlink() and place.parent.is_dir():
                 place.unlink(missing_ok=True)
                 place.symlink_to(file)
+
+
+def change_over():
+    """When the other one of Wine and Proton had the small Windows last, it is made to fit first. That takes seconds, on a slow computer many, and must not
+    count for the program: one that ran for a while has worked. Without a screen, because Wine shows a window of its own meanwhile."""
+    with contextlib.suppress(OSError, ValueError):   # it writes down which list of its parts it went by
+        if int((HOME / ".wine/.update-timestamp").read_text()) != int(os.stat("/wine/share/wine/wine.inf").st_mtime):
+            wine("wineboot", "-i", env={name: value for name, value in os.environ.items() if name != "DISPLAY"})
+            subprocess.run(["wineserver", "-k"])
 
 
 def prepare():
@@ -253,12 +266,13 @@ def folded(name):
 
 
 def runs_here(name, number):
-    """True if this process is the program of that name behind this seal. Each app has a seal of its own, and all of them count from 1."""
-    place, names = pathlib.Path(f"/proc/{number}"), set()
+    """True if this process is the program of that name behind this seal. Each app has a seal of its own, and all of them count from 1.
+    Wine's own window, which asks to wait while the small Windows changes between Wine and Proton, is not one of the app."""
+    place, names, name = pathlib.Path(f"/proc/{number}"), set(), folded(name)
     with contextlib.suppress(OSError):
         names.add((place / "cmdline").read_bytes().partition(b"\0")[0].rpartition(b"\\")[2])
         names |= {line.rpartition(b"/")[2] for line in (place / "maps").read_bytes().splitlines() if b"/" in line}   # it may have been started with other words
-    return bool(name) and folded(name) in map(folded, names)
+    return name not in ("", "wineboot.exe") and name in map(folded, names)
 
 
 class Screen:
@@ -325,6 +339,17 @@ class Starter:
         with self.lock:
             if own := [window for window, of in self.screen.windows().items() if runs_here(*of)]:
                 self.screen.to_front(own[-1])
+
+    def over(self):
+        """True if nothing of this app is open any more. What was just closed can take some seconds to end."""
+        end = time.monotonic() + 5
+        while not any(runs_here(*of) for of in self.windows().values()):
+            if not running():
+                return True
+            if time.monotonic() > end:
+                break
+            time.sleep(.2)
+        return False
 
     def look_of_text(self):
         """Large text on a sharp screen, as everywhere else in Valcon."""
@@ -399,7 +424,7 @@ class Starter:
         return "" if program.returncode or self.crashed else "worked" if console else "quiet"
 
     def start(self, order):
-        """Try the ways to run a program, the one that worked last time first."""
+        """Try the ways to run a program, the one that worked last time first, or only as many as the order says."""
         path, known = str(order["path"]), order.get("way")
         if not path.startswith("/"):
             path = str(DRIVE / path)
@@ -407,7 +432,7 @@ class Starter:
         if kind == "lnk":   # the setting for a Windows version goes by the name of the program itself
             with contextlib.suppress(OSError, ValueError, struct.error):
                 name = target(pathlib.Path(path).read_bytes())[0].rpartition("\\")[2]
-        ways = sorted(WAYS, key=lambda way: way != known) if name.lower().endswith(".exe") else ["Windows 10"]
+        ways = sorted(WAYS, key=lambda way: way != known)[:order.get("tries")] if name.lower().endswith(".exe") else ["Windows 10"]
         command = {"exe": ["wine", path], "msi": ["wine", "msiexec", "/i", path]}.get(kind, ["wine", "start", "/wait", "/unix", path])
         if order.get("console"):   # in a window that stays, so that its words can be read
             command = ["wine", "wineconsole", "cmd", "/k", "call", "Z:" + path.replace("/", "\\")]
@@ -481,7 +506,8 @@ class Starter:
             files = dict(list(files.items())[:3])
         if (now := sorted(map(str, files.values()))) != self.known and (now or thorough):   # while a program is updated, there are none for a moment
             self.known = now
-            self.say(event="programs", programs=[{"name": name, "path": os.path.relpath(file, DRIVE), "icon": icon(file)} for name, file in list(files.items())[:40]])
+            self.say(event="programs", programs=[{"name": name, "path": os.path.relpath(file, DRIVE), "icon": icon(file), "game": game(file)}
+                                                 for name, file in list(files.items())[:40]])
 
 
 def squirrel(path):
@@ -534,6 +560,16 @@ def on_disk(path):
         if place is None:
             return None
     return place
+
+
+def game(file):
+    """What look.game() says about a program, or about the one that a shortcut opens. All that is not Windows' own came with it."""
+    from valcon_windows import look
+    try:
+        program = on_disk(target(file.read_bytes())[0]) if file.suffix.lower() == ".lnk" else file
+        return look.game(program, [entry for entry in DRIVE.iterdir() if entry.name.lower() != "windows"]) if program else 0
+    except (OSError, ValueError, struct.error):
+        return 0
 
 
 def icon_file(data):
@@ -613,6 +649,7 @@ def main():
             starter.answers.put(order["got"]) if "got" in order else orders.put(order)
     threading.Thread(target=listen, daemon=True).start()
     protons_files()
+    change_over()
     settings()
     folders()
     starter.look_of_text()
@@ -623,6 +660,8 @@ def main():
     while first or working or not orders.empty():
         try:
             order = orders.get(timeout=1)
+            if order.get("other") and starter.over():
+                break
             first = False
             starter.say(event="took")
 

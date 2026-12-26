@@ -1,6 +1,7 @@
 """What a file for Windows is, by its content and not by its name. The file is only read, and all of it is hostile."""
 import contextlib
 import functools
+import itertools
 import os
 import pathlib
 import re
@@ -10,6 +11,13 @@ import struct
 from valcon_store import windows
 
 MSI = bytes.fromhex("d0cf11e0a1b11ae1")
+# How a game is known: it draws in 3D and also needs what only games are played with, or it comes with a part of what games are made with.
+# Such parts are Unity, Unreal, Godot, GameMaker, Ren'Py, RPG Maker, XNA and LÖVE, films and sounds for games, and the shops' own.
+DRAWS = re.compile(r"(opengl32|ddraw|d3d(8|9|10(_1|core)?|11|12)|vulkan-1)\.dll")
+PLAYS = re.compile(r"(dinput8?|xinput\w+|x(3d)?audio\w+|sdl\d?|openal32|bass|glfw3|allegro[\w.-]*|sfml-[\w-]+)\.dll")
+GAMES = re.compile(r"(unityplayer|gameassembly|rgss\w+|love|fna|monogame\.framework|microsoft\.xna\.framework[\w.]*|bink2?w(32|64)|fmod\w*|steam_api(64)?|"
+                   r"galaxy(64)?|eossdk-win\d\d-shipping)\.dll|steam_appid\.txt|goggame-\d+\.info|data\.win|renpy|[^/]+\.(pck|rgss\da)")
+LARGE = 50   # MB of a game that is worth fetching Proton for, which has twelve times as many
 
 
 def read(path, size):
@@ -140,6 +148,44 @@ def beside(path):
     # Libraries that it only opens later, and a folder that has its name, such as "ventoy" beside Ventoy2Disk.exe.
     return found or next((near[name] for name in sorted(near) if name.endswith(".dll") or
                           len(name) > 4 and stem.startswith(name) and (path.parent / near[name]).is_dir()), "")
+
+
+def game(path, places=()):
+    """How many MB a game takes, or 0 if the program seems to be none. places: the folders with all that belongs to it. Without one it stands alone."""
+    return weight(places or [path]) if is_game(path, bool(places)) else 0
+
+
+def is_game(path, beside=True):
+    """True if a program seems to be a game. beside: what lies there is its own."""
+    path, near = pathlib.Path(path), set()
+    try:
+        if beside:
+            with os.scandir(path.parent) as entries:
+                near = {entry.name.lower() for entry in itertools.islice(entries, 3000)}
+        needed, head = imports(path), read(path, 4096)[0]
+    except OSError:
+        return False
+    stem = path.stem.lower()
+    # Unity's data, the two folders beside the starter of a game made with Unreal and the name of the game itself, and Godot's data in the program.
+    return (f"{stem}_data" in near or {"engine", stem} <= near or bool(re.search(r"-win\w+-shipping$", stem)) or b"pck\0\0\0\0\0" in head or
+            any(map(GAMES.fullmatch, near | needed)) or any(map(DRAWS.fullmatch, needed)) and any(map(PLAYS.fullmatch, needed)))
+
+
+def weight(places):
+    """How many MB these files have, with all that lies in these folders: at least 1, and LARGE for all from there on. It follows no link."""
+    def files():
+        for place in places:
+            yield place
+            for folder, _folders, names in () if os.path.islink(place) else os.walk(place):
+                yield from (os.path.join(folder, name) for name in ("", *names))
+    size = 0
+    for path in itertools.islice(files(), 5000):
+        with contextlib.suppress(OSError):
+            about = os.lstat(path)
+            size += about.st_size if stat.S_ISREG(about.st_mode) else 0
+        if size >= LARGE * 10**6:
+            return LARGE
+    return max(1, size // 10**6)
 
 
 def parts(path):

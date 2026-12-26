@@ -621,7 +621,7 @@ class Window(hub.Hub, QMainWindow):
             app, old = for_windows.of_file(path), for_windows.older(path)
         except (OSError, ValueError):
             return "", []
-        ways, says, only = [], [], "itself and your folder “Windows”"
+        ways, says, only, folder = [], [], "itself and your folder “Windows”", None
 
         def way(words, what, *order, main=False, of=app):
             """A button that starts it. The hub comes to the front and says what happens then, as it does for what is picked there. of: the app that runs."""
@@ -656,8 +656,10 @@ class Window(hub.Hub, QMainWindow):
         says.append(f"It is kept apart from your files: it sees only {only}.")
         if not support.ready():
             says.append(f"The first time, {support.DOWNLOAD_MB} MB are downloaded for it.")
-        if (app.known.get("proton") or app.proton_next(windows_file.product(path))) and not support.ready(proton=True):
-            says.append(f"Proton is {support.PROTON_MB} MB, and is downloaded once.")
+        if not support.ready(proton=True):
+            game = 0 if windows_file.installs(path) else windows_file.game(path, [folder] if folder else ())
+            if app.known.get("proton") or app.proton_next(windows_file.product(path), game):
+                says.append(f"Proton is {support.PROTON_MB} MB, and is downloaded once.")
         return " ".join(says), ways
 
     @staticmethod

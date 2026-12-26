@@ -67,7 +67,8 @@ class App:
         self.home, self.note = self.place / "home", self.place / "app.json"
         self.known = {}
         self.proton, self.orders, self.trouble = False, 0, None   # about this run: if Proton runs it, how much was started, and what to say if that failed
-        self.both = False   # and if Wine had its try in this run before Proton got one
+        self.both = False   # and if this is the second try of the run, after the one with the other of Wine and Proton
+        self.others = set()   # the numbers of programs that run with the other one only because something of the app was open with that
         self.steps, self.stopped, self.opened = progress.SILENT, False, ()   # and for Matjon: where it says its steps, if the user ended it, and its file and folder
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads(self.note.read_text())
@@ -90,30 +91,45 @@ class App:
         new.write_text(json.dumps(self.known, indent=1))
         new.replace(self.note)
 
-    def way(self, name, way):
-        """How to run a program with this name: what the user chose, how it ran the last time, or how its other versions ran."""
+    def way(self, name, of):
+        """How to run a program with this name: what the user chose, or what Valcon does by itself. of: what is known about it, which for one that an
+        installer added is its own."""
         if choice := self.known.get("choice"):
-            return choice if choice == "Proton" else None if way == "Proton" else way
-        return self.own_way(name, way)
+            return choice if choice == "Proton" else None if of.get("way") == "Proton" else of.get("way")
+        return self.own_way(name, of)
 
-    def own_way(self, name, way):
-        """The same, without what the user chose."""
-        return way or learned().get(name) or ("Proton" if self.known.get("way") == "Proton" else None)
+    def own_way(self, name, of):
+        """How it ran the last time, or how its other versions ran. A game that never ran begins with Proton, and so does what an installer added together
+        with it: the small Windows that they share needs seconds to change between the two. Everything else begins with Wine."""
+        if way := self.ran(name, of):
+            return way
+        added = self.known.get("programs", [])
+        games = [p["game"] for p in added if p.get("game") and of in added and self.ran(look.same_name(p["name"]), p) in (None, "Proton")]
+        return "Proton" if support.for_games(max([of.get("game", 0), *games])) else None
 
-    def counts(self, name, way):
-        """True if a run says something about what Valcon itself would choose. One that the user moved to the other Wine doesn't, so "best" can go back."""
-        return not self.known.get("choice") or self.proton == (self.own_way(name, way) == "Proton" or bool(self.known.get("proton")))
+    def ran(self, name, of):
+        return of.get("way") or learned().get(name) or ("Proton" if self.known.get("way") == "Proton" else None)
+
+    def order(self, name, of):
+        """What an order says about that. Proton has only one try with a game that never ran, because Wine is next, and is more help than Proton's other ways."""
+        return {"way": (way := self.way(name, of)), "tries": 1 if way == "Proton" and not self.known.get("choice") and not self.ran(name, of) else None}
+
+    def counts(self, name, of, number=None):
+        """True if a run says something about what Valcon itself would choose. One that the user moved to the other Wine doesn't, so "best" can go back, and
+        neither does one that went with the other Wine because that was open."""
+        return number not in self.others and (not self.known.get("choice") or
+                                              self.proton == (self.own_way(name, of) == "Proton" or bool(self.known.get("proton"))))
 
     def offers(self):
         """What the user can change about that: words of CHOICES, and how to say them."""
         other = "wine" if self.proton_next() else "proton"
         return {other: CHOICES[other]} | ({"best": "what Valcon chooses"} if self.known.get("choice") else {})
 
-    def proton_next(self, product=""):
-        """True if its main program opens with Proton the next time. product: what its file calls itself, if it never ran."""
+    def proton_next(self, product="", game=0):
+        """True if its main program opens with Proton the next time. If it never ran: what its file calls itself, and how large the game is, if it is one."""
         if programs := self.known.get("programs"):
-            return self.way(look.same_name(programs[self.first]["name"]), programs[self.first].get("way")) == "Proton"
-        return self.way(self.known.get("product") or product, self.known.get("way")) == "Proton"
+            return self.way(look.same_name(programs[self.first]["name"]), programs[self.first]) == "Proton"
+        return self.way(self.known.get("product") or product, {"game": game} | self.known) == "Proton"
 
     def icon(self, number):
         return self.place / f"{number}.png"
@@ -138,7 +154,9 @@ class App:
         for program in programs[:40] if isinstance(programs, list) else []:
             name, path = clean(program["name"]), str(program["path"])
             if name and len(path) < 1000:
-                kept.append({"name": name, "path": path, "way": next((p.get("way") for p in self.known.get("programs", []) if p["path"] == path), None)})
+                game = program.get("game")
+                kept.append({"name": name, "path": path, "way": next((p.get("way") for p in self.known.get("programs", []) if p["path"] == path), None),
+                             "game": game if type(game) is int and 0 < game <= look.LARGE else 0})
                 pixels = base64.b64decode(program.get("icon") or "")
                 if len(pixels) == 128 * 128 * 4:
                     self.icon(len(kept) - 1).write_bytes(png(pixels, 128))
@@ -387,7 +405,9 @@ def open_file(path, folder=None, into=None, key="", choice=None):
         if ask(app, "here"):
             raise Problem(f"{app.name} is open. Close it first.")
         app.known["choice"] = CHOICES[choice]
-    return run(app, {"path": f"{seal.FOLDER}/{path.relative_to(folder)}" if folder else f"{seal.FILE}/{path.name}", "way": app.way(product, app.known.get("way")),
+    if not app.known.get("way"):   # an installer is a program like others, also that of a game
+        app.known["game"] = look.game(path, [folder] if folder else ()) if alone else 0
+    return run(app, {"path": f"{seal.FOLDER}/{path.relative_to(folder)}" if folder else f"{seal.FILE}/{path.name}", **app.order(product, app.known),
                      "console": facts.get("console"), "icon": alone and not app.icon(0).exists()},
                {"name": app.known.get("name") or name_for(app, path), "product": product, "files": files, "alone": alone, "choice": app.known.get("choice", "")},
                path, folder or None)
@@ -411,8 +431,7 @@ def start(key, number):
         return open_file(file, key=look.key(file))
     if not support.ready() or not 0 <= number < len(programs):
         raise Problem("This app is not here any more. Open its installer again.")
-    way = app.way(look.same_name(programs[number]["name"]), programs[number].get("way"))
-    return run(app, {"path": programs[number]["path"], "way": way, "program": number})
+    return run(app, {"path": programs[number]["path"], **app.order(look.same_name(programs[number]["name"]), programs[number]), "program": number})
 
 
 def choose(key, choice):
@@ -429,12 +448,18 @@ def choose(key, choice):
 
 
 def layer(app, order, lock):
-    """The Wine for this order. Proton is large, so it is only fetched once the first program needs it."""
-    if order["way"] != "Proton":
-        return support.ready()
-    if not support.ready(proton=True):
-        get_proton(app, lock, f"{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here.")
-    return support.ready(proton=True)
+    """The Wine for this order, and the order. Proton is large, so it is only fetched once the first program needs it. If that fails, Wine has its try,
+    unless the user has said that it is to be Proton."""
+    if order["way"] == "Proton" and not support.ready(proton=True):
+        why = "Most games run better with it. " if order.get("tries") else ""
+        try:
+            get_proton(app, lock, f"{why}{support.PROTON_MB} MB. This is needed only once, and {app.name} opens when it is here.")
+        except (Problem, OSError) as error:
+            if app.known.get("choice") or stopped(app):
+                raise
+            tell("Proton could not be fetched", f"{plain(error)} {app.name} opens with Wine now.")
+            order = order | {"way": None, "tries": None}
+    return support.ready(proton=order["way"] == "Proton"), order
 
 
 def get_proton(app, lock, text):
@@ -490,11 +515,14 @@ def run(app, order, facts=None, file=None, folder=None):
         stack.enter_context(followed(app, file, folder))
         FILES.mkdir(exist_ok=True)
         while order:
-            base, this = layer(app, order, lock), order
+            base, this = layer(app, order, lock)
             app.make(base)
-            order = look_after(app, order, base, file, folder)
+            order = look_after(app, this, base, file, folder)
             if app.trouble and not order and not stopped(app):
-                if with_proton(app, lock, *app.trouble):
+                if app.proton:
+                    tell(f"Trying {app.name} with Wine", "It did not run with Proton.")
+                    order, app.both = this | {"way": None, "tries": None}, True
+                elif with_proton(app, lock, *app.trouble):
                     order, app.both = this | {"way": "Proton"}, True
                 elif file:   # the store offers it when the file is opened again
                     app.save(proton=True)
@@ -579,9 +607,11 @@ def look_after(app, order, base, file, folder, fixed=False):
         knocks.listen()
 
         def pass_on(order):
+            other = bool(order.get("way")) and (order["way"] == "Proton") != app.proton   # if nothing is open any more, it comes back, for a new seal
+            (app.others.add if other else app.others.discard)(order.get("program"))
             waiting.append(order)
             app.orders += 1
-            sealed.stdin.write(json.dumps(order | {"way": None if app.proton else order.get("way")}).encode() + b"\n")
+            sealed.stdin.write(json.dumps(order | ({"way": None} if app.proton else {"tries": None}) | {"other": other}).encode() + b"\n")
             sealed.stdin.flush()
 
         def answer():
@@ -680,12 +710,12 @@ def heard(app, word, file, folder):
             app.save()
         if mine:
             name = look.same_name(programs[number]["name"])
-            if app.counts(name, programs[number].get("way")):
+            if app.counts(name, programs[number], number):
                 programs[number]["way"] = word["way"]
                 app.save(programs=programs)
                 learn(name, word["way"])
         else:
-            if app.counts(app.known.get("product"), app.known.get("way")):
+            if app.counts(app.known.get("product"), app.known):
                 learn(app.known.get("product"), word["way"])
             keep(app, word, file, folder)
             import base64
@@ -715,10 +745,10 @@ def heard(app, word, file, folder):
 
 
 def failed(app, title, text):
-    """Say it now, or let run() try Proton first. That takes a new seal, so not while something else of this app is open."""
-    if app.proton or app.known.get("choice") or app.orders > 1:
-        # After both had their try, the words are about both: what was true of Wine alone would leave the user wondering about Proton.
-        gave_up(app, title, BOTH if app.proton and app.both else text)
+    """Say it now, or let run() try the other one of Wine and Proton first. That takes a new seal, so not while something else of this app is open."""
+    if app.both or app.known.get("choice") or app.orders > 1:
+        # After both had their try, the words are about both: what was true of one alone would leave the user wondering about the other.
+        gave_up(app, title, BOTH if app.both else text)
     else:
         app.trouble = title, text
 
@@ -737,7 +767,7 @@ def write_down(app, title, text):
 
 def keep(app, word, file, folder):
     app.known.pop("failed", None)
-    way = word["way"] if app.counts(app.known.get("product"), app.known.get("way")) else app.known.get("way") or ""
+    way = word["way"] if app.counts(app.known.get("product"), app.known) else app.known.get("way") or ""
     app.save(worked=True, missing="", way=way, proton=app.proton and app.known.get("proton", False), file=str(file), folder=str(folder) if folder else None)
 
 

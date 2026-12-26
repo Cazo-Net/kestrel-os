@@ -36,7 +36,7 @@ sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
 from valcon_apps import addon, progress
 from valcon_apps.addon import Problem
-from valcon_windows import apps, guard, inside, look, seal, support
+from valcon_windows import apps, guard, inside, look, seal, support, vulkan
 
 SHOW = r'''
 def show(name, number):
@@ -69,12 +69,17 @@ if words[:2] == ["reg", "delete"]:
     (home / "version").unlink(missing_ok=True); sys.exit()
 if words[0] == "wineconsole":
     words[-1] = words[-1][2:].replace("\\", "/")
+if words[0] == "wineboot":
+    (home / "Files/boots").open("a").write("shown " if "DISPLAY" in os.environ else "unseen ")
+    (home / ".wine/.update-timestamp").write_text("%d\n" % os.stat("/wine/share/wine/wine.inf").st_mtime); sys.exit()
 name = pathlib.Path(words[-1]).name
 if "only7" in name:
     sys.exit(0 if (home / "version").exists() and (home / "version").read_text() == "win7" else 1)
 if "onlyproton" in name:
     if not os.path.isdir("/wine/lib/wine/i386-unix"): sys.exit(1)
     (home / "Files/proton").write_text(" ".join(os.environ.get(n, "-") for n in ("WINEARCH", "WINEDLLPATH")) + " " + os.readlink(drive / "users/steamuser"))
+if "onlywine" in name and os.path.isdir("/wine/lib/wine/i386-unix"):
+    (home / "Files/tries").open("a").write("x"); sys.exit(1)
 if "lonely" in name:
     print("0024:err:module:import_dll Library help.dll (which is needed by L\"Z:\\\\x.exe\") not found", file=sys.stderr); sys.exit(53)
 if "made for" in name and not os.path.exists("/dotnet/x64/host/fxr/" + ("8.0.34" if " 8" in name else "10.0.16")):
@@ -186,6 +191,15 @@ def program(machine=0x14C, flags=0x102, subsystem=2, needs=(), more=b"", product
     return data.ljust(512, b"\0") + body + more
 
 
+GAME = {"needs": ("KERNEL32.dll", "OPENGL32.dll", "SDL2.dll")}   # what makes a program one
+
+
+def shortcut(opens):
+    """An entry of the Start menu that opens this program."""
+    base = opens.encode() + b"\0"
+    return b"L\0\0\0".ljust(20, b"\0") + struct.pack("<I", 2) + bytes(52) + struct.pack("<5I", 28 + len(base), 28, 1, 0, 28) + bytes(8) + base
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         for entry in HOME.iterdir():
@@ -278,6 +292,45 @@ class TestLook(Base):
             (HOME / "Games" / name / near).mkdir(parents=True)
             self.assertEqual(look.beside(self.file("any.exe", HOME / "Games" / name)), near)
 
+    def test_what_is_a_game(self):
+        """By what it needs and by what lies beside it. An ordinary program may draw in 3D too, or read a gamepad."""
+        for needs, game in ((GAME["needs"], True), (("D3D9.dll", "dinput8.dll"), True), (("d3d11.dll", "XINPUT1_3.dll"), True), (("DDRAW.dll", "DINPUT.dll"), True),
+                            (("UnityPlayer.dll",), True), (("steam_api64.dll",), True), (("opengl32.dll",), False), (("d3d11.dll", "dxgi.dll"), False), (("SDL2.dll",), False),
+                            (("KERNEL32.dll", "xsdl2.dll", "opengl32.dll.x"), False), ((), False)):
+            with self.subTest(needs=needs):
+                self.assertIs(look.is_game(self.file("a.exe", needs=needs)), game)
+        for n, (name, near, game) in enumerate((("Ship.exe", ("Ship_Data",), True), ("Ship.exe", ("Other_Data",), False), ("Ship.exe", ("Engine", "Ship"), True), ("Ship.exe", ("Engine",), False),
+                                                ("Ship-Win64-Shipping.exe", (), True), ("Shipping.exe", (), False), ("a.exe", ("data.win",), True), ("a.exe", ("Other.pck",), True), ("a.exe", ("Renpy",), True),
+                                                ("Game.exe", ("RGSS301.dll",), True), ("a.exe", ("goggame-1207658924.info",), True), ("a.exe", ("Steam_API.dll",), True), ("a.exe", ("binkw32.dll",), True),
+                                                ("a.exe", ("Microsoft.Xna.Framework.Game.dll",), True), ("a.exe", ("qt6core.dll", "python311.dll", "data"), False))):
+            with self.subTest(name=name, near=near):
+                path = self.file(name, HOME / f"Games/{n}")
+                for other in near:
+                    (path.parent / other).touch()
+                self.assertEqual((look.is_game(path), look.is_game(path, beside=False)), (game, game and "Shipping" in name))
+        path = self.downloads / "godot.exe"   # one that has its data in itself has a part with that name
+        path.write_bytes(program()[:400] + b"pck\0\0\0\0\0" + bytes(9000))
+        self.assertTrue(look.is_game(path))
+        for path in (self.downloads / "missing.exe", self.downloads):
+            self.assertFalse(look.is_game(path))
+
+    def test_how_large_a_game_is(self):
+        path = self.file("fun.exe", HOME / "Games/Fun", **GAME)
+        self.assertEqual((look.game(path), look.game(path, [path.parent]), look.game(self.file("tool.exe"))), (1, 1, 0))
+        (path.parent / "data/deep").mkdir(parents=True)
+        for name, size in (("data/a", 3), ("data/deep/b", 4)):
+            with (path.parent / name).open("wb") as file:
+                file.truncate(size * 10**6)
+        (path.parent / "elsewhere").symlink_to(self.downloads)   # what a link leads to is not its own
+        (path.parent / "large").symlink_to("/proc/kcore")
+        with (self.downloads / "large").open("wb") as file:
+            file.truncate(10**9)
+        self.assertEqual((look.game(path), look.game(path, [path.parent]), look.weight([path.parent / "elsewhere"])), (1, 7, 1))
+        (path.parent / "large").unlink()
+        with (path.parent / "large").open("wb") as file:
+            file.truncate(10**9)
+        self.assertEqual(look.game(path, [path.parent]), look.LARGE)
+
     def test_an_installer_in_several_files(self):
         """Only what is named after it, and is a file: no other installer's, and nothing that points elsewhere."""
         setup = self.file("setup_game_1.0_(64bit).exe")
@@ -369,11 +422,44 @@ class TestApps(Base):
         for n, (choice, way, learned, expected) in enumerate((("", None, None, None), ("", "Windows 7", "Proton", "Windows 7"), ("", None, "Proton", "Proton"), ("", "Proton", None, "Proton"),
                                                ("Wine", "Proton", "Proton", None), ("Wine", "Windows 7", None, "Windows 7"), ("Proton", "Windows 7", None, "Proton"))):
             with self.subTest(choice=choice, way=way, learned=learned), mock.patch.object(apps, "learned", lambda: {"tool": learned} if learned else {}):
-                self.assertEqual(self.app(f"{n:024x}", choice=choice).way("tool", way), expected)
+                app = self.app(f"{n:024x}", choice=choice)
+                self.assertEqual(app.order("tool", {"way": way}), {"way": expected, "tries": None})
+                with mock.patch.object(support, "for_games", bool):   # that it is a game only counts where nothing else says how it is to run
+                    first = not (choice or way or learned)
+                    self.assertEqual(app.order("tool", {"way": way, "game": 9}), {"way": "Proton" if first else expected, "tries": 1 if first else None})
         app = self.app(way="Windows 10", product="tool")
         app.proton = False
         apps.heard(app, {"event": "worked", "way": "Proton"}, "x.exe", None)   # a program can't have itself moved there
         self.assertEqual(app.known["way"], "Windows 10")
+
+    def test_an_installed_game(self):
+        """Its installer runs in Wine, and it begins with Proton itself. What came with it goes with it, so that nothing changes between the two each time."""
+        app, orders = self.app(product="fun"), []
+        apps.heard(app, {"event": "programs", "programs": [{"name": "Fun", "path": "a.lnk", "game": 3}, {"name": "Editor", "path": "b.lnk", "game": 0},
+                                                           *({"name": f"Bad {n}", "path": f"{n}.lnk", "game": game} for n, game in enumerate((True, -5, 10**9, "9", 2.5, None)))]}, None, None)
+        self.assertEqual([program["game"] for program in app.known["programs"]], [3] + [0] * 7)
+        fun, editor = app.known["programs"][:2]
+
+        def started(number, **known):
+            app.save(**known)
+            apps.start(app.key, number)
+            return orders[-1]["way"], orders[-1]["tries"]
+        with mock.patch.object(support, "ready", lambda proton=False: HOME), mock.patch.object(support, "protons_3d", lambda: True), \
+                mock.patch.object(apps, "run", lambda app, order, *more: orders.append(order)):
+            self.assertEqual((app.proton_next(), list(app.offers())), (True, ["wine"]))
+            self.assertEqual([started(0), started(1)], [("Proton", 1)] * 2)
+            self.assertEqual([started(0, choice="Wine"), started(1)], [(None, None)] * 2)
+            self.assertEqual([started(0, choice="", programs=[fun | {"way": "Proton"}, editor]), started(1)], [("Proton", None), ("Proton", 1)])
+            self.assertEqual([started(0, programs=[fun | {"way": "Windows 7"}, editor]), started(1)], [("Windows 7", None), (None, None)])   # what ran in Wine stays there
+            self.assertEqual([started(0, programs=[fun, editor | {"way": "Windows 7"}]), started(1)], [("Proton", 1), ("Windows 7", None)])
+            self.assertEqual(started(0, programs=[editor]), (None, None))
+            apps.learn("fun", "Windows 7")   # another version of the game ran in Wine
+            self.assertEqual([started(0, programs=[fun, editor]), started(1)], [("Windows 7", None), (None, None)])
+            apps.LEARNED.unlink()
+            with mock.patch.object(look, "installs", lambda path: path.stem == "installer"):
+                for name, order in (("installer", (None, None)), ("itself", ("Proton", 1))):
+                    apps.open_file(self.file(f"{name}.exe", **GAME))
+                    self.assertEqual((orders[-1]["way"], orders[-1]["tries"]), order)
 
     def test_the_main_program_names_the_app(self):
         for product, names, main in (("peazip", ["Add to archive...", "PeaZip"], "PeaZip"), ("scribus", ["Scribus 1.6 (console)", "Scribus 1.6"], "Scribus 1.6"),
@@ -504,6 +590,36 @@ class TestInside(unittest.TestCase):
             self.assertFalse(inside.only_a_document(shortcut))
 
 
+    def test_a_game_behind_a_shortcut(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(inside, "DRIVE", pathlib.Path(folder)):
+            place = pathlib.Path(folder) / "GOG Games/Fun/Fun.exe"
+            place.parent.mkdir(parents=True)
+            place.write_bytes(program())
+            for name, size in (("windows/large", 90), ("Program Files/Common Files/a", 5)):   # Windows itself doesn't count
+                (pathlib.Path(folder) / name).parent.mkdir(parents=True)
+                with (pathlib.Path(folder) / name).open("wb") as file:
+                    file.truncate(size * 10**6)
+            entry = pathlib.Path(folder) / "Fun.lnk"
+            entry.write_bytes(shortcut("C:\\GOG Games\\Fun\\fun.EXE"))
+            self.assertEqual((inside.game(entry), inside.game(place)), (0, 0))
+            (place.parent / "UnityPlayer.dll").touch()
+            self.assertEqual((inside.game(entry), inside.game(place)), (5, 5))
+            place.unlink()
+            self.assertEqual((inside.game(entry), inside.game(place)), (0, 0))
+            entry.write_bytes(b"L")
+            self.assertEqual(inside.game(entry), 0)
+
+    def test_protons_way_to_3d(self):
+        """DXVK asks for a newer graphics card than Wine's own way does, which takes its place on an older one."""
+        for processor, code, how in ((True, 1, "n,b"), (False, 0, "n,b"), (False, 1, "b")):
+            with self.subTest(processor=processor, code=code), tempfile.TemporaryDirectory() as folder, mock.patch.object(inside, "DRIVE", pathlib.Path(folder)), \
+                    mock.patch.dict(os.environ, {"WINEDLLOVERRIDES": "a=d"}), mock.patch.object(inside.Starter, "drawn_by_the_processor", staticmethod(lambda: processor)), \
+                    mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], code)) as asked:
+                inside.for_proton()
+                self.assertEqual(os.environ["WINEDLLOVERRIDES"], f"a=d;d3d10core,d3d11,d3d12,d3d12core,d3d8,d3d9,dxgi={how};icu,icuin,icuuc=n")
+                self.assertEqual(asked.call_count, 0 if processor else 1)
+        self.assertTrue(os.path.isfile(asked.call_args.args[0][-1]))
+
     def test_what_single_programs_need(self):
         """By the name of the file, or of the entry in the Start menu, and also when another way is tried."""
         with tempfile.TemporaryDirectory() as folder:
@@ -521,6 +637,15 @@ class TestInside(unittest.TestCase):
         self.assertEqual(got.pop(), {})
         self.assertEqual(got, [{"PANGOCAIRO_BACKEND": "fc"}, *({"QSG_RHI_BACKEND": "opengl", **more} for _version, more in inside.WAYS.values()),
                                *(more for _version, more in inside.WAYS.values())])
+
+    def test_as_many_tries_as_the_order_says(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(inside, "LOG", pathlib.Path(folder) / "log"), mock.patch.object(inside, "wine"):
+            starter, got = inside.Starter.__new__(inside.Starter), []
+            starter.say, starter.crashed = lambda **what: got.append(what["tried"]), False
+            starter.attempt = lambda command, *rest: ""
+            for order in ({"tries": 1}, {"tries": None}, {}):
+                starter.start({"path": f"{folder}/a.exe", **order})
+        self.assertEqual(got, [["Windows 10"], list(inside.WAYS), list(inside.WAYS)])
 
     def test_what_is_said_to_single_programs(self):
         """ImageGlass, a setup by Squirrel, and others."""
@@ -581,6 +706,10 @@ class TestInside(unittest.TestCase):
             own, other = ("İοδοσ ü.tmp".encode(), process.pid), (b"other.exe", process.pid)   # small letters as Wine 11 makes them
             self.assertEqual([inside.runs_here(*of) for of in (own, (b"mapped.exe", process.pid), other, (b"", process.pid), (own[0], 1), (own[0], 0))],
                              [True, True, False, False, False, False])
+            wines = subprocess.Popen(["C:\\windows\\system32\\wineboot.exe", "-c", code], executable=sys.executable, cwd=folder, stdout=subprocess.PIPE)
+            self.addCleanup(lambda: (wines.kill(), wines.communicate()))
+            wines.stdout.readline()
+            self.assertEqual([inside.runs_here(name, wines.pid) for name in (b"wineboot.exe", b"mapped.exe")], [False, True])   # it says that Wine is not ready yet
             starter = inside.Starter.__new__(inside.Starter)
             starter.drawn_by_the_processor, starter.to_front = lambda: False, mock.Mock()
             with mock.patch.object(inside, "LOG", place / "log"), mock.patch.object(inside, "running", set), mock.patch.object(inside.Starter, "lacks_net", lambda _self: None):
@@ -593,6 +722,18 @@ class TestInside(unittest.TestCase):
                         self.assertEqual(starter.attempt(["sleep", ".7"], {}, folder, lambda: said.append(1)), end)
                         self.assertEqual(len(said), int(any(own in windows.values() for windows in later)))
             starter.to_front.assert_called_once_with()   # for the second start of what is open
+
+    def test_when_nothing_is_open_any_more(self):
+        """What has a window is open. What has none is waited for, because a program that was just closed needs some seconds to end."""
+        starter, now = inside.Starter.__new__(inside.Starter), [0]
+        clock = mock.Mock(monotonic=lambda: now[0], sleep=lambda seconds: now.append(now.pop() + seconds))
+        for windows, ends, over, after in (({}, 0, True, 0), ({}, 2, True, 2), ({}, 99, False, 5), ({1: (b"other.exe", 2)}, 1, True, 1),
+                                           ({1: (b"other.exe", 2), 2: (b"own.exe", 2)}, 99, False, 0), ({2: (b"own.exe", 2)}, 0, False, 0)):
+            with self.subTest(windows=windows, ends=ends), mock.patch.object(inside, "time", clock), mock.patch.object(inside, "runs_here", lambda name, _number: name == b"own.exe"), \
+                    mock.patch.object(inside, "running", lambda ends=ends: {"9"} if now[0] < ends else set()):
+                now[0], starter.windows = 0, lambda windows=windows: windows
+                self.assertEqual(starter.over(), over)
+                self.assertAlmostEqual(now[0], after, delta=.5)
 
     def test_fonts_that_valcon_adds_are_listed(self):
         """Wine leaves a font in its own folder out of the list that newer programs read. Without it, Chromium drew every letter slanted."""
@@ -614,6 +755,36 @@ class TestInside(unittest.TestCase):
         self.assertNotIn("Ours Bold", written[0])
         self.assertNotIn("Missing", written[0])
         self.assertEqual(len(inside.FONT_LISTS), 2)
+
+
+class TestVulkan(unittest.TestCase):
+    """The library of Vulkan is played here. With Mesa's real drivers this was tried by hand."""
+    def works(self, *cards, instance=0):
+        """cards: the version of Vulkan, the kind of card, and what its driver has."""
+        def count(_instance, number, places):
+            number._obj.value = len(cards)
+            for n in range(len(places or ())):
+                places[n] = n + 1
+            return 0
+
+        def device(card, wanted, _own, _device):
+            wanted, (*_, has) = wanted._obj, cards[card.value - 1]
+            names = ctypes.cast(wanted.field8, ctypes.POINTER(ctypes.c_char_p))[:wanted.field7]
+            features = ctypes.cast(wanted.field9, ctypes.POINTER(ctypes.c_uint32))[:55]
+            self.assertEqual([n for n, on in enumerate(features) if on], [40, 41])
+            return 0 if set(names) <= set(has) else -7
+        library = types.SimpleNamespace(vkCreateInstance=lambda create, *_: self.assertEqual(create._obj.field0, 1) or instance, vkEnumeratePhysicalDevices=count, vkCreateDevice=device,
+                                        vkGetPhysicalDeviceProperties=lambda card, about: struct.pack_into("<5I", about, 0, cards[card.value - 1][0], 0, 0, 0, cards[card.value - 1][1]))
+        with mock.patch.object(ctypes, "CDLL", return_value=library):
+            return vulkan.works()
+
+    def test_which_card_will_do(self):
+        old, usual, new, everything = 1 << 22 | 2 << 12, 1 << 22 | 3 << 12 | 278, 1 << 22 | 4 << 12 | 305, (*vulkan.EXTENSIONS, b"VK_KHR_swapchain")
+        for cards, works in (((), False), (((new, 2, everything),), True), (((new, 1, everything),), True), (((usual, 1, everything),), True), (((old, 1, everything),), False),
+                             (((new, 4, everything),), False), (((usual, 2, everything[1:]),), False), (((old, 1, ()), (new, 4, everything), (new, 2, everything)), True)):
+            with self.subTest(cards=cards):
+                self.assertIs(self.works(*cards), works)
+        self.assertIs(self.works((new, 2, everything), instance=-9), False)   # there is no driver at all
 
 
 class TestProgress(Base):
@@ -1055,6 +1226,137 @@ class TestSeal(Base):
         apps.remove_all()
         self.assertFalse(support.PLACE.exists())
 
+    def test_a_game_begins_with_proton(self):
+        """Wine is its second try. What ran stays, and everything that is no game begins with Wine."""
+        self.add_proton()
+        said = self.steps()
+        with mock.patch.object(support, "protons_3d", lambda: True):
+            apps.open_file(path := self.file("shown.exe", product="Fun 1.0", **GAME))
+            app = apps.of_file(path)
+            self.assertEqual((said, self.told, app.known["way"], list(app.offers()), apps.learned()),
+                             ([("preparing", ""), ("starting", "Proton"), ("open", "Proton")], [], "Proton", ["wine"], {"fun": "Proton"}))
+            said.clear()
+            apps.open_file(path := self.file("shown onlywine.exe", product="Other 1.0", **GAME))
+            app = apps.of_file(path)
+            self.assertEqual((said, self.told), ([("preparing", ""), ("starting", "Proton"), ("preparing", ""), ("again", "Wine"), ("open", "Wine")],
+                                                 [("Trying Other 1.0 with Wine", "It did not run with Proton.")]))
+            self.assertEqual((apps.FILES / "tries").read_text(), "x")   # Proton's other ways are no help to a game
+            self.assertEqual((app.known["way"], list(app.offers()), progress.failure(app.known)), ("Windows 10", ["proton"], None))
+            for again in (path, self.file("shown tool.exe")):
+                said.clear()
+                self.told.clear()
+                apps.open_file(again)
+                self.assertEqual((said[-2:], self.told), ([("starting", "Wine"), ("open", "Wine")], []))
+            apps.open_file(self.file("quiet.exe", **GAME))   # neither of them runs everything
+            self.assertEqual(([title for title, *_ in self.told], self.told[-1][1]), (["Trying quiet with Wine", "quiet closed again"], apps.BOTH))
+            self.told.clear()
+            apps.open_file(path := self.file("next shown onlywine.exe", product="Third 1.0", **GAME), choice="proton")   # what the user says holds
+            self.assertEqual([title for title, *_ in self.told], ["Third 1.0 did not start"])
+            apps.open_file(path := self.file("last shown.exe", product="Fourth 1.0", **GAME), choice="wine")
+            app = apps.of_file(path)
+            self.assertEqual((app.proton_next(), list(app.offers()), "fourth" in apps.learned()), (False, ["proton", "best"], False))
+            apps.choose(app.key, "best")
+            self.assertTrue(apps.App(app.key).proton_next())
+        self.assertEqual(progress.words({"name": "x", "step": "again", "way": "Wine"})[1], "It did not run with Proton. Trying it with Wine.")
+
+    def test_a_game_that_ran_with_proton_and_fails_now(self):
+        self.add_proton()
+        path = self.file("shown onlywine.exe", product="Fun 1.0")
+        self.app(look.key(path), files=[look.key(path)], alone=True, way="Proton").home.mkdir()
+        apps.open_file(path)
+        self.assertEqual((self.told, (apps.FILES / "tries").read_text(), apps.of_file(path).known["way"]),
+                         ([("Trying file with Wine", "It did not run with Proton.")], "xxxx", "Windows 10"))
+
+    def installed(self, *names):
+        """An app that an installer has put here, with these programs and their small Windows. They ran in Wine, but the last one is a game and never ran."""
+        menu = "ProgramData/Microsoft/Windows/Start Menu/Programs"
+        app = self.app(programs=[{"name": name, "path": f"{menu}/{name}.lnk", "way": "Windows 10", "game": 0} for name in names])
+        app.known["programs"][-1] |= {"way": None, "game": 1}
+        app.save()
+        app.make(support.ready())
+        drive = app.home / ".wine/drive_c"
+        (drive / menu).mkdir(parents=True)
+        for name in names:
+            (drive / menu / f"{name}.lnk").write_bytes(shortcut(f"C:\\{name}.exe"))
+            (drive / f"{name}.exe").write_bytes(program(**(GAME if name == names[-1] else {})))
+        return app, lambda: [entry["way"] for entry in apps.App(app.key).known["programs"]]
+
+    def test_a_game_while_something_of_it_is_open(self):
+        """It goes with the Wine that is open then, such as its installer's, and that says nothing about it. Once nothing is open any more, it gets Proton,
+        also while the last program is still ending."""
+        self.add_proton()
+        (support.ready() / "wine/bin/wineserver").write_text("#!/bin/sh\nsleep 2\n")   # the real one stays that long after the last program
+        (app, ways), said, screen = self.installed("shown a slow", "shown b", "shown c"), self.steps(), inside.Screen()
+        with mock.patch.object(support, "protons_3d", lambda: True):
+            for number, way in ((0, None), (1, "Proton")):
+                first = threading.Thread(target=apps.start, args=(app.key, number))
+                first.start()
+                self.at_step(app.key, "open")
+                while number and b"shown b.lnk" in dict(screen.windows().values()):
+                    time.sleep(.05)
+                self.assertEqual(apps.start(app.key, 2), 0)
+                first.join(30)
+                self.assertEqual(ways(), ["Windows 10", "Windows 10", way])
+        self.assertEqual((said, self.told), ([("starting", "Wine"), ("open", "Wine")] * 2 + [("starting", "Proton"), ("open", "Proton")], []))
+
+    def test_changing_between_wine_and_proton(self):
+        """The small Windows is made to fit before the program starts, because a program that ran for a while has worked. Wine's window about it is not seen."""
+        self.add_proton()
+        for made, base in enumerate((support.ready(), support.ready(proton=True)), 5):
+            (base / "wine/share/wine").mkdir(parents=True)
+            (base / "wine/share/wine/wine.inf").touch()
+            os.utime(base / "wine/share/wine/wine.inf", (made, made))
+        app, ways = self.installed("shown a", "shown b")
+        (app.home / ".wine/.update-timestamp").write_text("5\n")
+        apps.FILES.mkdir()
+        (apps.FILES / "boots").touch()
+        with mock.patch.object(support, "protons_3d", lambda: True):
+            for number, boots in ((0, 0), (1, 1), (1, 1), (0, 2)):
+                apps.start(app.key, number)
+                self.assertEqual((apps.FILES / "boots").read_text(), "unseen " * boots)
+        self.assertEqual(ways(), ["Windows 10", "Proton"])
+
+    def test_when_proton_is_fetched_for_a_game(self):
+        """Without a question, and only for a large one that can use it: 599 MB are more than most small games have."""
+        said = self.steps()
+        for name, large, limited, card, way in (("a", 1, False, True, "Proton"), ("b", 50, False, True, "Wine"), ("c", 1, True, True, "Wine"), ("d", 1, False, False, "Wine")):
+            with self.subTest(large=large, limited=limited, card=card), mock.patch.object(look, "LARGE", large), mock.patch.object(support, "metered", return_value=limited), \
+                    mock.patch.object(support, "protons_3d", return_value=card), mock.patch.object(support, "add_proton", side_effect=self.add_proton) as get:
+                apps.open_file(self.file(f"shown {name}.exe", **GAME))
+                self.assertEqual((get.call_count, said[-1]), (int(way == "Proton"), ("open", way)))
+                if way == "Proton":
+                    self.assertEqual((said, self.told), ([("proton", ""), ("preparing", ""), ("starting", "Proton"), ("open", "Proton")], [("Getting Proton for shown a",
+                                      f"Most games run better with it. {support.PROTON_MB} MB. This is needed only once, and shown a opens when it is here.")]))
+                    shutil.rmtree(support.ready(proton=True))
+        self.assertEqual(len(self.told), 1)
+
+    def test_a_game_when_proton_can_not_be_fetched(self):
+        """It opens with Wine then, unless the user wants Proton."""
+        said, cut = self.steps(), Problem("The download was cut off.")
+        with mock.patch.object(look, "LARGE", 1), mock.patch.object(support, "metered", return_value=False), mock.patch.object(support, "protons_3d", return_value=True), \
+                mock.patch.object(support, "add_proton", side_effect=cut):
+            apps.open_file(path := self.file("shown.exe", product="Fun 1.0", **GAME))
+            app = apps.of_file(path)
+            self.assertEqual((said, self.told[1:], app.known["way"], progress.failure(app.known)),
+                             ([("proton", ""), ("preparing", ""), ("starting", "Wine"), ("open", "Wine")],
+                              [("Proton could not be fetched", "The download was cut off. Fun 1.0 opens with Wine now.")], "Windows 10", None))
+            with self.assertRaisesRegex(Problem, "cut off"):
+                apps.open_file(path, choice="proton")
+            self.assertEqual(progress.failure(apps.of_file(path).known)["text"], "The download was cut off.")
+
+    def test_the_card_is_asked_behind_the_seal(self):
+        """Only there it is known what a game finds. A driver that hangs or crashes is none."""
+        self.addCleanup(support.protons_3d.cache_clear)
+        for command, patience, works in ((["/usr/bin/true"], 8, True), (["/usr/bin/false"], 8, False), (["/usr/bin/sleep", "60"], .5, False), (["/usr/bin/python3", "-c", "import os; os.abort()"], 8, False),
+                                         (["/usr/bin/test", "-e", str(HOME)], 8, False), (["/usr/bin/test", "-d", "/wine"], 8, True), (["/usr/bin/test", "-w", "/usr"], 8, False)):
+            with self.subTest(command=command), mock.patch.object(seal, "VULKAN", command):
+                support.protons_3d.cache_clear()
+                self.assertIs(support.protons_3d(patience), works)
+        support.protons_3d.cache_clear()
+        with mock.patch.object(seal, "start", side_effect=OSError):
+            self.assertIs(support.protons_3d(), False)
+        self.assertTrue(os.path.isfile(seal.VULKAN[-1]))
+
     def test_a_window_of_another_app(self):
         """It says nothing about this one, though a process with its number runs behind this seal too."""
         exec(SHOW, functions := {})
@@ -1076,7 +1378,7 @@ class TestSeal(Base):
         end = time.monotonic() + 20
         while not screen.x.XCheckTypedEvent(screen.display, 33, ctypes.byref(event)) and time.monotonic() < end:
             time.sleep(.05)
-        self.assertEqual((list(screen.windows()), event[7]), ([event[4]], 2))
+        self.assertEqual((list(screen.windows())[-1], event[7]), (event[4], 2))   # those of other tests stay on the list
         first.join(20)
 
     def test_the_user_chooses_proton(self):

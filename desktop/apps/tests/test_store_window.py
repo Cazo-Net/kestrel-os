@@ -783,6 +783,10 @@ class TestWindow(unittest.TestCase):
             self.assertEqual(self.pills(), ["Run it", "Inspect this file"])
             with mock.patch.object(window.support, "ready", lambda proton=False: None if proton else pathlib.Path("/x")):
                 started.clear()
+                self.assertNotIn("Proton", said())   # nothing says that data is not limited here
+                with mock.patch.object(window.windows_file, "LARGE", 1), mock.patch.object(window.support, "metered", lambda: False), mock.patch.object(window.support, "protons_3d", lambda: True):
+                    self.w.come(f"open={place}")   # by what lies beside it, it is a game
+                    self.assertIn("Proton is 599 MB, and is downloaded once.", said())
                 self.pill("Run it").click()
                 self.assertEqual(started[0][1][-5:], ["open", "--key", window.windows_file.key(place), "--with-folder", str(place)])
                 app = window.for_windows.App(window.windows_file.key(place))
