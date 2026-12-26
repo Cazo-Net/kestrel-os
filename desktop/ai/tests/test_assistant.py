@@ -1333,6 +1333,7 @@ class SettingsTest(unittest.TestCase):
                 ("How do I change my password?", "How do I change my login password?", "`passwd`"),
                 ("How do I delete a file for good?", "", "Shift\\+Delete"), ("How do I turn off updates?", "", "I don't know"),
                 ("How do I back up my files?", "", "With Nuskon"),
+                ("Which command shows the open ports of this computer?", "Which ports are open on this computer?", "ss -tulpn"),
                 ("How do I see my IP address?", "What is my IP address, here and on the internet?", "`ip -br a`"),
                 # Found by a check of 157 questions: the wrong part, shown as if it were right
                 ("does reinstalling delete my home folder", "Can I install Valcon again without losing my files?", "^From .*\n*No\\. The installer"),

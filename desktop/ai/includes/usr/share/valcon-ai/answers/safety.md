@@ -51,6 +51,14 @@ In Security, each part has a switch to leave it out. "Turn security mode off" pu
 Keywords: firewall, turn off, disable, blocked, port, allow program, windows firewall, game server, incoming, connection refused, exception, open port
 No. The firewall is on from the start and stops only connections from outside. Browsing and downloads need no change. If another computer must reach one of your programs, open only its port: Settings, Security, Protection, turn on Advanced settings, then type the number under Open a port and press Allow. Press Close beside it when you no longer need it.
 
+## Which ports are open on this computer?
+Keywords: open ports, listening, listen, command, show, list, own ports, my ports, ss, netstat, lsof, tulpn, port in use, which program uses a port, services, exposed, reachable from outside, localhost
+Two things decide it: which programs wait for connections, and what the firewall lets in.
+- `sudo ss -tulpn` lists every waiting port with its program. `127.0.0.1` and `[::1]` answer only this computer. `0.0.0.0`, `*` and `[::]` answer other computers too, if the firewall lets them in.
+- `sudo firewall-cmd --list-all` shows what the firewall lets in, under "services" and "ports".
+Without a terminal: Task Monitor (Meta+Esc), Connections, says which programs accept connections from other computers.
+To find open ports of other computers, use Shabkon, and only where you may scan.
+
 ## Can an app spy on my camera, microphone or files?
 Keywords: app permissions, camera access, microphone access, spy, privacy, allow, revoke, location, block internet for app, which app, webcam, rights, listen
 It depends on where the app comes from.
