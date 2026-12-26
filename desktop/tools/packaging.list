@@ -25,7 +25,7 @@ gitleaks|gitleaks|2|valcon-gitleaks|8.30.1-2|8.16.0-1+b12
 bloodhound|bloodhound|2|valcon-bloodhound|9.11.2-2|-
 naabu|naabu|2|valcon-naabu|2.8.0-2|-
 fingerprintx|fingerprintx|2|valcon-fingerprintx|1.1.19-2|-
-httpx|httpx|2|valcon-httpx|1.13.1-2|-
+httpx|httpx|3|valcon-httpx|1.13.1-2|-
 gowitness|gowitness|2|valcon-gowitness|3.2.2-2|-
 katana|katana|2|valcon-katana|1.9.0-2|-
 ffuf|ffuf|2|valcon-ffuf|2.3.0-2|2.1.0-1+b9

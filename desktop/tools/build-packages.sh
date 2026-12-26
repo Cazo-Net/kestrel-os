@@ -230,6 +230,7 @@ build_go() {
 			own_dns nuclei.sh nuclei "$root" ;;
 	esac
 	case $name in naabu|dnsx|httpx|katana) own_dns own-dns-tool.sh "$name" "$root" ;; esac
+	[ "$name" != httpx ] || give_way "$root" "$pkg" /usr/bin/httpx python3-httpx
 	package "$name" "$version" "$deps" "$root"
 	save_source "$name" "$version" "$dir"
 	chmod -R u+w "$dir"

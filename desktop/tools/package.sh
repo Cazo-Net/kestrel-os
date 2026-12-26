@@ -87,6 +87,16 @@ old_name() {
 	say "built $old $moved, the old name of $pkg"
 }
 
+# give_way ROOT PACKAGE FILE THEIRS: let Debian's package THEIRS, which has the same FILE, be installed beside ours.
+# Without this, dpkg stops halfway through such an installation. Their file gets the name FILE.THEIRS.
+give_way() {
+	local divert="dpkg-divert --quiet --package $2 --rename --divert $3.$4"
+	mkdir -p "$1/DEBIAN"
+	printf '#!/bin/sh\nset -e\n%s --add %s\n' "$divert" "$3" > "$1/DEBIAN/preinst"
+	printf '#!/bin/sh\nset -e\ncase $1 in remove|abort-install|disappear) %s --remove %s ;; esac\n' "$divert" "$3" > "$1/DEBIAN/postrm"
+	chmod 755 "$1/DEBIAN/preinst" "$1/DEBIAN/postrm"
+}
+
 # package COMMAND VERSION DEPENDS ROOT: make the tool's package from the files in ROOT. VERSION is the
 # tool's own; packaging.list has the package's name and the number after the version.
 package() {
