@@ -14,6 +14,7 @@ Collected on 26 December 2026 from the code, the documents and the merged pull r
 | **Updates of 0.2.0 and later have an address of their own**, `/apt/2` on the update server. What is published under `/apt` stays as it is | #279, `packaging/build-packages.sh` |
 | **An update is the difference between two images**, not a list of commits. So the list of the released image has to be committed as `packaging/images/0.2.0.list`. Without it, no update can ever be made for that release | #279, `packaging/image-update.py` |
 | **The image for users has all parts:** `TOOLS=1 AI=1 RECON=1`. An image without one of them is a trial | `packaging/README.md`, [`desktop/recon/README.md`](../desktop/recon/README.md). The website describes all three |
+| **It has three downloads:** the ISO, the VMware machine and the VirtualBox machine. The disk for an external SSD is not one of them; it can follow later | Decided on 26 December 2026. `desktop/vm/build-ssd.sh` still makes that disk, for tests |
 | **It is built with a fixed `SNAPSHOT` and `PICTURES`**, which are kept with it, because each update has to be built with the same | #183, `packaging/README.md` |
 | **Plume is the look**, with one bar in place of the dock and the top bar. It comes with the images of 0.2.0, not as an update of 0.1.0-alpha | #219, [`desktop/STYLE.md`](../desktop/STYLE.md) |
 | **Only the system is called Valcon.** Its apps have names of their own, and tools by others keep theirs. Commands, packages and folders keep `valcon-` | #249, `names.json` |
@@ -42,10 +43,6 @@ Collected on 26 December 2026 from the code, the documents and the merged pull r
 
 ## Not decided yet
 
-The first one belongs before the release of 0.2.0.
-
-- **The disk for an external SSD.** `desktop/vm/build-ssd.sh` makes it as "one more download", but the server's tools sign
-  and offer three files (the ISO, VMware and VirtualBox), and the website doesn't mention it.
 - **The names of the apps** had only a search on the web, no check for trademarks (#249).
 - **The old updates under `/apt`.** A signed list of updates is valid for 60 days. The newest is from 25 December 2026, so it
   ends around 23 February 2027. Then either it is signed again, or systems with 0.1.0-alpha get an error when they look for updates.
