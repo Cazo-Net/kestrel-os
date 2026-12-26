@@ -118,6 +118,7 @@ while IFS='|' read -r command pkg _ _ _ _; do
 	purpose="Made-up $command" licence=MIT homepage=
 	needs=
 	[ "$command" != nuclei ] || needs=nuclei-templates
+	[ "$command" != httpx ] || give_way "$work/root-$command" httpx /usr/bin/httpx python3-httpx
 	package "$command" "$(upstream "$command")" "$needs" "$work/root-$command"
 	rm -rf "$work/root-$command"
 done < <(listed)
@@ -291,6 +292,9 @@ system() {
 		printf '#!/bin/sh\necho "%s $*" >> /scripts.log\n' "$file" > "$root/usr/bin/$file"
 		chmod 755 "$root/usr/bin/$file"
 	done
+	for file in "$(command -v dpkg-divert)" $(ldd "$(command -v dpkg-divert)" | grep -o '/[^ ]*'); do
+		[ -e "$root$file" ] || install -D "$(readlink -f "$file")" "$root$file"
+	done
 	echo "deb [trusted=yes] file:$new ./" > "$root/etc/apt/sources.list"
 	cat > "$root.apt" <<-END
 		Dir "$root";
@@ -337,7 +341,7 @@ moved_over() {
 		file=/usr/bin/$command
 		case $command in nuclei-templates|seclists) file=/usr/share/$command/data ;; esac
 		same "$(state "$pkg")" "ii $(upstream "$command")-$revision" || bad=1
-		same "$(query -S "$file" 2>&1)" "$pkg: $file" || bad=1
+		same "$(query -S "$file" 2>&1 | grep -v "^diversion by $pkg ")" "$pkg: $file" || bad=1
 		[ ! -L "$root$file" ] || file=$(readlink "$root$file")
 		grep -q "$command new" "$root$file" || { echo "      $file is not the new one"; bad=1; }
 		same "$(cat "$root/usr/share/doc/$pkg/licences/LICENSE" 2>&1)" "Licence of $command" || bad=1
@@ -413,5 +417,20 @@ check "A system with only Debian's gitleaks and sqlmap: both become ours, and no
 check "A system with only Debian's gitleaks and sqlmap: the command is ours" eval 'grep -q "gitleaks new" "$root/usr/bin/gitleaks" && [ -z "$(in_root --audit 2>&1)" ]'
 had=$(everything)
 check "A system without the tools: the updater's cleaning changes nothing" eval 'clean_up && same "$had" "$(everything)"'
+
+system httpx
+# Debian's python3-httpx has a command httpx too, and nala and other programs need that package.
+debian_package python3-httpx 0.28.1-1 httpx
+theirs=$before/python3-httpx_0.28.1-1_amd64.deb
+command_of() { chroot "$root" "/usr/bin/$1" 2>&1; }
+put "$new"/httpx_*.deb
+check "Debian's python3-httpx can be installed beside our httpx" eval 'in_root -i "$theirs" > "$root.log" 2>&1 || { cat "$root.log"; false; }'
+check "The command httpx stays ours, and Debian's has another name" \
+	same "$(command_of httpx), $(command_of httpx.python3-httpx)" "httpx new, httpx Debian"
+in_root -r httpx > "$root.log" 2>&1
+check "Without ours, the command httpx is Debian's" same "$(command_of httpx) $(ls "$root/usr/bin" | grep -c httpx)" "httpx Debian 1"
+put "$new"/httpx_*.deb
+check "The other way round, ours takes the command again" \
+	same "$(command_of httpx), $(command_of httpx.python3-httpx)" "httpx new, httpx Debian"
 
 [ $failed = 0 ] && echo "All passed" || { echo "Some checks failed"; exit 1; }
