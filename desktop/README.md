@@ -413,6 +413,8 @@ start is set up again at every start. The hooks `0900-valcon-fast-boot` and
 back, or if a new service runs in the background without being on its list. Security
 tools and applications must start when they are opened.
 
+`0680-valcon-kde-wallpaper` keeps three of the 20 sizes of KDE's own wallpaper, which saves 33 MB of the image.
+
 `9900-valcon-updated` also compiles the Python files in `/usr/lib/valcon*`. Python never
 compares them with their source, so an update that changes the source must delete `__pycache__`
 there.
@@ -519,8 +521,10 @@ stands still. Nothing else moves.
   together with Fn. Otherwise Valcon starts without waiting. Esc does the same, but many
   computers and VMware open a menu of their own with it. An installed Valcon beside another
   system shows the menu for 10 seconds at every start.
-- **See the messages:** press M in place of F4, or choose "Start messages" in the start menu.
-  They also go to the first serial port, with a console there.
+- **See the messages:** on the live image, press M in place of F4, or choose "Start messages" in the
+  start menu. They also go to the first serial port, with a console there. An installed Valcon has them
+  under "Advanced options", as the entry "(start messages)" of each Linux. That entry stands where Debian
+  has its recovery mode, which needs a password for root.
 - **Colors:** the kernel option `valcon.theme=NAME` picks the theme of the boot screen. An
   installed system remembers the last chosen theme in GRUB's environment.
 - **The pictures are drawn once.** `scene.py` draws the mark and every step of the animation while the
