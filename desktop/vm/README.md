@@ -75,6 +75,10 @@ In VirtualBox, 3D graphics stays off. With older versions Plasma's screen then s
 that. With 3D on, 7.2 has [open bugs](https://github.com/VirtualBox/virtualbox/issues/873) and
 still draws with the processor.
 
+The other way round, a machine in VirtualBox can reach programs that listen only on the computer itself, at
+the address 10.0.2.2. `localhost-reachable="false"` in `Valcon.vbox` would stop that, but VirtualBox 7.2.24
+drops the setting when it saves the machine, for machines that it made itself too. So it is not used here.
+
 ## A webcam in the machine
 
 The webcam belongs to Windows until it is handed over. Close the programs there that use it, then:
