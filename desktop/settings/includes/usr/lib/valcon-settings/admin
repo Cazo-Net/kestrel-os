@@ -54,6 +54,9 @@ LINKS = [pathlib.Path("/etc/systemd/system", link) for link in (
 NAME = r"[A-Za-z0-9][A-Za-z0-9_.@()+-]{0,126}"   # of a printer in CUPS
 PATIENCE = 30 * 60   # seconds to wait for another program that installs something
 CHECK = "apt-get", "-q", "update", "-o", "APT::Update::Error-Mode=any"
+OURS = pathlib.Path("/etc/apt/sources.list.d/valcon.sources")     # the package valcon-archive-keyring brings both
+OPEN_OURS = "/usr/lib/valcon/updates-auto-enable"
+ONLY_OURS = 3     # how "updates check" ends then. The "valcon" command goes on with Debian's updates.
 PAUSES = 5, 20, 60   # seconds before a download is tried again
 LOG, LOG_SIZE = pathlib.Path("/var/log/valcon/updates.log"), 200_000
 # Signs in apt's words that another try can help
@@ -281,6 +284,13 @@ def fetch(*command):
     return done
 
 
+def only_ours(done):
+    """Did only Valcon's own list of updates fail? Debian's lists are new then, and its security updates must not wait for CAZO."""
+    ours = re.findall(r"^URIs:\s*(\S+)", OURS.read_text(), re.M) if OURS.exists() else []
+    failed = [line for line in done.stderr.splitlines() if line.startswith("E: ") and "Some index files failed to download" not in line]
+    return bool(ours and failed) and all(any(uri in line for uri in ours) for line in failed)
+
+
 def note_failed(done):
     if done.returncode:
         note(done)
@@ -378,7 +388,14 @@ def old_names():
 
 def updates(what):
     if what == "check":
+        # apt reads its sources before it starts this program itself, so without this only the second look would find Valcon's updates.
+        if os.access(OPEN_OURS, os.X_OK):
+            run(OPEN_OURS, check=False)
         if (done := fetch(*CHECK)).returncode:
+            if only_ours(done):
+                print("Valcon's own list of updates could not be checked, so nothing new comes from it for now. "
+                      "Debian's updates, with the security fixes, are not affected.", file=sys.stderr)
+                sys.exit(ONLY_OURS)
             sys.exit(plain(done))
         return
     if what == "clean":
