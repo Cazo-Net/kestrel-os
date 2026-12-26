@@ -77,8 +77,9 @@ server, or in a chat.
 
 Each upstream component keeps its own license. For the desktop image,
 `packaging/collect-sources.py IMAGE.iso OUTPUT_DIR` collects the source code of everything in the image,
-to publish next to it: Debian's packages in the versions that the image has, and the parts from elsewhere
-that `packaging/extra-sources.txt` lists. It stops when a source can't be found. For the Buildroot system, `make legal-info` collects the license texts and sources
+to publish next to it: Debian's packages in the versions that the image has, the parts from elsewhere
+that `packaging/extra-sources.txt` lists, and this repository at the image's commit. It needs the `built-from.txt` that
+the build leaves beside the image, and stops when a source can't be found. For the Buildroot system, `make legal-info` collects the license texts and sources
 in `output/legal-info/`.
 
 Valcon OS's own code, artwork and documentation in this repository are free software: you can
@@ -109,6 +110,12 @@ These files are by others and keep their own licenses:
 - `desktop/desktops/kde/icons/brands/`: the official icons of programs by others, listed there with their
   licenses. They belong to their makers, and the GPL does not cover them. In an installed Valcon the
   notices are in `/usr/share/doc/valcon/copyright`; the license texts that Debian does not have are beside it.
+- `desktop/desktops/kde/includes/usr/share/valcon/lines/`: mostly Tabler Icons, under the MIT license (`LICENSE` there).
+- `desktop/desktops/kde/screencast/` and `screenshot/`: made from parts of KDE's KWin, under its licenses, the GPL 2 and the
+  LGPL 2, or later ones. Each file names its own.
+- `desktop/common/includes/usr/share/alsa/ucm2/valcon-soundwire/`: from ALSA, under a BSD license (`LICENSE` there).
+- `desktop/apps/includes/usr/lib/valcon-apps/valcon_store/art/`: logos of the featured apps, which belong to their makers.
+  `/usr/share/doc/valcon/copyright` names the license of each.
 - `desktop/tests/results/`: screenshots, which also show programs and icons by others.
 
 The license does not give permission to use the names CAZO and Valcon or their logos as
