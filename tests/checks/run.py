@@ -37,6 +37,7 @@ AS_ROOT = {
     "test_automatic_updates": "",
     "test_updates_server": "",
     "test_image_update": "",
+    "test_image_list": "for n in 0 1 2 3 4 5 6 7; do [ -e /dev/loop$n ] || mknod /dev/loop$n b 7 $n; done;",
     "test_kernel_updates": "",
     "test_address": "",
     "test_packages": "",
