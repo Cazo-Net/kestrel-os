@@ -24,4 +24,10 @@ as_root() {
 }
 /usr/share/valcon/installer-bin/hardware-check || [ $? != 3 ] || exit 0
 as_root windows-note || [ $? != 3 ] || exit 0
+# Started with BIOS, Valcon can't start from a disk with a GPT table, unless that has a small partition for GRUB. So
+# on such a disk the installer only offers to erase it, and says why. Otherwise it would find out after the partitions are made.
+if [ ! -d /sys/firmware/efi/efivars ] && ! lsblk --noheadings --output PARTTYPE | grep -qi 21686148-6449-6e6f-744e-656564454649; then
+	conf=/etc/calamares/modules/partition.conf
+	grep -q ^requiredPartitionTableType $conf || echo "requiredPartitionTableType: [ msdos ]" | sudo tee -a $conf >/dev/null
+fi
 as_root calamares
