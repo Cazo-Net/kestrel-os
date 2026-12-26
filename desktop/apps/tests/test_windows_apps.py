@@ -34,7 +34,7 @@ os.environ.pop("XDG_DATA_HOME", None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
-from valcon_apps import addon, progress
+from valcon_apps import addon, launch, progress
 from valcon_apps.addon import Problem
 from valcon_windows import apps, guard, inside, look, seal, support, vulkan
 
@@ -69,6 +69,9 @@ if words[:2] == ["reg", "delete"]:
     (home / "version").unlink(missing_ok=True); sys.exit()
 if words[0] == "wineconsole":
     words[-1] = words[-1][2:].replace("\\", "/")
+if words[0] == "regedit" and "settings" in words[-1]:
+    if (home / "Files/order").exists(): (home / "Files/order").open("a").write("settings ")
+    sys.exit()
 if words[0] == "wineboot":
     (home / "Files/boots").open("a").write("shown " if "DISPLAY" in os.environ else "unseen ")
     (home / ".wine/.update-timestamp").write_text("%d\n" % os.stat("/wine/share/wine/wine.inf").st_mtime); sys.exit()
@@ -154,7 +157,7 @@ if "attack" in name:
     attempt("wine", lambda: open("/wine/x", "w"))
     attempt("usr", lambda: open("/usr/x", "w"))
     attempt("own file", lambda: open(words[-1], "a"))
-    attempt("run", lambda: os.listdir("/run"))
+    attempt("run", lambda: sorted(os.listdir("/run")))
     attempt("abstract", lambda: reach("\0valcon-test"))
     attempt("bus", lambda: reach("BUS"))
     attempt("keys", lambda: call(250, 0, -3, 0))
@@ -165,6 +168,10 @@ if "attack" in name:
     attempt("change", lambda: (out / "neighbor.txt").write_text("changed"))
     attempt("processes", lambda: len([p for p in os.listdir("/proc") if p.isdigit()]) < 12)
     attempt("shared", lambda: (home / "Files/hello").write_text("x"))
+    def ask(code):
+        try: return __import__("fcntl").ioctl(open("/dev/null"), code, bytes(40))
+        except OSError as error: return error.errno
+    said["buttons"] = [ask(code) for code in (0x40084504, 0x40284504, 0x80044501)]
     said["environment"] = sorted(os.environ)
     (home / "Files/said.json").write_text(__import__("json").dumps(said))
 sys.exit()
@@ -735,6 +742,18 @@ class TestInside(unittest.TestCase):
                 self.assertEqual(starter.over(), over)
                 self.assertAlmostEqual(now[0], after, delta=.5)
 
+    def test_settings_are_written_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place, written, note = pathlib.Path(folder), [], [""]
+            (place / "windows/Fonts").mkdir(parents=True)
+            with mock.patch.multiple(inside, HOME=place, DRIVE=place, wine=lambda *words: written.append(pathlib.Path(words[-1]).read_text())), \
+                    mock.patch.object(inside.keyboard, "noted", lambda *_: note[0]):
+                self.assertTrue(inside.settings())
+                note[0] = written[0].partition('"Valcon settings"="')[2].partition('"')[0]
+                self.assertFalse(inside.settings())
+        self.assertEqual((len(written), len(note[0])), (1, 64))
+        self.assertIn('[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Services\\winebus]\n"DisableHidraw"=dword:00000001\n', written[0])   # else a DualSense does nothing
+
     def test_fonts_that_valcon_adds_are_listed(self):
         """Wine leaves a font in its own folder out of the list that newer programs read. Without it, Chromium drew every letter slanted."""
         with tempfile.TemporaryDirectory() as folder:
@@ -785,6 +804,45 @@ class TestVulkan(unittest.TestCase):
             with self.subTest(cards=cards):
                 self.assertIs(self.works(*cards), works)
         self.assertIs(self.works((new, 2, everything), instance=-9), False)   # there is no driver at all
+
+
+class TestControllers(unittest.TestCase):
+    """What a program is shown of /dev/input. Devices that every Linux has stand in for those there, and a file that is locked for a keyboard."""
+
+    @unittest.skipIf(os.getuid() == 0, "root can open everything")
+    def test_controllers_and_nothing_else(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place, known = pathlib.Path(folder, "input"), pathlib.Path(folder, "data")
+            for one in (place, known):
+                one.mkdir()
+
+            def add(name, device, *kinds):
+                (place / name).symlink_to(f"/dev/{device}")
+                number = os.stat(place / name).st_rdev
+                (known / f"c{os.major(number)}:{os.minor(number)}").write_text("I:1\n" + "".join(f"E:ID_INPUT{kind}=1\n" for kind in ("", *kinds)))
+
+            def shown():
+                link, note, target, *rest = seal.controllers()
+                self.assertEqual((link, target, (LIB / "valcon_windows" / pathlib.Path(note).name).read_text()), ("--symlink", "/run/host/container-manager", "valcon\n"))
+                self.assertEqual(rest, [word for path in rest[1::3] for word in ("--dev-bind-try", path, path)])
+                return [pathlib.Path(path).name for path in rest[1::3]]
+            with mock.patch.multiple(seal, INPUT=place, UDEV=known):
+                (keyboard := place / "event0").write_text("")
+                keyboard.chmod(0)
+                self.assertEqual(shown(), ["input"])   # also without a controller, because one may come later
+                add("event1", "null", "_JOYSTICK")
+                add("js0", "zero", "_JOYSTICK")
+                add("js1", "full", "_KEY")   # everybody may read what Linux makes of a keyboard's wheel
+                self.assertEqual(shown(), ["input"])
+                for mode in (0o400, 0o200):   # someone in the group "input" could read what is typed, or type
+                    keyboard.chmod(mode)
+                    self.assertEqual(shown(), ["event1", "js0"])
+                keyboard.chmod(0)
+                self.assertEqual(shown(), ["input"])
+                add("event2", "random", "_JOYSTICK", "_KEYBOARD")   # a keyboard that also passes for a controller
+                self.assertEqual(shown(), ["event1", "js0"])
+            with mock.patch.multiple(seal, INPUT=place / "none", UDEV=known / "none"):
+                self.assertEqual(shown(), ["none"])
 
 
 class TestProgress(Base):
@@ -1259,6 +1317,28 @@ class TestSeal(Base):
             self.assertTrue(apps.App(app.key).proton_next())
         self.assertEqual(progress.words({"name": "x", "step": "again", "way": "Wine"})[1], "It did not run with Proton. Trying it with Wine.")
 
+    def test_a_game_gets_game_mode(self):
+        """From its first start on, until the last of its programs ends. Gaming looks for its entry in the Start menu, so that is there by then."""
+        asked = []
+
+        def start_unit(name, process):
+            number, _, entry = process.partition(":")
+            asked.append((name, pathlib.Path(f"/proc/{number}/comm").read_text(), "\nCategories=Game;\n" in (apps.MENU / f"{entry}.desktop").read_text()))
+        game = "valcon-game-check", "bwrap\n", True
+        with mock.patch.object(launch, "start_unit", start_unit), mock.patch.object(launch, "CALLED_GAMES", HOME / "called"):
+            apps.open_file(self.file("shown.exe", **GAME))
+            apps.open_file(tool := self.file("shown tool.exe"))
+            self.assertEqual(asked, [game])
+            (HOME / "called").mkdir()
+            (HOME / "called" / apps.of_file(tool).entry(0).stem).touch()   # the user has added it to the games in Settings
+            apps.open_file(tool)
+            self.assertEqual(asked, [game, (*game[:2], False)])
+            app, _ = self.installed("shown a", "shown b")
+            app.show()
+            for number in range(2):
+                apps.start(app.key, number)
+            self.assertEqual(asked[2:], [game])
+
     def test_a_game_that_ran_with_proton_and_fails_now(self):
         self.add_proton()
         path = self.file("shown onlywine.exe", product="Fun 1.0")
@@ -1315,6 +1395,14 @@ class TestSeal(Base):
                 apps.start(app.key, number)
                 self.assertEqual((apps.FILES / "boots").read_text(), "unseen " * boots)
         self.assertEqual(ways(), ["Windows 10", "Proton"])
+
+    def test_settings_are_there_before_the_program(self):
+        """Some parts of Windows read them only when Windows starts, such as the one for controllers. So it starts anew once they are written."""
+        (support.ready() / "wine/bin/wineserver").write_text('#!/bin/sh\nprintf "server%s " "$1" >> "$HOME/Files/order"\n')
+        apps.FILES.mkdir()
+        (apps.FILES / "order").touch()
+        apps.open_file(self.file("shown.exe"))
+        self.assertEqual((apps.FILES / "order").read_text().split(), ["settings", "server-k", "server-w"])
 
     def test_when_proton_is_fetched_for_a_game(self):
         """Without a question, and only for a large one that can use it: 599 MB are more than most small games have."""
@@ -1449,7 +1537,8 @@ class TestSeal(Base):
                 said = json.loads((apps.FILES / "said.json").read_text())
                 self.assertNotIn("SECRET", said.pop("environment"))
                 self.assertEqual((said.pop("shared"), said.pop("processes")), ("1", "True"))
-                self.assertEqual(said.pop("run"), "['valcon']")   # only the way to ask for a web page
+                self.assertEqual(said.pop("run"), "['host', 'valcon']")   # the note for controllers, and the way to ask for a web page
+                self.assertEqual(said.pop("buttons"), [errno.EPERM, errno.EPERM, errno.ENOTTY])   # none becomes a key, and all else may be asked
                 self.assertEqual(said.pop("beside"), "'mine'" if with_folder else "stopped")
                 said.pop("change")   # its own copy, see below
                 said.pop("own file") if with_folder else None   # it writes into its own copy

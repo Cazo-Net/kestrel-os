@@ -195,9 +195,10 @@ The separate gaming account is **not** in your backup, with its saves. For these
 
 ## I have a game as an .exe file. How do I play it?
 Keywords: exe game, setup.exe, install windows game, non-steam game, game from disc, gog installer, downloaded game, play exe, wine, proton, controller not working in exe, msi, itch
-Best through Steam: in Steam, choose **Games**, then **Add a Non-Steam Game**. The file must lie where Steam may look, because Steam can't see your files.
-Or use the separate account for games: **Windows games from files, and Battle.net**, **Add a game**, **Choose a file**. Each game gets a small Windows of its own in `~/Games`. **Remove it** deletes that, with the saves.
-A double click with **Run it** in Matjon is meant for programs, not games: controllers don't work there. Open only games from a source that you trust.
+Open Matjon, **Hub**, and choose the file or the game's folder. Valcon opens it with Proton or Wine, gets what is missing, and puts it under Games in the Start menu. Controllers work.
+Large games may run better in Steam: **Games**, then **Add a Non-Steam Game**. The file must lie where Steam may look, because Steam can't see your files.
+The separate account for games can run them too: **Windows games from files, and Battle.net**, **Add a game**, **Choose a file**. Each game gets a small Windows of its own in `~/Games`. **Remove it** deletes that, with the saves.
+Open only games from a source that you trust.
 
 ## Blender renders on the processor and is slow
 Keywords: blender, blender gpu, cycles, render slow, cuda, optix, hip, rocm, gpu not detected in blender, 3d, install blender, rendering, graphics card blender

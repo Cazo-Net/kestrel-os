@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from valcon_apps import progress, way
+from valcon_apps import launch, progress, way
 from valcon_apps.addon import Problem, plain
 from valcon_windows.guard import Guard
 from valcon_windows.look import clean
@@ -69,7 +69,7 @@ class App:
         name = self.name.replace("\\", "\\\\")   # in these files a backslash starts a special sign
         self.entry.write_text(f"[Desktop Entry]\nType=Application\nName={name}\nComment=A program from a file\nTryExec=/usr/bin/valcon-linux-app\n"
                               f"Exec=/usr/bin/valcon-linux-app start {self.key}\nIcon={self.icon if self.icon.exists() else 'application-x-executable'}\n"
-                              "Categories=Utility;\nStartupNotify=true\n")
+                              f"Categories={'Game' if self.known.get('game') else 'Utility'};\nStartupNotify=true\n")
 
     @contextlib.contextmanager
     def use(self, alone=False):
@@ -188,7 +188,7 @@ def needs_python_cache(folder):
 
 
 def facts(app, folder, what="facts"):
-    """The name and the icon that the program gives itself, as the seal tells them. "name" leaves out the icon, which takes longer."""
+    """What the program says of itself, as the seal tells it: its name, its icon and what kind it is. "name" leaves out the icon, which takes longer."""
     import base64   # here with the picture below, because a program that only starts needs neither
     from valcon_windows.apps import png
     found = {}
@@ -204,8 +204,7 @@ def facts(app, folder, what="facts"):
             word = json.loads(line)
             if name := clean(word.get("name") or ""):
                 found = {"name": name}
-            if word.get("terminal") is True:
-                found["terminal"] = True
+            found |= {fact: True for fact in ("terminal", "game") if word.get(fact) is True}
             if len(pixels := base64.b64decode(word.get("icon") or "")) == 128 * 128 * 4:
                 app.icon.write_bytes(png(pixels, 128))
     return found
@@ -423,6 +422,8 @@ def run(app):
                 app.show()
                 app.steps.name = app.name
                 app.steps.say("open")
+                if process.returncode is None:
+                    launch.game_mode(process.pid, app.entry.stem, app.known.get("game"))
                 process.wait()
                 return 0
         finally:

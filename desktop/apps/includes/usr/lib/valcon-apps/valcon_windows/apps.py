@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from valcon_apps import progress
+from valcon_apps import launch, progress
 from valcon_apps.addon import Problem, plain, span, telling, waiting
 from valcon_store import windows
 
@@ -69,6 +69,7 @@ class App:
         self.proton, self.orders, self.trouble = False, 0, None   # about this run: if Proton runs it, how much was started, and what to say if that failed
         self.both = False   # and if this is the second try of the run, after the one with the other of Wine and Proton
         self.others = set()   # the numbers of programs that run with the other one only because something of the app was open with that
+        self.process = None   # and the process that ends with the last of its programs
         self.steps, self.stopped, self.opened = progress.SILENT, False, ()   # and for Matjon: where it says its steps, if the user ended it, and its file and folder
         with contextlib.suppress(OSError, ValueError):
             self.known = json.loads(self.note.read_text())
@@ -169,15 +170,15 @@ class App:
         MENU.mkdir(parents=True, exist_ok=True)
         wanted, programs, actions = {}, self.known.get("programs", []), self.offers()
         if not programs and self.known.get("worked") and self.known.get("alone"):   # it needs no installer
-            programs = [{"name": self.name}]
+            programs = [{"name": self.name, "game": self.known.get("game")}]
         for number, program in enumerate(programs):
             icon = self.icon(number)
             # In these files a backslash starts a special sign. TryExec hides the entry on a Valcon that went back to before it had this.
             wanted[self.entry(number)] = ("[Desktop Entry]\nType=Application\nName={}\nComment=A program for Windows\n"
                                           "TryExec=/usr/bin/valcon-windows\nExec=/usr/bin/valcon-windows start {} {}\n"
-                                          "Icon={}\nCategories=Utility;\nKeywords=windows;\nStartupNotify=true\nActions={};\n").format(
+                                          "Icon={}\nCategories={};\nKeywords=windows;\nStartupNotify=true\nActions={};\n").format(
                                               program["name"].replace("\\", "\\\\"), self.key, number, icon if icon.exists() else "application-x-executable",
-                                              ";".join(actions)) + "".join(
+                                              "Game" if program.get("game") else "Utility", ";".join(actions)) + "".join(
                                               f"\n[Desktop Action {word}]\nName=Open with {says} from now on\nExec=/usr/bin/valcon-windows start --with {word} {self.key} {number}\n"
                                               for word, says in actions.items())
         for old in MENU.glob(f"valcon-windows-{self.key}-*.desktop"):
@@ -596,6 +597,7 @@ def look_after(app, order, base, file, folder, fixed=False):
     except subprocess.SubprocessError:
         links.close()
         raise Problem("This Linux can't keep programs for Windows apart from the rest. It takes version 6.12 or newer, with Landlock.") from None
+    app.process = sealed.pid
 
     def trapped():
         sealed.kill()
@@ -722,6 +724,9 @@ def heard(app, word, file, folder):
             pixels = base64.b64decode(word.get("icon") or "")
             if app.known.get("alone") and len(pixels) == 128 * 128 * 4:
                 app.icon(0).write_bytes(png(pixels, 128))
+            app.show()
+        if app.process:
+            launch.game_mode(app.process, app.entry(number if mine else 0).stem, (programs[number] if mine else app.known).get("game"))
     elif word["event"] == "quiet" and word["way"] in WAYS:   # it ended at once, without an error or a window. Some installers do.
         if not mine and (programs or app.known.get("worked")):
             keep(app, word, file, folder)

@@ -68,6 +68,9 @@ SETTINGS = {
     r"HKEY_CURRENT_USER\Control Panel\Desktop": {"FontSmoothingGamma": 1400},   # Java 8 ends if smooth text has none
     r"HKEY_CURRENT_USER\Software\Wine\AppDefaults\msedgewebview2.exe": {"Version": "win7"},   # web pages in a window stay empty otherwise
     r"HKEY_CURRENT_USER\Software\Wine\AppDefaults\marktext.exe\X11 Driver": {"Decorated": "N"},   # it draws its own title, below Wine's
+    # Controllers: Wine wants to reach a DualSense, a DualShock 4 and some flight sticks past Linux' own drivers. The seal doesn't show the way to that, so
+    # it left them out. With this it takes them like all others.
+    r"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\winebus": {"DisableHidraw": 1},
     # Some installers only want to know that it is there.
     **{rf"HKEY_LOCAL_MACHINE\Software\{part}Microsoft\{POWERSHELL}": {"Path": r"C:\windows\System32\WindowsPowerShell\v1.0\powershell.exe"} for part in ("", "Wow6432Node\\")},
 }
@@ -223,10 +226,10 @@ def from_the_desktop():
 
 def settings():
     """What the small Windows needs besides. Installed programs get it at their next start: fonts that every Windows has, and what stands in for
-    them. Some programs refuse to start without one, and others draw boxes."""
+    them. Some programs refuse to start without one, and others draw boxes. True if something was new."""
     note = hashlib.sha256(repr((SETTINGS, FONT_FILES)).encode()).hexdigest()
     if keyboard.noted(HOME, "settings") == note:
-        return
+        return False
     listed = {}
     for name, (ours, title) in FONT_FILES.items():
         file = DRIVE / "windows/Fonts" / name
@@ -245,6 +248,7 @@ def settings():
     file.write_text("\n".join([*lines, ""]))
     wine("regedit", "/S", str(file))
     file.unlink()
+    return True
 
 
 def running():
@@ -650,7 +654,8 @@ def main():
     threading.Thread(target=listen, daemon=True).start()
     protons_files()
     change_over()
-    settings()
+    if settings():
+        subprocess.run(["wineserver", "-k"])   # some parts of Windows read them only when they start
     folders()
     starter.look_of_text()
     starter.look_of_3d()
