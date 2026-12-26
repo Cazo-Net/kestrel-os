@@ -15,6 +15,10 @@ def problem(state, choice="alongside", **more):
     return w.problem([{"path": "/dev/sda3", "disk": "/dev/sda", "type": "ntfs", "table": "gpt", "size": 2**36, "state": state, **more}], choice)
 
 
+def lsblk(name, parttype, disk="/dev/sda", fstype="vfat", mountpoint=None):
+    return {"name": name, "pkname": disk, "fstype": fstype, "parttype": parttype, "mountpoint": mountpoint}
+
+
 class States(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -97,7 +101,7 @@ class Debian(unittest.TestCase):
             return subprocess.CompletedProcess(command, name not in settings, settings.get(name, ""))
 
         def found(*names, choice="alongside"):
-            listed = [{"name": n, "parttype": w.EFI_PARTITION[0]} for n in names] + [{"name": "debian", "parttype": None}]
+            listed = [lsblk(n, w.EFI_PARTITION[0]) for n in names] + [lsblk("debian", None)]
             with mock.patch.object(w, "output", lambda *c: json.dumps({"blockdevices": listed})), mock.patch.object(w.subprocess, "run", run):
                 return w.debian_problem(choice)
 
@@ -110,6 +114,28 @@ class Debian(unittest.TestCase):
 
 
 class Efi(unittest.TestCase):
+    def test_the_stick_of_the_live_system_does_not_count(self):
+        """With it, a computer where only Debian has an EFI partition looked as if there was a second one without Debian."""
+        efi = w.EFI_PARTITION[0]
+        own = lsblk("/dev/nvme0n1p1", efi.upper(), "/dev/nvme0n1")
+        written_as_it_is = [lsblk("/dev/sdb", None, None, "iso9660"), lsblk("/dev/sdb2", efi, "/dev/sdb")]
+        unpacked = [lsblk("/dev/sdb1", "0xc", "/dev/sdb", mountpoint="/run/live/medium"), lsblk("/dev/sdb2", "0xef", "/dev/sdb")]
+        for stick in written_as_it_is, unpacked:
+            with mock.patch.object(w, "output", lambda *c: json.dumps({"blockdevices": [own, *stick]})):
+                self.assertEqual([p["name"] for p in w.efi_partitions()], ["/dev/nvme0n1p1"])
+
+    def test_started_the_other_way_than_windows(self):
+        def way(uefi, table, *efi):
+            with mock.patch.object(w, "efi_partitions", lambda: [{"pkname": disk} for disk in efi]):
+                return w.other_way([{"disk": "/dev/sda", "table": table}], uefi)
+
+        self.assertEqual(way(False, "gpt", "/dev/sda"), "uefi")
+        self.assertEqual(way(True, "dos"), "bios")
+        self.assertIsNone(way(True, "gpt", "/dev/sda"))
+        self.assertIsNone(way(False, "dos"))
+        self.assertIsNone(way(False, "gpt"))    # a disk for files only
+        self.assertIsNone(way(True, "dos", "/dev/sdb"))
+
     PARTS = [{"name": n, "mountpoint": m} for n, m in (("new", None), ("cut off", None), ("in use", "/media/efi"))]
 
     def test_errors_an_earlier_valcon_left(self):

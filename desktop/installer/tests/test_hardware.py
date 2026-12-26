@@ -1,6 +1,7 @@
 """Tests for the hardware check, on made-up computers. Run: python3 -m unittest discover -s desktop/installer/tests"""
 import json
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -127,6 +128,24 @@ class HardwareCheck(unittest.TestCase):
         for kb, state in ((1_000_000, h.FAILS), (1_950_000, h.PARTLY), (3_900_000, h.WORKS)):
             self.put("proc/meminfo", f"MemTotal: {kb} kB\n")
             self.assertEqual(self.look()["Memory"][0], state, kb)
+
+    def test_the_installer_accepts_the_same_memory(self):
+        """Calamares takes 5% less than its setting. This check must not promise more than that."""
+        settings = (pathlib.Path(__file__).parents[1] / "includes/etc/calamares/modules/welcome.conf").read_text()
+        needed = float(re.search(r"requiredRam: ([\d.]+)", settings)[1]) * 0.95
+        self.assertGreaterEqual(h.LEAST_MEMORY, needed)
+        self.assertLess(h.LEAST_MEMORY - needed, 0.01)
+        self.assertIn(f"requiredStorage: {h.SMALLEST_DISK}\n", settings)
+
+    def test_disk_that_is_too_large_for_bios(self):
+        self.disks = [disk(size=4000)]
+        self.assertIn("begins with UEFI", self.look()["Disk sda"][1])
+        self.assertIn("can't be installed", h.verdict(self.rows))
+        self.disks.append(disk("/dev/sdb"))
+        self.assertEqual(self.look()["Disk sda"][0], h.FAILS)
+        self.assertIn("1 thing won't", h.verdict(self.rows))
+        (self.root / "sys/firmware/efi").mkdir(parents=True)
+        self.assertEqual(self.look()["Disk sda"][0], h.WORKS)
 
     def test_graphics_without_3d(self):
         self.pci = [pci("0000:01:00.0", "0300", "GeForce", "nouveau"), pci("0000:02:00.0", "0302", "New card")]

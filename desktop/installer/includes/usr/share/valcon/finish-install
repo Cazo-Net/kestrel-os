@@ -110,10 +110,16 @@ if [ "$firmware" = efi ]; then
 	# nothing is named, and the disk starts from its EFI/BOOT file.
 	if [ -d /sys/firmware/efi/efivars ]; then
 		for old in $(efibootmgr | sed -n 's/^Boot\([0-9A-F]*\)\*\{0,1\} valcon\t.*/\1/p'); do
-			efibootmgr --quiet --delete-bootnum --bootnum "$old"
+			efibootmgr --quiet --delete-bootnum --bootnum "$old" || true
 		done
 		set -- $(lsblk --noheadings --raw --output PKNAME,PARTN "$(findmnt --noheadings --output SOURCE /boot/efi)")
-		efibootmgr --quiet --create --disk "/dev/$1" --part "$2" --label valcon --loader '\EFI\valcon\shimx64.efi'
+		# Some computers refuse a new entry, for example when their memory for it is full. The system is complete then,
+		# and where EFI/BOOT is Valcon's too, the disk starts from that. Beside another system, somebody has to know.
+		if ! efibootmgr --quiet --create --disk "/dev/$1" --part "$2" --label valcon --loader '\EFI\valcon\shimx64.efi' && ! $extra; then
+			echo "Valcon is installed, but this computer did not accept it in its list of systems, so it still starts the other one."
+			echo "Open the computer's settings (often F2 or Del), and add or choose the file EFI/valcon/shimx64.efi there."
+			exit 1
+		fi
 	fi
 elif [ -n "$disk" ]; then
 	grub-install --target=i386-pc "$disk"

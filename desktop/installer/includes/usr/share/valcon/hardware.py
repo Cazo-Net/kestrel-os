@@ -12,7 +12,7 @@ import subprocess
 WORKS, PARTLY, FAILS, UNSURE = "works", "partly", "fails", "unsure"
 MISSING = "missing"  # nothing there, or no driver that notices it; check() makes one row of these
 GB = 2**30
-SMALLEST_DISK, LEAST_MEMORY = 12, 1.8  # in GB; computers report a little less memory than they have
+SMALLEST_DISK, LEAST_MEMORY = 12, 1.81  # in GB, as in the installer's welcome.conf; computers report a little less memory than they have
 LAPTOPS = {"8", "9", "10", "14", "30", "31", "32"}  # DMI chassis types, tablets and 2-in-1s included
 # PCI classes that never need a driver, or where a missing one makes no difference to a person:
 # memory, bridges, system parts, processors, sensors and signal processing.
@@ -86,7 +86,7 @@ def memory(c):
 
 
 def disks(c):
-    listed = json.loads(c.run("lsblk", "--json", "--bytes", "--paths", "-o", "NAME,TYPE,SIZE,RO,MODEL,MOUNTPOINTS") or "{}")
+    listed = json.loads(c.run("lsblk", "--json", "--bytes", "--paths", "-o", "NAME,TYPE,SIZE,LOG-SEC,RO,MODEL,MOUNTPOINTS") or "{}")
 
     def is_live(part):  # the stick or disc that Valcon started from
         return "/run/live/medium" in (part.get("mountpoints") or []) or any(map(is_live, part.get("children", [])))
@@ -114,6 +114,9 @@ def disks(c):
             healthy = None
         if healthy is False:
             rows.append((title, FAILS, f"{about(d)} The disk reports that it is failing. Save its files and don't install on it."))
+        elif d["size"] > 2**32 * (d.get("log-sec") or 512) and not c.list("sys/firmware/efi"):
+            rows.append((title, FAILS, f"{about(d)} Larger than 2 TB. Valcon can be installed on it only when the computer starts with "
+                         "UEFI. Restart, and in the computer's start menu choose the entry of the USB stick that begins with UEFI."))
         elif d["size"] < SMALLEST_DISK * GB:
             rows.append((title, FAILS, f"{about(d)} Too small: Valcon needs {SMALLEST_DISK} GB."))
         else:
@@ -121,7 +124,7 @@ def disks(c):
     if all(state == FAILS for _, state, _ in rows):
         return rows
     # A stick or a second disk that is too small is no reason to worry.
-    return [r for r in rows if r[1] != FAILS or "failing" in r[2]]
+    return [r for r in rows if r[1] != FAILS or "Too small" not in r[2]]
 
 
 def wifi(c):

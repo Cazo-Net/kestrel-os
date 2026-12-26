@@ -3,6 +3,7 @@
 
 Ends with 3 when the person wants to stop. It changes nothing.
 """
+import os
 import sys
 
 sys.path.insert(0, "/usr/share/valcon")
@@ -21,13 +22,20 @@ LOCKED = ("<p><b>BitLocker protects this Windows</b>, so only Windows can make r
 RUNNING = ("<p><b>Windows was not shut down completely.</b> Before you install beside it, start Windows and hold "
            "Shift while you choose Shut down.</p>")
 
+OTHER_WAY = {
+    "uefi": ("<p><b>Valcon was started in the older BIOS way, but Windows starts with UEFI.</b> Valcon can't be installed "
+             f"beside it like this. Choose \u201cNot now\u201d. {windows_disks.START_WITH_UEFI}</p>"),
+    "bios": ("<p><b>Valcon was started with UEFI, but Windows starts in the older BIOS way.</b> The installer can't offer "
+             "to keep Windows like this. Choose \u201cNot now\u201d, restart, open the computer's own start menu and choose "
+             "the entry of the USB stick that doesn't begin with UEFI.</p>")}
+
 
 def main():
     # Recovery partitions are NTFS too, but small.
     found = [p for p in windows_disks.find() if p["size"] > 8 * 2**30]
     if not found:
         return 0
-    text = BACK_UP
+    text = BACK_UP + OTHER_WAY.get(windows_disks.other_way(found, os.path.isdir("/sys/firmware/efi")), "")
     if any(p["type"] == "BitLocker" for p in found):
         text += LOCKED
     if any(p["state"] in (windows_disks.HIBERNATED, windows_disks.UNCLEAN) for p in found):

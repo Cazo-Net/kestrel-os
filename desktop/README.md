@@ -106,6 +106,13 @@ Before the installer, a window tells what works on this computer, what doesn't, 
 can't tell. It only reads, and nothing leaves the computer. "Works" means that a driver is in use
 or that the part answered; nobody has listened to the speakers or looked at the camera's picture.
 
+**UEFI or BIOS.** Many computers can start the USB stick in both ways, and their start menu then lists it
+twice. Choose the entry that begins with "UEFI". Started in the older BIOS way (Legacy, CSM), Valcon can't
+start from a disk with a GPT table, which most computers with Windows 10 or 11 have, nor from a disk of more
+than 2 TB. The installer then only offers to erase the first kind, and stops before it changes the second.
+
+After copying, the installer looks whether every file arrived. If the stick or the image is damaged, it says so.
+
 ### Beside Windows
 
 Back up your files first. Then choose **Install beside Windows or another system**, click the
@@ -745,6 +752,8 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
   them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
   and manual partitioning are untested.
+- What the installer does on a GPT disk or a disk of more than 2 TB when it was started with BIOS, and with a damaged
+  stick or a firmware that refuses new entries, was tried part by part in containers, not in a whole installation.
 - The hardware check has not seen a physical computer. Its rules are tested on made-up ones.
 - USB Storage has not been tried on a physical USB stick.
 - Valcon can't be installed beside another Debian on a UEFI computer yet, and the installer says so
