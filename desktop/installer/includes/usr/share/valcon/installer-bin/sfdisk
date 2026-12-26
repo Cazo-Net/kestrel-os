@@ -28,6 +28,24 @@ case " $* " in
 	# Without this, a computer whose installation was cut off would not start at all.
 	[ -n "$(/usr/sbin/sfdisk.distrib --activate "$2")" ] || exec /usr/sbin/sfdisk.distrib "$@"
 	;;
+" --wipe=always "*)
+	# A new partition table, with the commands for it as input. Started with BIOS, "Erase disk" makes an MBR table, which
+	# can't describe a disk of more than 2 TB. Stop here, before anything on the disk has changed.
+	commands=''
+	while read -r line; do
+		commands="$commands$line
+"
+		[ "$line" != write ] || break	# sfdisk doesn't wait for more either
+	done
+	for disk; do :; done
+	case $commands in "label: dos"* | "label: msdos"*)
+		if [ ! -d /sys/firmware/efi ] && [ "$(blockdev --getsz "$disk")" -gt $((4294967296 * $(blockdev --getss "$disk") / 512)) ]; then
+			echo "$disk is larger than 2 TB. For that, Valcon has to be started with UEFI. Nothing was changed."
+			exit 1
+		fi ;;
+	esac
+	printf %s "$commands" | /usr/sbin/sfdisk.distrib "$@"
+	;;
 *)
 	exec /usr/sbin/sfdisk.distrib "$@"
 	;;

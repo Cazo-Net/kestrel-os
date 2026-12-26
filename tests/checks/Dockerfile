@@ -12,7 +12,7 @@ RUN [ -z "$APT_PROXY" ] || echo "Acquire::http::Proxy \"$APT_PROXY\";" > /etc/ap
         openssh-client openssh-server openssl pciutils pkexec polkitd poppler-utils procps publicsuffix python3-apt python3-cryptography python3-evdev python3-gi \
         python3-libarchive-c python3-location python3-magic python3-nacl python3-olefile python3-pefile python3-psutil python3-pyelftools \
         python3-pyside6.qtdbus python3-pyside6.qtmultimedia python3-pyside6.qtnetwork python3-pyside6.qtsvg python3-pyside6.qttest \
-        python3-pyside6.qtwidgets python3-seccomp python3-yaml python3-yara qt6-svg-plugins shellcheck sqlite3 sudo systemd-sysv \
+        python3-pyside6.qtwidgets python3-seccomp python3-yaml python3-yara qt6-svg-plugins rsync shellcheck sqlite3 sudo systemd-sysv \
         tesseract-ocr udisks2 unar unattended-upgrades usbutils util-linux-extra wireguard-tools x11-utils xauth xdg-utils xdotool xkb-data xvfb && \
     useradd --create-home --shell /bin/bash --groups sudo worker && \
     echo 'worker ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/worker && \
