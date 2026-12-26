@@ -10,9 +10,9 @@ installed comes as packages, built from the same repository.
 | `valcon-cli` | The `valcon` command |
 | `valcon-tools` | The menu and helpers of the testing tools; the tools have packages of their own, under their own names |
 
-The list of updates in Valcon Settings and `valcon update` show what a package is, not its name: "Katana" for
+The list of updates in Settings and `valcon update` show what a package is, not its name: "Katana" for
 `katana`, "Valcon's apps and settings" for `valcon-system`. A new package of Valcon's own needs a line in
-`package_titles.py` of Valcon Settings; the tools are in [`../desktop/tools/names.list`](../desktop/tools/names.list).
+`package_titles.py` of Settings; the tools are in [`../desktop/tools/names.list`](../desktop/tools/names.list).
 
 ## Build an update
 
@@ -93,9 +93,10 @@ can be in a part that Valcon doesn't use. `CHECK_FLAWS=1`, described there, says
 
 ## Publish it
 
-Only when CAZO opens the update server, whose signing steps are in its own repository. Two rules:
+Only when CAZO says so. The steps to sign and upload are in the update server's own repository. Three updates of
+0.1.0-alpha are out, under `/apt`. Nothing for 0.2.0 or later may go there: it goes to `/apt/2`. Two rules:
 
 - Publish an update and a new image from the same commit. An image built from a newer commit has to come with a higher
   `VERSION`, or the update would put older files in the place of newer ones.
-- Installed systems offer Valcon's updates in Valcon Settings, Security, Updates. By themselves they install
+- Installed systems offer Valcon's updates in Settings, Security, Updates. By themselves they install
   only Debian's security updates.
