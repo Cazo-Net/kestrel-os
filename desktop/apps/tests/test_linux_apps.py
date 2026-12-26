@@ -25,7 +25,7 @@ os.environ.pop("XDG_DATA_HOME", None)
 LIB = pathlib.Path(__file__).resolve().parents[1] / "includes/usr/lib/valcon-apps"
 sys.path.insert(0, str(LIB if LIB.is_dir() else "/usr/lib/valcon-apps"))
 
-from valcon_apps import progress, sandbox, way
+from valcon_apps import launch, progress, sandbox, way
 from valcon_apps.addon import Problem
 from valcon_linux import apps, look, package, seal
 from valcon_store import debian
@@ -53,6 +53,7 @@ attempt("home", lambda: os.listdir("REAL_HOME"))
 attempt("itself", lambda: open("/app/squashfs-root/AppRun", "a"))
 attempt("usr", lambda: open("/usr/x", "w"))
 attempt("run", lambda: os.listdir("/run/user/1000"))
+attempt("note", lambda: open("/run/host/container-manager").read())
 attempt("abstract", lambda: reach("\0valcon-test"))
 attempt("bus", lambda: reach("REAL_HOME/bus"))
 attempt("keys", lambda: call(250, 0, -3, 0))
@@ -322,7 +323,7 @@ class TestApps(Base):
             self.assertEqual(apps.open_file(path), 0)
         said = json.loads((apps.FILES / "said.json").read_text())
         self.assertNotIn("SECRET", said.pop("environment"))
-        self.assertEqual((said.pop("shared"), said.pop("own")), ("1", "1"))
+        self.assertEqual((said.pop("shared"), said.pop("own"), said.pop("note")), ("1", "1", r"'valcon\n'"))   # the note is for controllers
         self.assertEqual(set(said.values()), {"stopped"}, said)
         self.assertEqual((HOME / "opened").read_text(), "https://example.com/?a=b\n")
         self.assertFalse((HOME / "mine").exists())
@@ -350,6 +351,18 @@ class TestApps(Base):
         for bad in ("../x", "", "A" * 24):
             with self.assertRaises(Problem):
                 apps.App(bad)
+
+    def test_a_game_gets_game_mode(self):
+        """It says itself that it is one. Gaming looks for its entry in the Start menu, so that is there by then."""
+        asked, says = [], "(root / 'good.desktop').write_text('[Desktop Entry]\\nName=Good\\nCategories=Game;ArcadeGame;\\n')"
+
+        def start_unit(name, process):
+            number, _, entry = process.partition(":")
+            asked.append((name, pathlib.Path(f"/proc/{number}/comm").read_text(), "\nCategories=Game;\n" in (apps.MENU / f"{entry}.desktop").read_text()))
+        with mock.patch.object(launch, "start_unit", start_unit), mock.patch.object(apps, "SETTLED", 1):
+            for name, extra in (("tool", ""), ("game", says)):
+                self.assertEqual(apps.open_file(self.file(f"{name}.AppImage", appimage(RUN + "time.sleep(3)\n", extra))), 0, self.told)
+        self.assertEqual(asked, [("valcon-game-check", "bwrap\n", True)])
 
     def test_only_the_file_that_was_shown(self):
         path = self.file("a.AppImage", appimage(RUN))

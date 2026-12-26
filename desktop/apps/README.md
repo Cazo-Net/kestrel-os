@@ -316,6 +316,9 @@ behind the seals that are described below.
   that click the hub comes to the front and shows the same steps. A program that ran before opens at once, without the store.
 - What is needed comes by itself: Windows support the first time, .NET for programs that need it, and Proton for a large game and for a
   program that did not run in Wine.
+- **A game gets game mode**, like one from Steam: full power, the screen stays on, and backups wait until it ends. It lies under **Games** in the
+  Start menu. **Games** in Settings lists it too, where **Not a game** corrects a mistake, and **Add a game** adds one that Valcon did not
+  recognize. An AppImage counts as a game if it says so itself.
 - A download that is cut off goes on where it stopped, also when the connection was gone for a while. Every byte that arrived is
   kept, so a line that drops again and again still gets the file. Only when nothing new has come for a minute and a half does the
   download end. Then, and when it can't start at all, a sentence says why: no connection, a network that wants you to sign in
@@ -377,7 +380,7 @@ and Mono, 113 MB, from their makers, checked, and for you only. It is not in the
 - If a program can't start because a file is missing, you are told which one.
 - **Newer programs that need Microsoft's .NET** get it by themselves, 78 or 156 MB from nuget.org, checked and only once. Versions 8 and
   10 are used, and they also run what was made for older ones. Microsoft no longer repairs version 8, but many programs break with 10.
-- A program that needs no installer appears in the Start menu too, once it ran.
+- A program that needs no installer appears in the Start menu too, as soon as it has opened.
 - If a program closes at once without a word, Valcon says so. After a crash it is tried once more.
 - Games with protection against cheating are left to [Gaming](../gaming/README.md).
 
@@ -399,11 +402,18 @@ What the seal does not cover:
   Wayland, which are most in Valcon, are safe from that.
 - They share your network, so they reach the internet and your local network, and services on this computer.
 - They can use the sound, and so also the microphone.
+- They can use your game controllers, also while another window is in front. Keyboards and mice are kept from them.
 - They can ask for a web page, which opens in your browser. At most one page a second, and only from the web.
 - They share the kernel. For a file that you don't trust, use Fahson or the throwaway sandbox instead.
 
 What doesn't work: drivers, programs that are part of Windows, Microsoft's app packages, and some large programs such as
-the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Game controllers are not passed on. Games run better through Steam or Heroic.
+the newest Office and Adobe's. Color emoji show as boxes. With a Russian keyboard alone, add a US one, or shortcuts such as Ctrl+S do nothing. Large and new games run better through Steam or Heroic.
+
+Game controllers work with their buttons, sticks and vibration, also one that is connected while the game runs, or that fell asleep. The seal
+shows the folder `/dev/input`, where Linux lets you open controllers and nothing else. If you can open more there, because you joined the group
+`input`, a program sees only the controllers that are there when it starts. Motion, touchpad, lights and the force in the triggers are left out,
+because the way to them, `hidraw`, is not shown. Tried on 26 December 2026 in a virtual machine with a pretended Xbox controller, a DualSense
+and a flight stick, in Wine, in Proton and in an AppImage. No real one was tried.
 
 Proton runs behind the same seal, with the same limits. Of ten programs that had failed in Wine, it rescued none on 25 December 2026, and
 most programs that were compared run the same in both and open faster in Wine, so that stays the first choice for everything that is no game.
@@ -444,7 +454,7 @@ The program then has its place in the Start menu and in **My apps**, where it ca
 itself. A program without a window opens in a terminal.
 
 The seal has the same limits as [the one for Windows](#programs-for-windows): these programs share the screen's X server, the network, the
-sound and the kernel. A browser inside such a program has no sandbox of its own, because the seal takes its place.
+sound, the game controllers and the kernel. A browser inside such a program has no sandbox of its own, because the seal takes its place.
 
 `valcon-linux-app` does the work, in `valcon_linux`: `look.py` reads a file without running it, `apps.py` unpacks and starts programs, `inside.py` is the
 part behind the seal, and `package.py` is the only part that runs as root.

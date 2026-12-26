@@ -4,4 +4,5 @@ Programs for Windows run with Wine. A game opens with Proton, if Proton is here 
 - To choose: right-click the program in the Start menu and take "Open with Proton from now on" or "Open with Wine from now on". Its page in Matjon, under "About this app", has the same buttons.
 - "Open with what Valcon chooses from now on" goes back to the usual way.
 - An old game that shows only a small picture in Wine fills the screen with Proton.
+- Game controllers work with both, also their vibration. Motion and the touchpad do not.
 - The program keeps its files and settings. Both run behind the same seal.

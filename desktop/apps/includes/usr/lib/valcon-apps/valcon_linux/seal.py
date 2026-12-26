@@ -1,13 +1,13 @@
 """The seal around a downloaded AppImage. It sees itself, a home folder of its own and the folder "Apps" in the user's home.
 
 The parts that keep it in are those of the programs for Windows: the filters for the kernel, and Landlock for sockets without a file.
-What it shares with the rest is said in the README: the screen's X server, the sound and the network.
+What it shares with the rest is said in the README: the screen's X server, the sound, the network and the game controllers.
 """
 import os
 import pathlib
 import shutil
 
-from valcon_windows.seal import ETC, screen_key, start  # noqa: F401, start is used through this module
+from valcon_windows.seal import ETC, controllers, screen_key, start  # noqa: F401, start is used through this module
 
 HOME = "/home/user"   # inside, for everyone: the user's own name is none of a program's business
 SHARED = f"{HOME}/Apps"
@@ -59,7 +59,7 @@ def command(app, argv, home=None, tmp=None, shared=None, door=None, python=None,
             args += ["--dev-bind-try", f"/dev/{device}", f"/dev/{device}"]
         for part in ("bus", "class", "dev", "devices"):  # where graphics drivers look up the card
             args += ["--ro-bind-try", f"/sys/{part}", f"/sys/{part}"]
-        args += ["--ro-bind-try", "/proc/driver/nvidia", "/proc/driver/nvidia"]
+        args += ["--ro-bind-try", "/proc/driver/nvidia", "/proc/driver/nvidia", *controllers()]
         number = os.environ.get("DISPLAY", ":0").partition(":")[2].partition(".")[0]
         args += ["--ro-bind-try", f"/tmp/.X11-unix/X{number}", f"/tmp/.X11-unix/X{number}"]
         environment["DISPLAY"] = f"unix:/tmp/.X11-unix/X{number}"   # by its path, see valcon_windows/seal.py

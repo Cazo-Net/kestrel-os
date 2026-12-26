@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-"""The part behind the seal. As xdg-open it hands a web page out, and with "facts" it tells the name and the icon of an unpacked
-program, or with "name" only the first.
+"""The part behind the seal. As xdg-open it hands a web page out, and with "facts" it tells what an unpacked program says of itself,
+or with "name" all but its icon.
 With "run" it starts one and stays until everything that it started is over. Programs without the seal are started like that too.
 
 Everything it says is treated as hostile outside, because the program could say the same.
@@ -28,7 +28,8 @@ def facts(icon_too=True):
         try:
             file.read_string(entry.read_text(errors="replace"))
             said = {"name": file.get("Desktop Entry", "Name", fallback=""), "about": file.get("Desktop Entry", "Comment", fallback=""),
-                    "terminal": file.get("Desktop Entry", "Terminal", fallback="").strip().lower() == "true"}
+                    "terminal": file.get("Desktop Entry", "Terminal", fallback="").strip().lower() == "true",
+                    "game": "Game" in file.get("Desktop Entry", "Categories", fallback="").split(";")}
             icon = file.get("Desktop Entry", "Icon", fallback="")
         except (configparser.Error, OSError):
             pass
