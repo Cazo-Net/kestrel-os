@@ -20,7 +20,7 @@ const lines = {
     "valcon-client": "briefcase",
     "valcon-phone": "device-mobile",
     "valcon-sandbox": "flask",
-    "valcon-store": "download",
+    "valcon-store": "shopping-bag",
     "valcon-settings": "settings",
     "valcon-customize": "palette",
     "valcon-backup": "history",

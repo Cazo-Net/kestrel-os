@@ -493,6 +493,16 @@ public:
         return name;
     }
 
+    /** Whether an icon can be drawn. That of a program can have a name that no icon theme knows, or a file that is not there. */
+    Q_INVOKABLE bool hasPicture(const QVariant &icon) const
+    {
+        if (icon.typeId() != QMetaType::QIcon) {
+            return true;
+        }
+        const auto picture = icon.value<QIcon>();
+        return !picture.isNull() && !picture.pixmap(48).isNull();
+    }
+
     /** Tell KWin which application is opening. An empty icon: it is there. */
     Q_INVOKABLE void tellOpening(const QVariant &icon) const
     {

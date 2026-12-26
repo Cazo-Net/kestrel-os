@@ -22,7 +22,8 @@ Item {
         anchors.fill: parent
         active: !icon.line && !!icon.picture
         sourceComponent: Kirigami.Icon {
-            source: icon.picture
+            // Without a picture it is what the title bar shows then.
+            source: System.Shell.hasPicture(icon.picture) ? icon.picture : "wayland"
             isMask: icon.mask
             color: icon.color
             roundToIconSize: false

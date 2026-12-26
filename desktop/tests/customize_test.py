@@ -189,6 +189,22 @@ def main():
 
         hiding = vm.run("valcon-desktop dock-hiding")[1]
         check("The bar has three pieces at the lower edge, which make room for a window of full size", hiding == "dodgewindows" and stand("bottom", "dodgewindows"), f"{hiding}; {pieces()}")
+        # A window whose program names an icon that nobody has. Its mark is orange, and above that is its icon.
+        program = base64.b64encode(b"from PySide6.QtWidgets import QApplication, QLabel\napp = QApplication(['plain'])\napp.setDesktopFileName('plain')\n"
+                                   b"window = QLabel('Plain')\nwindow.show()\napp.exec()\n").decode()
+        vm.run(f"echo {program} | base64 -d > /tmp/plain.py; mkdir -p ~/.local/share/applications;"
+               " printf '[Desktop Entry]\\nType=Application\\nName=Plain\\nExec=plain\\nIcon=nobody-has-it\\n' > ~/.local/share/applications/plain.desktop;"
+               " kbuildsycoca6 >/dev/null 2>&1; (setsid python3 /tmp/plain.py >/dev/null 2>&1 &)")
+        end, bright = time.time() + 40 * SLOW, 0
+        while bright < 40 and time.time() < end:
+            time.sleep(2)
+            marks = sorted(x for row in vm.rows(left=80, right=840, top=1058, bottom=1072) for x, dot in enumerate(row.hex(" ", 3).split()) if dot == "ff9a1f")
+            if marks:
+                middle = 80 + (marks[0] + marks[-1]) // 2
+                bright = sum(min(row[i:i + 3]) > 180 for row in vm.rows(left=middle - 14, right=middle + 14, top=1022, bottom=1054) for i in range(0, len(row), 3))
+        vm.screenshot("1-no-icon")
+        check("A window whose program has no icon gets a general one in the bar", bright >= 40, f"{bright} bright pixels, {len(marks)} in the mark")
+        vm.run("pkill -f /tmp/plain.py; rm ~/.local/share/applications/plain.desktop; kbuildsycoca6 >/dev/null 2>&1")
         vm.run("valcon-desktop dock-hiding autohide")
         vm.point(960, 500)
         time.sleep(3 * SLOW)
