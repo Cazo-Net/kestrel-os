@@ -11,8 +11,9 @@ sh "$part/includes/usr/lib/valcon/old-wallpapers" "$out/usr/share/wallpapers"
 python3 "$part/themes/generate.py" "$out"
 python3 "$part/icons/generate.py" "$out" art/logo.svg
 python3 "$part/plasma-style/generate.py" "$out"
-python3 "$part/terminal/symbols.py" "$out" art/logo.svg
-python3 "$part/fonts/generate.py" "$out" "$part/downloads/HankenGrotesk.ttf"
+# A fixed date in the fonts, not the commit's, or each update would bring them again.
+SOURCE_DATE_EPOCH=1798000000 python3 "$part/terminal/symbols.py" "$out" art/logo.svg
+SOURCE_DATE_EPOCH=1798000000 python3 "$part/fonts/generate.py" "$out" "$part/downloads/HankenGrotesk.ttf"
 python3 "$part/startup/generate.py" "$out" art/logo.svg "$part/startup/scene.h"
 python3 "$part/light/generate.py" "$out"
 python3 "$part/startup/start_menu.py" art/logo.svg "$out/usr/share/grub/themes/valcon" config/live-theme
