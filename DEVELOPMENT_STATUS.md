@@ -5,8 +5,9 @@ x86_64. Last updated 25 December 2026.
 Version 0.2.0 is being prepared. The `VERSION` file still says 0.1.0-alpha, and every stored
 test result is from an image of 0.1.0-alpha.
 
-**Nothing in this repository has been run on a physical computer.** All tests ran in virtual
-machines, almost all in QEMU without hardware acceleration, or in containers.
+**This repository holds no result from a physical computer.** The website and the assistant's handbook say that
+Valcon has been installed on one real laptop. Which one, and what worked on it, is not written down anywhere, so
+nothing here counts it as a test. All tests ran in virtual machines, almost all in QEMU without hardware acceleration, or in containers.
 
 The project was called Kestrel OS until 22 December 2026.
 
@@ -24,9 +25,9 @@ for VMware and VirtualBox. [`desktop/README.md`](desktop/README.md) describes it
 | Look | "Plume" since 25 December 2026: one bar at the bottom in three pieces, and a Start menu. The other themes stay |
 | Kernel | The newer Linux from Debian's backports, 7.3 in the image of 24 December 2026, with Debian 13's 6.12 beside it in the start menu |
 | Installer | Calamares with Valcon's settings: a whole disk, beside Windows, or manual partitioning; encryption is the owner's choice |
-| Updates | Debian's security updates install by themselves. Valcon's own files come as packages such as `valcon-system` ([`packaging/`](packaging/README.md)), offered in Settings |
+| Updates | Debian's security updates install by themselves. Valcon's own files come as packages such as `valcon-system` ([`packaging/`](packaging/README.md)), offered in Settings. Three such updates came out for 0.1.0-alpha on 24 and 25 December 2026. They can't lead to 0.2.0: that needs a new installation |
 | Going back | An update can be undone ([`desktop/undo/`](desktop/undo/README.md)) |
-| Repeatable builds | With `SNAPSHOT` and `PICTURES`, two builds of one commit give the same image, byte for byte, says `desktop/README.md`. `desktop/tests/compare_images.py` compares two images. No result of such a comparison is stored here |
+| Repeatable builds | With `SNAPSHOT` and `PICTURES`, two builds of one commit give the same image, byte for byte, says `desktop/README.md`. `desktop/tests/compare_images.py` compares two images. [Pull request 183](https://github.com/Cazo-Net/valcon-os/pull/183) reports it for one commit, `0677424c`, built twice on one machine with all parts. No result is stored here, and none exists for a later commit or a second machine |
 | Sources | `packaging/collect-sources.py` collects the source code of everything in an image |
 | Continuous integration | GitHub runs `tests/checks/run.py` for every pull request, for `main` and once a week (`.github/workflows/tests.yml`). These are the tests that need no virtual machine. The image is not built or started there |
 
@@ -61,7 +62,7 @@ Limits of these results:
 
 ### Not tested
 
-No developer of this code has tried it on a real computer. So none of these has been tested:
+No result from a real computer is stored here. So none of these counts as tested:
 
 - A physical desktop computer or laptop, with its firmware, sleep, battery, backlight and touchpad.
 - A graphics card, NVIDIA's driver on a card, or a game that needs one.
@@ -73,6 +74,8 @@ No developer of this code has tried it on a real computer. So none of these has 
 - Installing beside a real Windows.
 - Starting the ready-made machines in VirtualBox. The assistant's handbook says that the VMware machine
   has run in VMware itself, for a first short time. The repository holds no result of that.
+
+[docs/decisions.md](docs/decisions.md) lists what is decided for 0.2.0, and what is still open.
 
 `desktop/README.md` has the full list under "Known gaps", and the README of each part names its own.
 

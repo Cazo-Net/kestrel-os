@@ -1,8 +1,8 @@
 # Valcon OS desktop
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It has no CAZO engines. It is tested only in virtual machines, and nothing has been
-tried on a physical computer. The tests here run in QEMU. That is also true for the
+it on a disk. It has no CAZO engines. All test results are from virtual machines, and none is
+from a physical computer. The tests here run in QEMU. That is also true for the
 [ready-made machines](vm/README.md) for VMware and VirtualBox: their tests start the machine's disk in
 QEMU, with the kinds of devices that VMware and VirtualBox give it. This repository has no test results
 from VMware or VirtualBox themselves.
@@ -76,8 +76,6 @@ that a build keeps for the next one, such as the model, must not bring its own d
 adds the commit's time.
 A kept part is only used again when it is what this build would make: a compiled part when the files it was built
 from are the same (`built-from` beside it), the model when it has the checksum in `models.toml`.
-A commit that only changes how the image is built, and not what is in it, ends with the line
-`Image-Build-Only: yes`, see [`packaging/`](../packaging/README.md).
 
 A live session first asks for the language, keyboard and time zone, and then whether to install
 or to try. Ready-made machines ask for the owner's account at the first start, and
@@ -141,8 +139,8 @@ Windows for 10 seconds.
 The installed system gets Debian's security updates every day by itself. Run
 `sudo apt update && sudo apt upgrade` for the rest of Debian's updates. Valcon's own files get their
 updates as packages of their own, such as `valcon-system`, from CAZO's update server. Settings
-offers them under Security, Updates, and they are not installed by themselves. An update is published
-only when CAZO opens that server, see [`packaging/`](../packaging/README.md). If an update breaks something,
+offers them under Security, Updates, and they are not installed by themselves. Each update is
+published by hand, see [`packaging/`](../packaging/README.md). If an update breaks something,
 [go back](undo/README.md) to how the system was before it.
 
 The installer is [Calamares](https://calamares.io) with Valcon's settings and look, from
@@ -740,7 +738,7 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Versions are not pinned unless the build gets a `SNAPSHOT`: without one, each build takes the current Debian 13 packages.
 - Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
   testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
-- Nothing has been tried on a physical computer yet, including the Wi-Fi and graphics firmware.
+- There is no test result from a physical computer yet, also none for the Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
   them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
   and manual partitioning are untested.
