@@ -134,7 +134,8 @@ the model:
 
     sudo AI=1 ./desktop/build.sh
 
-Add `TOOLS=1` for the scanners and their CVE records. An image with both has not been built yet.
+Add `TOOLS=1` for the scanners and their CVE records, and `RECON=1` for [Nazron](../recon/README.md). The image for
+users has all three, see [the decisions](../../docs/decisions.md).
 
 The first build compiles the model server (about 8 minutes on 4 cores) and downloads the 2.5 GB model. Both are kept in
 `output-desktop/ai/`: the server until `runtime/` changes, the model as long as it has the checksum in `models.toml`,

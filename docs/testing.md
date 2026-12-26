@@ -1,5 +1,7 @@
 # How the system is tested
 
+## The small Buildroot system
+
 `make test` boots `output/images` in QEMU, logs in over the serial console and runs the
 checks in `tests/boot_test.py`. It exits with an error if any check fails. The VM uses a
 throwaway disk snapshot and QEMU's private user network.

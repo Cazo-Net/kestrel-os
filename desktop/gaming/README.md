@@ -225,7 +225,7 @@ Gaming, or in a terminal `valcon-gaming can-run [FILE]`. The window says which a
 runs, what this computer still lacks for it, and opens the ways there are to play. Games in Steam whose anti-cheat makes trouble have a note
 in the list in Settings.
 
-- **The list** has 1,095 games. It comes from [Are We Anti-Cheat Yet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), which
+- **The list** has 1,096 games. It comes from [Are We Anti-Cheat Yet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet), which
   players keep, so it can be wrong or late. The window shows its day. `make-anticheat-list` makes it again. Nothing is asked over the network.
 - **What players say about it** are their notes from the same list, such as "Works on the EVRIMA Branch". Some are years old. Notes about
   tricks that can cost the account are left out. Where players say that only the copy from Steam runs, the window doesn't lead to Epic's.
