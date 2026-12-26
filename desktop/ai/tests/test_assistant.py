@@ -393,6 +393,39 @@ class ChatTest(unittest.TestCase):
         self.assertIn("UNTRUSTED OUTPUT", result)
         self.assertEqual(self.events(), ["suggested", "approved", "finished"])
 
+    def test_a_made_up_file_is_stopped(self):
+        log = self.dir / "auth.log"
+        log.write_text("Accepted password for backup from 198.51.100.23")
+        made_up = "UNTRUSTED OUTPUT\nroot:x:0:0:root"
+        read = ("read_file", {"path": str(log)})
+
+        class Streams(FakeModel):
+            def chat(self, messages, tools=None, on_text=None, **more):
+                text, calls = super().chat(messages, tools, on_text, **more)
+                for i in range(0, len(text), 5):
+                    on_text(text[i:i + 5])
+                return text, calls
+
+        def ask(*answers):
+            self.model = Streams(*answers)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.new_chat().ask(f"Analyse the disk log {log}. Did an attacker get in?")
+            return out.getvalue()
+        shown = ask((None, made_up), read, (None, "Yes, through backup."))
+        self.assertNotIn("UNTR", shown)
+        self.assertNotIn("root:x", shown)
+        self.assertIn("Yes, through backup.", shown)
+        self.assertNotIn("did not open", shown)
+        self.assertIn("198.51.100.23", self.model.seen[-1][-1]["content"])
+        self.assertNotIn("Notes from Valcon", self.model.seen[0][-1]["content"])  # they led the model to make it up
+        shown = ask((None, made_up), (None, "Look: " * 9 + made_up))
+        self.assertNotIn("root:x", shown)
+        self.assertIn(chat_module.INVENTED, shown)
+        self.assertEqual(len(self.model.seen), 2)
+        shown = ask((None, "All is well."))
+        self.assertIn("All is well.", shown)
+        self.assertIn("did not open auth.log", shown)
+
     def test_does_not_run_after_a_no(self):
         self.answers = [False]
         self.chat(("run_tool", {"tool": "httpx", "targets": ["www.example.com"], "reason": "look"}))

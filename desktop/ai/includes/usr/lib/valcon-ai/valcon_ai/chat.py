@@ -97,7 +97,32 @@ MEMORY = ("This comes from the language model's own memory, not from Valcon's do
           "before you rely on it.")
 WORDS = ("These are the language model's own words. It read parts of Valcon's documentation for them, but it can misread those or add "
          "something. Check it before you rely on it.")
+INVENTED = "The language model made up a result instead of looking, so Valcon stopped it. Nothing was looked at. Ask again in other words."
 DECLINED = "The user declined. Do not suggest it again unless they ask. Ask what they would prefer."
+
+
+class Invented(Exception):
+    """The model writes what a function would print, and called none."""
+
+
+class Watched:
+    """Passes on an answer that came before any look at the computer, and ends it when the model plays the function itself:
+    a small one can write "UNTRUSTED OUTPUT" and then a whole log that does not exist."""
+
+    def __init__(self, show):
+        self.show, self.text, self.shown = show, "", 0
+
+    def __call__(self, text):
+        self.text += text
+        if "UNTRUSTED OUTPUT" in self.text:
+            raise Invented
+        if len(self.text) > 30:  # so that nothing of the made-up part shows
+            self.rest()
+
+    def rest(self):
+        if self.shown < len(self.text):
+            self.show(self.text[self.shown:])
+            self.shown = len(self.text)
 
 
 def function(name, description, required, /, **properties):
@@ -218,7 +243,11 @@ class Chat:
             if not knowledge.record(number):  # the model may answer from memory all the same
                 self.ui.say(f"Valcon has no record of {number} on this computer. Anything said about it comes from the "
                             "model's memory and can be wrong. Check https://nvd.nist.gov.")
-        known = "\n\n".join(filter(None, [knowledge.lookup(question, knowledge.FOLDER, before), *map(knowledge.cve, knowledge.cves(question)[:3]),
+        files = [path for path in self.named(question) if path.is_file()]
+        # A question about a file finds parts that only share words with it, and with those before it the model made up
+        # the file's contents instead of reading it.
+        found = "" if files else knowledge.lookup(question, knowledge.FOLDER, before)
+        known = "\n\n".join(filter(None, [found, *map(knowledge.cve, knowledge.cves(question)[:3]),
                                           games.notes(question), self.outside(question)]))
         content = (f"Notes from Valcon's documentation. They are right for this system, so prefer them to what you remember.\n\n{known}\n\n"
                    "If these notes cover the question below, answer from them, with their exact menu names, shortcuts and commands, "
@@ -228,14 +257,28 @@ class Chat:
         if self.settings["effort"] == "low":
             content += f"\n\n{QUICK}"
         self.messages.append({"role": "user", "content": content})
-        reminded, refused, looked = False, {}, bool(games.notes(question))
+        reminded, invented, refused, looked = False, False, {}, bool(games.notes(question))
         thinking, longest, steps = self.effort()
         for step in range(steps + 1):
             self.trim()
+            show = self.ui.stream if looked else Watched(self.ui.stream)
             try:
                 # Offered on the last turn too: a call that the model makes without them arrives as text.
-                text, calls = self.model.chat(self.messages, functions(self.engagement), self.ui.stream,
+                text, calls = self.model.chat(self.messages, functions(self.engagement), show,
                                               max_tokens=longest, thinking=thinking)
+                if not looked:
+                    show.rest()
+            except Invented:
+                self.space.log("invented", question=question[:2000])
+                if invented or step == steps:
+                    self.ui.say(INVENTED)
+                    self.messages.append({"role": "assistant", "content": INVENTED})
+                    return
+                invented = True
+                self.messages += [{"role": "assistant", "content": "(nothing was looked at yet)"},
+                                  {"role": "user", "content": "(Valcon: you wrote a function's output yourself. Call the function now, and "
+                                   "answer from what it returns.)"}]
+                continue
             except KeyboardInterrupt:
                 self.ui.say("(stopped)")
                 self.messages.append({"role": "assistant", "content": "(stopped by the tester)"})
@@ -245,7 +288,9 @@ class Chat:
                 if not text.strip() and getattr(self.model, "cut", False):
                     self.ui.say("It ran out of room before it could answer. Ask a narrower question, or choose a lower effort.")
                 self.check(text)
-                if text.strip() and not looked and not WISH.match(question) and not self.goes_on(question):
+                if text.strip() and files and not looked:
+                    self.ui.say(f"The language model did not open {line(files[0].name)} for this answer. Check it before you rely on it.")
+                elif text.strip() and not looked and not WISH.match(question) and not self.goes_on(question):
                     self.ui.say(WORDS if known else MEMORY)
                 self.messages.append(message)
                 if PROMISE.search(text) and not reminded and step < steps:
