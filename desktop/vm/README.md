@@ -85,7 +85,8 @@ The webcam belongs to Windows until it is handed over. Close the programs there 
 
 ## An external SSD
 
-`build-ssd.sh` makes one more download from the same image: a disk for an external SSD. It starts
+`build-ssd.sh` makes a disk for an external SSD from the same image. It is not among the downloads of 0.2.0
+([decisions](../../docs/decisions.md)). It starts
 on a real computer with UEFI and leaves that computer's own system alone, so people can try Valcon
 and its games on their own graphics card without touching Windows.
 

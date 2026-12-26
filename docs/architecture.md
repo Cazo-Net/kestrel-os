@@ -1,4 +1,7 @@
-# How Valcon OS is put together
+# How the small Buildroot system is put together
+
+This page is about the [small Buildroot system](../README.md#the-small-buildroot-system) only. The desktop, which is
+Valcon OS as people use it, is described in [`desktop/README.md`](../desktop/README.md).
 
 **Buildroot is a pinned input.** `scripts/fetch-buildroot.sh` checks out the tag in
 `upstream.env` and stops if the commit differs or the tree has local changes. We use the
