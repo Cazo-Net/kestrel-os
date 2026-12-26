@@ -396,6 +396,13 @@ MouseArea {
                     base: enter.down ? Qt.darker(root.accent, 1.2) : enter.hovered || enter.visualFocus ? Qt.lighter(root.accent, 1.15) : root.accent
                     ink: "white"
                 }
+                Rectangle {      // a brighter button alone can't be told from the others
+                    anchors { fill: parent; margins: 8 }
+                    visible: enter.visualFocus
+                    radius: 9
+                    color: "transparent"
+                    border { width: 2; color: Kirigami.Theme.highlightedTextColor }
+                }
             }
             contentItem: Item {
                 Valcon.LineIcon {
