@@ -54,7 +54,16 @@ DEBIAN = (
     "To keep that system, don't install Valcon on this computer yet. \"Erase disk\" works, on a disk "
     "without files you need."
 )
+START_WITH_UEFI = (
+    "Restart, open the computer's own start menu (often F12, F11, F9 or Esc) and choose the entry of the USB stick "
+    "that begins with UEFI. If there is none, turn on UEFI in the computer's settings first."
+)
+BIOS_ON_GPT = (
+    "Valcon was started in the older BIOS way, also called Legacy or CSM, but the disk {disk} is laid out for UEFI, as "
+    "in most computers with Windows 10 or 11. Valcon could not start from it.\n\n" + START_WITH_UEFI
+)
 EFI_PARTITION = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "0xef"
+BIOS_BOOT = "21686148-6449-6e6f-744e-656564454649"  # where GRUB for BIOS puts itself on a GPT disk
 
 
 def output(*command):
@@ -99,16 +108,32 @@ def on_battery(supplies=Path("/sys/class/power_supply")):
     return any(says(s, "type") == "Battery" and says(s, "status") == "Discharging" for s in found)
 
 
+def partition_table(disk):
+    return json.loads(output("sfdisk", "--json", disk) or "{}").get("partitiontable", {})
+
+
 def primaries(disk):
     """Used slots of the four in an MBR partition table, an extended partition included."""
-    table = json.loads(output("sfdisk", "--json", disk) or "{}").get("partitiontable", {})
-    return sum(int(p["node"].removeprefix(disk).lstrip("p")) <= 4 for p in table.get("partitions", []))
+    return sum(int(p["node"].removeprefix(disk).lstrip("p")) <= 4 for p in partition_table(disk).get("partitions", []))
 
 
 def extended(disk):
     """Whether an MBR partition table has a partition that holds more partitions."""
-    table = json.loads(output("sfdisk", "--json", disk) or "{}").get("partitiontable", {})
-    return any(p["type"] in ("5", "f", "85") for p in table.get("partitions", []))
+    return any(p["type"] in ("5", "f", "85") for p in partition_table(disk).get("partitions", []))
+
+
+def no_place_for_bios(disk):
+    """Whether GRUB for BIOS can't be put on this disk: GPT without a partition for it. False for no disk."""
+    table = partition_table(disk) if disk else {}
+    return table.get("label") == "gpt" and not any(p["type"].lower() == BIOS_BOOT for p in table.get("partitions", []))
+
+
+def other_way(partitions, uefi):
+    """"uefi" or "bios" when Windows starts that way and Valcon was started the other way, or None."""
+    efi = efi_partitions()
+    if uefi:
+        return "bios" if not efi and any(p["table"] == "dos" for p in partitions) else None
+    return "uefi" if {p["pkname"] for p in efi} & {p["disk"] for p in partitions if p["table"] == "gpt"} else None
 
 
 def problem(partitions, choice, disk=None):
@@ -137,8 +162,10 @@ def is_debian(settings):
 
 
 def efi_partitions():
-    listed = json.loads(output("lsblk", "--json", "--paths", "--list", "-o", "NAME,PARTTYPE,MOUNTPOINT"))["blockdevices"]
-    return [p for p in listed if (p["parttype"] or "").lower() in EFI_PARTITION]
+    """Those of the computer. The USB stick that Valcon started from has one too, like every stick with such an image."""
+    listed = json.loads(output("lsblk", "--json", "--paths", "--list", "-o", "NAME,PKNAME,FSTYPE,PARTTYPE,MOUNTPOINT"))["blockdevices"]
+    sticks = {p["name"] for p in listed if p["fstype"] == "iso9660"} | {p["pkname"] for p in listed if p["mountpoint"] == "/run/live/medium"}
+    return [p for p in listed if (p["parttype"] or "").lower() in EFI_PARTITION and p["pkname"] not in sticks]
 
 
 def in_efi(path, command):

@@ -52,7 +52,7 @@ opens the disk until then. Every copy makes its own machine ID and random seed.
 | Disk | Up to 64 GB | It grows with use |
 | Start | BIOS, a 2 GiB `/boot` and a partition for everything else | Works in every version of both programs |
 | File system | Btrfs with the installer's subvolumes, compressed | [Undo for updates](../undo/README.md) works, and the unpacked machine is about 30% smaller |
-| Kernel | `tsc=nowatchdog` | Without it, 8 of 1,000 starts of Linux 7.3.4 stood still in their first second in slow test machines, and none with it. Only here: on a real computer the check finds bad clocks |
+| Kernel | `tsc=nowatchdog` | Without it, 8 of 1,000 starts of Linux 7.3.4 stood still in their first second in slow test machines, and none with it. The live image and the installer do the same in a virtual machine. A real computer keeps the check, because it finds bad clocks |
 | Network | NAT | The machine is not reachable from the network |
 | USB | USB 3 | Webcams and fast USB disks fit through. With the older USB 1.1 a webcam shows no usable picture |
 
