@@ -1328,7 +1328,7 @@ class SettingsTest(unittest.TestCase):
                 ("wheres rockyou.txt here", "Where are the password lists? Is rockyou included?", "rockyou is not included"),
                 ("can i encrypt the disk later on", "Can I encrypt the disk later?", "You choose it once"),
                 ("can i encrypt the disk later on", "", "I don't know"),
-                ("What is client mode?", "", "[Ss]ealed"), ("What is Nazron?", "", "Recon is the app"), ("First", "", None),
+                ("What is client mode?", "", "[Ss]ealed"), ("What is Nazron?", "", "Nazron is the app"), ("First", "", None),
                 ("does valcon have a parental control", "", "I don't know"), ("Does an update delete my files?", "", None),
                 ("How do I change my password?", "How do I change my login password?", "`passwd`"),
                 ("How do I delete a file for good?", "", "Shift\\+Delete"), ("How do I turn off updates?", "", "I don't know"),
