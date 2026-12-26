@@ -822,6 +822,14 @@ class SystemTest(unittest.TestCase):
             with self.subTest(question):
                 self.assertFalse(chat_module.STATE.search(question))
 
+    def test_an_order_about_the_look_is_no_question_for_the_documentation(self):
+        for question in ("The text is too small. Make it bigger.", "Move the dock to the right side.", "please hide the bar", "too bright, make it darker"):
+            with self.subTest(question):
+                self.assertTrue(chat_module.RESTYLE.search(question))
+        for question in ("How do I make the text bigger?", "Can I move the bar to another side?", "Where did the bar go?", "Move my files from Windows"):
+            with self.subTest(question):
+                self.assertFalse(chat_module.RESTYLE.search(question))
+
     def test_summary_and_topics(self):
         self.assertIn(system.platform.release(), system.summary())
         self.assertIn("Linux", system.info("overview"))

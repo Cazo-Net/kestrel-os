@@ -80,6 +80,10 @@ RUN = re.compile(r"\W*run[\W_]*(\d+)\W*", re.I)  # "run 1" as a target: the host
 WISH = re.compile(r"\W*(?:(?:please|pls|ok|hey|hi|now|and|then|can you|could you|would you|will you|i want you to)\W+)*(?:just )?"
                   r"(?:make|set|change|switch|turn|count|read|scan|run|check|analy[sz]e|look at|show|list|find|summari[sz]e|write|draft|explain|tell|"
                   r"give|open|translate|compare|add|enumerate|inspect|record|search|continue|go on|yes|no|ok|thanks?|thank you)\b", re.I)
+# The same for the look of the desktop, also after a complaint: "The text is too small. Make it bigger."
+RESTYLE = re.compile(r"(?:^|[.!,;]\s+)\W*(?:(?:please|can you|could you|now|and|then|so|just)\s+)*"
+                     r"(?:(?:move|put|hide) (?:the |my )?(?:\w+ )?(?:dock|bar|taskbar|panel)\b|make (?:it|them|everything|the \w+) (?:\w+ )?"
+                     r"(?:bigger|larger|smaller|darker|lighter|brighter|dark|light)\b)", re.I)
 STATE = re.compile(r"\bhow (?:much|many|full|long|big)\b|\bwhich (?:process|program|service|app)\w* (?:is|are|use|run|eat|take)\w*\b|"
                    r"\b(?:is|are) \S+ (?:running|installed|listening|up|active)\b|\bdid (?:any|a|my|the)\b.*\b(?:fail|crash)|\bfail(?:ed)? (?:service|unit|login)|"
                    r"\bwhat(?:.?s| is| are) (?:my|this computer.?s|the)\b.*\b(?:ip|address|kernel|version|uptime|hostname|cpu|processor|memory)\b|"
@@ -245,8 +249,9 @@ class Chat:
                             "model's memory and can be wrong. Check https://nvd.nist.gov.")
         files = [path for path in self.named(question) if path.is_file()]
         # A question about a file finds parts that only share words with it, and with those before it the model made up
-        # the file's contents instead of reading it.
-        found = "" if files else knowledge.lookup(question, knowledge.FOLDER, before)
+        # the file's contents instead of reading it. With the steps for a change of look, it recites them and changes nothing.
+        order = look.available() and RESTYLE.search(question)
+        found = "" if files or order else knowledge.lookup(question, knowledge.FOLDER, before)
         known = "\n\n".join(filter(None, [found, *map(knowledge.cve, knowledge.cves(question)[:3]),
                                           games.notes(question), self.outside(question)]))
         content = (f"Notes from Valcon's documentation. They are right for this system, so prefer them to what you remember.\n\n{known}\n\n"
@@ -384,7 +389,7 @@ class Chat:
         """The part of the documentation that answers a question, or None and the ones that come nearest. Both are empty
         where the model is needed."""
         files = any(p.is_file() for p in self.named(question)) or any(not knowledge.known(f, knowledge.FOLDER) for f in FILE.findall(question))
-        if (WISH.match(question) or STATE.search(question) or files or len(question) > 600 or "\n" in question.strip()
+        if (WISH.match(question) or look.available() and RESTYLE.search(question) or STATE.search(question) or files or len(question) > 600 or "\n" in question.strip()
                 or knowledge.cves(question) or self.outside(question) or games.notes(question) or self.goes_on(question)):
             return None, []
         about = ABOUT.search(question)
