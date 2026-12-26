@@ -1,8 +1,8 @@
 # Valcon OS desktop
 
 A Debian 13 live image with a Valcon-themed KDE Plasma desktop, and an installer that puts
-it on a disk. It has no CAZO engines. All test results are from virtual machines, and none is
-from a physical computer. The tests here run in QEMU. That is also true for the
+it on a disk. It has no CAZO engines. It has been installed on one real laptop, but
+all test results are from virtual machines. The tests here run in QEMU. That is also true for the
 [ready-made machines](vm/README.md) for VMware and VirtualBox: their tests start the machine's disk in
 QEMU, with the kinds of devices that VMware and VirtualBox give it. This repository has no test results
 from VMware or VirtualBox themselves.
@@ -738,7 +738,8 @@ its text messages. It is off until the user turns it on, and then runs only in t
 - Versions are not pinned unless the build gets a `SNAPSHOT`: without one, each build takes the current Debian 13 packages.
 - Programs by others keep their own icons. Three security tools have none that we know of (gau, Gobuster,
   testssl.sh) and show the terminal's; `desktops/kde/icons/brands/README.md` has the rest.
-- There is no test result from a physical computer yet, also none for the Wi-Fi and graphics firmware.
+- Valcon has been installed on one real laptop, but no test result from a physical computer is written down, also none for the
+  Wi-Fi and graphics firmware.
 - Installing beside Windows has been tested on virtual disks laid out like a Windows computer, one of
   them locked with BitLocker's marks, but not with a real Windows. Replacing a partition that has files
   and manual partitioning are untested.

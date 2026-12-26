@@ -28,6 +28,7 @@ Collected on 26 December 2026 from the code, the documents and the merged pull r
 | The assistant works offline, and asks before each command and scan. No setting turns that off | [`desktop/ai/README.md`](../desktop/ai/README.md) |
 | Valcon doesn't get around a game's protection against cheating | [`desktop/gaming/README.md`](../desktop/gaming/README.md) |
 | Steam, NVIDIA's driver, Caido, NetExec and Wine are not in the image. The computer gets them from their makers when the user asks | the README of each part |
+| Weaknesses are reported privately on GitHub | [`SECURITY.md`](../SECURITY.md), decided on 26 December 2026 |
 | VirtualBox gets a folder and not an `.ova` file | #107, [`desktop/vm/README.md`](../desktop/vm/README.md) |
 | The website and the update server are in a private repository. Valcon's own code is public under the GPL 3 | #10, #11 |
 
@@ -41,13 +42,10 @@ Collected on 26 December 2026 from the code, the documents and the merged pull r
 
 ## Not decided yet
 
-The first three belong before the release of 0.2.0.
+The first one belongs before the release of 0.2.0.
 
-- **A private way to report a weakness.** The website and the assistant's handbook promise one before the release.
-  There is none: no address, no `SECURITY.md`, and GitHub's private reports are off for this repository.
 - **The disk for an external SSD.** `desktop/vm/build-ssd.sh` makes it as "one more download", but the server's tools sign
   and offer three files (the ISO, VMware and VirtualBox), and the website doesn't mention it.
-- **The one real laptop.** The website says that Valcon was installed on one. No result, model or date is written down.
 - **The names of the apps** had only a search on the web, no check for trademarks (#249).
 - **The old updates under `/apt`.** A signed list of updates is valid for 60 days. The newest is from 25 December 2026, so it
   ends around 23 February 2027. Then either it is signed again, or systems with 0.1.0-alpha get an error when they look for updates.

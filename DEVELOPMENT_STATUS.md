@@ -5,9 +5,8 @@ x86_64. Last updated 25 December 2026.
 Version 0.2.0 is being prepared. The `VERSION` file still says 0.1.0-alpha, and every stored
 test result is from an image of 0.1.0-alpha.
 
-**This repository holds no result from a physical computer.** The website and the assistant's handbook say that
-Valcon has been installed on one real laptop. Which one, and what worked on it, is not written down anywhere, so
-nothing here counts it as a test. All tests ran in virtual machines, almost all in QEMU without hardware acceleration, or in containers.
+**Valcon has been installed on one real laptop**, as CAZO confirmed on 26 December 2026. Its model and what worked on it
+are not written down yet, so this counts as no test. All tests ran in virtual machines, almost all in QEMU without hardware acceleration, or in containers.
 
 The project was called Kestrel OS until 22 December 2026.
 
